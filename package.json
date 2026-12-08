@@ -6,7 +6,7 @@
   "scripts": {
     "start": "bun src/index.ts",
     "dev": "bun --watch src/index.ts",
-    "build": "bun build src/index.ts --target=bun --outfile=dist/index.js --external:@elizaos/core --external:@elizaos/plugin-solana --external:@elizaos/plugin-twitter --external:@elizaos/plugin-telegram --external:@elizaos/plugin-jupiter --external:@solana/web3.js --external:jito-ts --external:zod --external:dotenv",
+    "build": "bun build src/index.ts --target=bun --outfile=dist/index.js --external:@solana/web3.js --external:jito-ts --external:zod --external:dotenv",
     "tape": "bun src/tape/index.ts",
     "tape:paths": "bun src/tape/paths.ts",
     "tape:entry": "bun src/tape/entryGrid.ts",
@@ -23,13 +23,6 @@
     "bun": ">=1.1.0"
   },
   "dependencies": {
-    "@elizaos/core": "^1.7.2",
-    "@elizaos/plugin-jupiter": "^1.0.1",
-    "@elizaos/plugin-openai": "^1.6.0",
-    "@elizaos/plugin-solana": "1.2.6",
-    "@elizaos/plugin-sql": "^1.7.2",
-    "@elizaos/plugin-telegram": "^1.6.4",
-    "@elizaos/plugin-twitter": "^1.2.22",
     "@hono/node-server": "^2.1.5",
     "@solana/spl-token": "^0.4.12",
     "@solana/web3.js": "^1.99.0",
@@ -41,7 +34,6 @@
     "zod": "^4.6.2"
   },
   "devDependencies": {
-    "@elizaos/cli": "^1.7.2",
     "@types/better-sqlite3": "^9.6.0"
   }
 }
