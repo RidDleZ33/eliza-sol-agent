@@ -1,5 +1,10 @@
 import { loadEnabledRecipes, setRecipeStatus } from "../recipes/db.ts";
 import { logger } from "./LoggerService.ts";
+import {
+  evalGatePredicates,
+  LEGACY_HANDLED,
+  type GateLog,
+} from "../recipes/predicates.ts";
 
 export interface CandidateFacts {
   mint: string;
@@ -9,8 +14,15 @@ export interface CandidateFacts {
   holders?: number;
   top10_rate?: number;
   creator_status?: string;
+  // 37A-2 (37a-1 decision table): pool age is WIRE-LIVE from the GMGN
+  // payload's created_timestamp; nuke/vol stay optional — absent on the
+  // live payload (measured 0/660) until a source exists.
+  pool_created_at_ms?: number;
+  pool_age_sec?: number;
+  vol_1h?: number;
   nuke_ratio?: number;
-  [key: string]: any;
+  // Source clock (migration/complete ts) for entry_delay enforcement.
+  source_clock_ms?: number;
 }
 
 export interface RecipeMatch {
@@ -75,8 +87,18 @@ export class RecipesEvaluator {
 
     const results: RecipeMatch[] = [];
 
+    // Locked TAPE-ONLY semantics: gate_unavailable logs once per candidate
+    // (per field), not once per recipe.
+    const loggedUnavailable = new Set<string>();
+    const gateLog: GateLog = (msg, meta) => {
+      const field = meta?.field as string | undefined;
+      if (field && loggedUnavailable.has(field)) return;
+      if (field) loggedUnavailable.add(field);
+      logger.info("RECIPES", "evaluateCandidate", msg, { mint: facts.mint, ...meta });
+    };
+
     for (const { id, compiled } of recipes) {
-      const { pass, reasons } = this.evaluateOneRecipe(facts, compiled);
+      const { pass, reasons } = this.evaluateOneRecipe(facts, compiled, gateLog);
       results.push({
         recipeId: id,
         pass,
@@ -88,7 +110,11 @@ export class RecipesEvaluator {
     return results;
   }
 
-  private evaluateOneRecipe(facts: CandidateFacts, compiled: any): { pass: boolean; reasons: string[] } {
+  private evaluateOneRecipe(
+    facts: CandidateFacts,
+    compiled: any,
+    gateLog?: GateLog
+  ): { pass: boolean; reasons: string[] } {
     const filter = compiled.filter;
     const reasons: string[] = [];
 
@@ -128,6 +154,22 @@ export class RecipesEvaluator {
     if (filter.creator_required && (facts.creator_status === undefined)) {
       reasons.push("creator");
       return { pass: false, reasons };
+    }
+
+    // PHASE 37A-2: generic gate map. Every compiled predicate runs over the
+    // facts; (field,op) pairs already enforced by the FilterConfig block
+    // above are skipped so behavior is identical for existing strategies.
+    // Absent TAPE_ONLY values (nuke_ratio, vol_1h) log once and skip;
+    // anything else absent fails closed. Unknown fields fail closed too.
+    if (Array.isArray(compiled.predicates) && compiled.predicates.length > 0) {
+      const outcome = evalGatePredicates(
+        facts as unknown as Record<string, unknown>,
+        compiled.predicates,
+        { skip: LEGACY_HANDLED, log: gateLog }
+      );
+      if (!outcome.pass) {
+        return { pass: false, reasons: outcome.reasons };
+      }
     }
 
     return { pass: true, reasons };

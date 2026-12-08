@@ -282,7 +282,7 @@ export function getTicksForMint(mint: string, clockMs: number, pairAddress: stri
 
     const potentialEntries: Tick[] = db
       .prepare(
-        "SELECT mint, price_usd, observed_at_ms, liq_usd, liq_quote, tx_5m_buys, tx_5m_sells FROM market_ticks WHERE mint=? AND pair_address=? AND observed_at_ms >= ? ORDER BY observed_at_ms ASC LIMIT 1"
+        "SELECT mint, price_usd, observed_at_ms, liq_usd, liq_quote, tx_5m_buys, tx_5m_sells, vol_1h_usd, pair_created_at_ms FROM market_ticks WHERE mint=? AND pair_address=? AND observed_at_ms >= ? ORDER BY observed_at_ms ASC LIMIT 1"
       )
       .all(mint, pairAddress, entryAfterMs);
 

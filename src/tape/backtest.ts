@@ -4,6 +4,11 @@
 
 import { getTicksForMint } from "./migrationGrid.ts";
 import type { CompiledRecipe } from "../recipes/compile.ts";
+import {
+  buildBacktestGateFacts,
+  evalGatePredicates,
+  LEGACY_HANDLED,
+} from "../recipes/predicates.ts";
 
 
 import { existsSync, readdirSync, writeSync } from "fs";
@@ -15,6 +20,9 @@ interface MigrationClockInfo {
   clockMs: number;
   pairAddress: string | null;
   rawJson: string | null;
+  // 37A-2 replay parity: nuke_ratio lives on the migrations row (deferred
+  // RPC UPDATE per 37a-1 census); join it here — measured ~13ms free.
+  nukeRatio: number | null;
 }
 
 function openReadOnly(path: string) {
@@ -57,9 +65,18 @@ function collectRecentClocks(cutoffMs: number): Map<string, MigrationClockInfo> 
     }
 
     try {
-      const rows: any[] = db.prepare(
-        "SELECT mint, pair_address, pair_created_at_ms, raw_json FROM migrations WHERE pair_created_at_ms >= ? AND pair_created_at_ms IS NOT NULL ORDER BY pair_created_at_ms ASC"
-      ).all(cutoffMs);
+      // Day files predating Phase 19A lack the nuke_ratio column; fall back
+      // so their clocks are not silently dropped.
+      let rows: any[];
+      try {
+        rows = db.prepare(
+          "SELECT mint, pair_address, pair_created_at_ms, nuke_ratio, raw_json FROM migrations WHERE pair_created_at_ms >= ? AND pair_created_at_ms IS NOT NULL ORDER BY pair_created_at_ms ASC"
+        ).all(cutoffMs);
+      } catch {
+        rows = db.prepare(
+          "SELECT mint, pair_address, pair_created_at_ms, raw_json FROM migrations WHERE pair_created_at_ms >= ? AND pair_created_at_ms IS NOT NULL ORDER BY pair_created_at_ms ASC"
+        ).all(cutoffMs);
+      }
 
       for (const row of rows) {
         const existing = clocks.get(row.mint);
@@ -68,6 +85,7 @@ function collectRecentClocks(cutoffMs: number): Map<string, MigrationClockInfo> 
             clockMs: row.pair_created_at_ms,
             pairAddress: row.pair_address || null,
             rawJson: row.raw_json,
+            nukeRatio: row.nuke_ratio ?? null,
           });
         }
       }
@@ -238,9 +256,12 @@ export async function runBacktest(recipe: CompiledRecipe, windowHours?: number, 
   let failGate = 0;
   let noTicks = 0;
   const totalMints = clocks.size;
+  const gateSkips = new Map<string, number>();
+
   if (verbose) {
     progress(`[backtest] recipe=${runRecipe.name} delay=${runRecipe.entry_delay_sec ?? 300}`);
     progress(`[backtest] gates=${JSON.stringify(runRecipe.filter)}`);
+    progress(`[backtest] predicates=${JSON.stringify(runRecipe.predicates ?? [])}`);
   }
   progress(`[backtest] starting ${totalMints} mints clocks=${totalMints}`);
 
@@ -290,6 +311,47 @@ export async function runBacktest(recipe: CompiledRecipe, windowHours?: number, 
       continue;
     }
 
+    // PHASE 37A-2 replay parity: run the SAME predicate engine as the live
+    // evaluator, over tape-derived facts measured at the same gate moment
+    // (clock + delay = entry tick). pool_age = entry.observed_at_ms -
+    // pair_created_at_ms; vol_1h from the entry tick column; nuke from the
+    // migrations row. Same v==null semantics both sides (TAPE_ONLY fields
+    // absent -> skip; others absent -> fail closed).
+    // LEGACY_HANDLED skip matches the live path exactly, so holders/top10/
+    // creator keep their current filter-owned behavior on both sides.
+    const gateFacts = buildBacktestGateFacts({
+      entryObservedAtMs: entry.observed_at_ms,
+      clockMs: clockInfo.clockMs,
+      tickPairCreatedAtMs: entry.pair_created_at_ms,
+      liqUsd: entry.liq_usd,
+      vol1hUsd: entry.vol_1h_usd,
+      nukeRatio: clockInfo.nukeRatio,
+    });
+    // Holders/top10 live in the migration payload (raw_json, 100%/100%
+    // present per 37a-1 census) — without them generic predicates on those
+    // fields would fail closed in replay while passing live.
+    if (clockInfo.rawJson) {
+      try {
+        const payload = JSON.parse(clockInfo.rawJson);
+        if (typeof payload?.holder_count === "number") gateFacts.holders = payload.holder_count;
+        if (typeof payload?.top_10_holder_rate === "number") gateFacts.top10_rate = payload.top_10_holder_rate;
+      } catch {
+        // unparsable payload: fields stay absent -> engine semantics apply
+      }
+    }
+    const gateOutcome = evalGatePredicates(gateFacts, runRecipe.predicates ?? [], {
+      skip: LEGACY_HANDLED,
+      log: (msg, meta) => {
+        const f = String(meta?.field ?? "?");
+        gateSkips.set(f, (gateSkips.get(f) ?? 0) + 1);
+      },
+    });
+    if (!gateOutcome.pass) {
+      failGate++;
+      if (verbose) progress(`[backtest] ${mint} gate fail ${gateOutcome.reasons.join(";")}`);
+      continue;
+    }
+
     scored++;
     const ret = scoreRecipeExit(runRecipe, entry.price_usd, ticks);
     if (verbose) {
@@ -308,6 +370,9 @@ export async function runBacktest(recipe: CompiledRecipe, windowHours?: number, 
 
   if (verbose) {
     progress(`[backtest] done scored=${returns.length} of ${totalMints} noPair=${noPair} failGate=${failGate} noTicks=${noTicks}`);
+    for (const [f, n] of gateSkips.entries()) {
+      progress(`[backtest] gate_unavailable ${f} skipped=${n}`);
+    }
   }
   if (returns.length === 0) {
     return { n: 0, median: 0, green: 0, rugs: 0, rugRate: 0 };

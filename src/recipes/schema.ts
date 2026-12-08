@@ -1,16 +1,27 @@
 import { z } from "zod";
 
+// 37A-2: the gate shape IS the predicate shape. compile.ts maps gates[] 1:1
+// onto CompiledRecipe.predicates; this schema is the single source of the
+// contract (zod-refined so an op that needs a value cannot ship without one).
+export const GateOpSchema = z.enum(["gte", "lte", "eq", "present", "absent"]);
+export type GateOp = z.infer<typeof GateOpSchema>;
+
+export const GatePredicateSchema = z
+  .object({
+    field: z.string().min(1),
+    op: GateOpSchema,
+    value: z.union([z.number(), z.string(), z.boolean()]).optional(),
+  })
+  .refine((g) => (g.op === "gte" || g.op === "lte" || g.op === "eq") && g.value === undefined ? false : true, {
+    message: "op gte/lte/eq requires a value",
+  });
+export type GatePredicateInput = z.infer<typeof GatePredicateSchema>;
+
 export const RecipeSchema = z.object({
   version: z.literal(1),
   name: z.string(),
   sources: z.array(z.enum(["mig_edge", "ds_profile", "ds_boost", "custom"])),
-  gates: z.array(
-    z.object({
-      field: z.string(),
-      op: z.enum(["gte", "lte", "eq", "present", "absent"]),
-      value: z.union([z.number(), z.string(), z.boolean()]).optional(),
-    })
-  ),
+  gates: z.array(GatePredicateSchema),
   exits: z.object({
     tp_pct: z.number().optional(),
     stop_pct: z.number().optional(),

@@ -44,9 +44,9 @@ Available gate fields:
 - holders: number of token holders
 - top10: presence of top 10 holders data
 - creator_close: presence of creator wallet info
-- nuke_ratio: (future) max supply in single wallet
-- pool_age_sec: seconds since pool creation
-- vol_1h: 1-hour volume
+- nuke_ratio: max supply in single wallet (recorded on tape; enforced in backtest, NOT enforced live yet — live value usually absent)
+- pool_age_sec: seconds since pool creation (enforced live and in backtest)
+- vol_1h: 1-hour volume (recorded on tape; enforced in backtest, NOT enforced live yet — live value usually absent)
 
 Available exit keys:
 - tp_pct: take-profit percentage (e.g. 30 for 30%)

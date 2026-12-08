@@ -1,4 +1,6 @@
 import type { Recipe } from "./schema.ts";
+import type { GatePredicate } from "./predicates.ts";
+import { predicatesFromGates } from "./predicates.ts";
 
 export interface FilterConfig {
   liq_min_usd?: number;
@@ -26,6 +28,10 @@ export interface CompiledRecipe {
   exits: ExitConfig;
   rules: any[];
   requiredFields: string[];
+  // Phase 37A-2: every gates[] entry compiled to a checkable predicate.
+  // FilterConfig remains populated exactly as before (backward compat);
+  // predicates are the generic mechanism evaluators + backtest consume.
+  predicates: GatePredicate[];
   entry_delay_sec?: number;
   size_sol?: number;
   recipe: Recipe;
@@ -57,7 +63,8 @@ function applyGate(filter: FilterConfig, gate: any): void {
       if (op === "present") filter.creator_required = true;
       break;
     default:
-      // Unknown fields for now; future nuke_ratio, etc.
+      // Unknown/extra fields are enforced by the generic predicate list,
+      // not by FilterConfig — nothing is silently dropped anymore.
       break;
   }
 }
@@ -86,6 +93,7 @@ export function compileRecipe(recipe: Recipe): CompiledRecipe {
     exits,
     rules: recipe.rules || [],
     requiredFields: recipe.gates.map((g) => g.field),
+    predicates: predicatesFromGates(recipe.gates ?? []),
     recipe,
   };
   if (recipe.entry_delay_sec !== undefined) {

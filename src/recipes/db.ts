@@ -2,7 +2,7 @@ import Database from "better-sqlite3";
 import { join } from "path";
 import { existsSync, mkdirSync } from "fs";
 import type { Recipe } from "./schema.ts";
-import { compileRecipe } from "./compile.ts";
+import { compileRecipe, type CompiledRecipe } from "./compile.ts";
 
 const DB_DIR = join(__dirname, "../../.eliza");
 const DB_PATH = join(DB_DIR, "recipes.db");
@@ -47,7 +47,17 @@ export function upsertRecipe(id: string, recipe: Recipe, status = "draft") {
     id,
     recipe.name,
     JSON.stringify(recipe),
-    JSON.stringify({ filter: compiled.filter, exits: compiled.exits, requiredFields: compiled.requiredFields }),
+    JSON.stringify({
+      filter: compiled.filter,
+      exits: compiled.exits,
+      requiredFields: compiled.requiredFields,
+      // 37A-2: predicates ride the blob so the live evaluator enforces every
+      // gate. entry_delay_sec/size_sol are also persisted now — the evaluator
+      // reads them off `compiled` but the pre-37A-2 blob never stored them.
+      predicates: compiled.predicates,
+      entry_delay_sec: compiled.entry_delay_sec,
+      size_sol: compiled.size_sol,
+    }),
     status,
     now,
     now
@@ -62,8 +72,32 @@ export function loadEnabledRecipes() {
   return rows.map((row: any) => ({
     id: row.id,
     recipe: JSON.parse(row.recipe_json),
-    compiled: JSON.parse(row.compiled_json),
+    compiled: hydrateCompiled(row),
   }));
+}
+
+// 37A-2 backward compat: blobs written before predicates existed are
+// recompiled from recipe_json (stored beside the blob) rather than migrated.
+// `entry_delay_sec`/`size_sol` recover the same way.
+function hydrateCompiled(row: any): CompiledRecipe {
+  const compiled = JSON.parse(row.compiled_json);
+  if (
+    !Array.isArray(compiled.predicates) ||
+    compiled.entry_delay_sec === undefined ||
+    compiled.size_sol === undefined
+  ) {
+    try {
+      const fresh = compileRecipe(JSON.parse(row.recipe_json));
+      if (!Array.isArray(compiled.predicates)) compiled.predicates = fresh.predicates;
+      if (compiled.entry_delay_sec === undefined && fresh.entry_delay_sec !== undefined)
+        compiled.entry_delay_sec = fresh.entry_delay_sec;
+      if (compiled.size_sol === undefined && fresh.size_sol !== undefined)
+        compiled.size_sol = fresh.size_sol;
+    } catch {
+      compiled.predicates ??= [];
+    }
+  }
+  return compiled;
 }
 
 export function setRecipeStatus(id: string, status: string) {
@@ -80,7 +114,7 @@ export function loadRecipeById(id: string) {
   return {
     id: row.id,
     recipe: JSON.parse(row.recipe_json),
-    compiled: JSON.parse(row.compiled_json),
+    compiled: hydrateCompiled(row),
     status: row.status,
   };
 }

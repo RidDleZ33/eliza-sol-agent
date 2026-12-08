@@ -5,21 +5,25 @@ file disagrees with them, this file wins. If it disagrees with code+tests, code
 wins — fix the ledger in the same commit.
 
 Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
-`RECORDER_SCHEMA.md`.
+`RECORDER_SCHEMA.MD`.
 
 ## Last verified green
 
-- commit: the **37a-1 close commit is HEAD** at next open (`git rev-parse HEAD`
-  to confirm); 37a-1 is ledger-only (read-only scout: gate-data census +
-  per-gate decision table). No code changed.
-- `bun test`: **145 pass / 0 fail** (306 expects, 20 files) — re-measured live
-  at 37a-1; matches the 36a/36c/37a-0 counts.
-- boot smoke unchanged since 36c (live-verified then): `Scheduling Gamma
-  evaluator (every 30s)`, loop ticks (`[GAMMA] ... queue candidates=0`),
-  `/health` => `{"ok":true}`. `bun run build` succeeds (1.64 MB bundle).
-- CAUTION: live daemons (desk + tape, running since 2026-11-30) run against this
-  checkout. Never push a red boot. Restart daemons after boot-path phases —
-  also restart picks up the RECIPES_ENABLED fix (see Open threads).
+- commit: the **37a-2 close commit is HEAD** at next open (`git rev-parse HEAD`
+  to confirm).
+- `bun test`: **163 pass / 0 fail** (359 expects, 21 files) — re-measured live
+  at 37a-2 close. Ledger baseline was 145/0 (306 expects, 20 files); delta =
+  +18 tests / +53 expects / +1 file (`tests/gate-predicates.test.ts`), fully
+  accounted for by this phase.
+- boot smoke re-verified at 37a-2 (side desk on WEB_PORT=3100 with the
+  pidfile temporarily parked; live daemon PID 7 untouched, pidfile restored):
+  `Scheduling Gamma evaluator (every 30s)`, gamma tick (`[GAMMA] ... queue
+  candidates=0`), `/health` => `{"ok":true}`. `bun run build` succeeds
+  (1.66 MB bundle).
+- CAUTION: live daemons (desk + tape, running since 2026-11-30, PID 7 = desk)
+  run against this checkout. Never push a red boot. **The live desk still
+  runs PRE-37a-2 code** — restart to pick up: predicates enforcement +
+  RECIPES_ENABLED=1 from `.env` (see Open threads). Restart = user decision.
 
 ## Decisions (locked — do not reopen)
 
@@ -76,7 +80,7 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
   heuristic over the SAME SocialTelemetry, emitting the identical verdict
   shape gamma consumes. Scope boundary the user drew: recipes do NOT need
   alpha — measured true (`RecipesEvaluator.ts` has zero alpha/organicity/
-  narrative refs; gates on liq_usd/holders/top10_rate/creator_status only),
+  narrative refs; gates on liq_usd/holders/top10/creator_status only),
   and no web UI surface reads alpha fields either — alpha's ONLY consumer is
   gamma's conviction formula + organicity veto. Social/organicity become
   opt-in *recipe ingredients* in 40a; absent = not checked (the `v == null`
@@ -96,7 +100,7 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
 - Existing invariants stand: code owns money, one executor, one exit engine
   (`PositionManagerService`), tape append-only, ElizaOS off the hot path.
 
-## Current phase: 37a-2 — generic gate map + per-gate wiring (code)
+## Current phase: 37a-2 — generic gate map + per-gate wiring (code) — CLOSED
 
 - [x] STATUS.md ledger exists (36b-1)
 - [x] docs/DEV-PROCESS.md contract committed
@@ -117,11 +121,31 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
 - [x] **37a-1**: migration-grid scout (read-only) — gate-data census + per-gate
   decision table recorded below ("37a-1 data census"). Verdicts: pool_age_sec
   **WIRE-LIVE**; nuke_ratio + vol_1h **TAPE-ONLY-GATE**.
-- [ ] **NEXT — 37a-2**: generic gate map in compile.ts (every `gates[]` entry →
-  checkable predicate, NOT more switch cases); wire pool_age_sec live; nuke/vol
-  tape-only (`gate_unavailable:<field>` + v==null skip); backtest parity per
-  gate; ingredients.ts + web/ai.ts description fixes; tighten CandidateFacts.
-  Operative prompt at bottom.
+- [x] **37a-2**: gate drift closed. `src/recipes/predicates.ts` (NEW):
+  generic engine — `predicatesFromGates` (gate→predicate map),
+  `evalGatePredicates` (compare/skip/fail-closed semantics, dependency-free,
+  injectable `log` so backtest never pulls the desk logger stack),
+  `buildBacktestGateFacts` (tape→gate-field facts at the gate moment),
+  `GATE_FACT_KEYS` map, `TAPE_ONLY_FIELDS` = {nuke_ratio, vol_1h},
+  `LEGACY_HANDLED` (field:op pairs owned by FilterConfig — pair-granular so
+  unhandled ops like `liq_usd eq` fall to the engine instead of vanishing).
+  compile.ts: gates[] → `predicates` on CompiledRecipe (FilterConfig still
+  populated identically). schema.ts: gates share the zod-refined
+  `GatePredicateSchema` (gte/lte/eq require a value). RecipesEvaluator:
+  typed `CandidateFacts` (any-index dropped; +pool_created_at_ms/
+  pool_age_sec/vol_1h/source_clock_ms), predicate loop after the legacy
+  filter block, `gate_unavailable:<field>` logged ONCE per candidate.
+  Watcher: `poolCreatedAtMsFromItem` (created_timestamp, sec/ms heuristic)
+  on poll + recheckPending + PendingItem + maybeBuy forwarding (its old
+  whitelist silently dropped the new fields — found by test design).
+  Backtest parity: nuke_ratio joined in `collectRecentClocks` (graceful
+  fallback for pre-19A day files), entry SELECT in `getTicksForMint` gains
+  vol_1h_usd + pair_created_at_ms, predicates run over tape facts at the
+  same gate moment. db.ts: blob now persists predicates + entry_delay_sec +
+  size_sol (see Deviations); `hydrateCompiled` recompiles legacy blobs from
+  recipe_json — no db migration needed. UI/LLM honesty: ingredients.ts +
+  web/ai.ts descriptions per the table (pool_age live; nuke/vol
+  "backtest-enforced, NOT enforced live yet"); no pickers removed.
 
 ## 37a-0 measurements (architect scout, 2026-12-08)
 
@@ -241,8 +265,8 @@ same delay — both measure pool age at the same clock+delay moment.
 | 36b | Loop artifacts (done 36b-1) + green tests + `git rm --cached` the 4 tracked junk blobs (36b-2) | Loop runs cold on a fresh chat |
 | 37a-0 | (done) architecture scout + single-arbiter/beta/alpha decisions locked | Plan matches code reality |
 | 37a-1 | (done) Migration-grid scout (read-only): census + decision table above — pool_age_sec WIRE-LIVE, nuke_ratio + vol_1h TAPE-ONLY-GATE | Wire-vs-hide decided by measurement, per gate |
-| 37a-2 | Gate drift closed: compile every `gates[]` entry to a checkable predicate over `CandidateFacts` (generic gate map, NOT three more switch cases); wire wired gates evaluator → backtest parity; hidden gates removed from UI+ingredients+ai.ts prompt | UI promises = compiler enforces; the generic gate map IS the ingredient mechanism |
-| 37b | `rules` decision: wire `src/execution/rule-engine.ts` `evaluateRules()` into PositionManager exits, or cut the field from schema/UI | No half-dead contract in the editor |
+| 37a-2 | (done) Gate drift closed: generic gate map (`predicates.ts`) is the ingredient mechanism; pool_age wired live; nuke/vol tape-only both sides; UI/LLM descriptions honest | UI promises = compiler enforces |
+| 37b | `rules` decision: wire `src/rules/engine.ts` `evaluateRules()` (ledger path `src/execution/rule-engine.ts` was wrong — corrected 37a-2) into PositionManager exits, or cut the field from schema/UI | No half-dead contract in the editor |
 | 37c | Alpha heuristic scorer replaces the LLM social-viability call (user-approved shape, see Decisions) | Buy path runs with zero LLM in the hot loop |
 | 38a | Strategy attribution: every BUY persists `strategy_id` (gamma buys carry the recipe that configured them, never `undefined`); backtest + tape join by strategy | Evidence layer attributes PnL per strategy |
 | 38b | Kill fallback per locked decision; `auto_start` column + UI toggle; `mig-edge-v1` migration script | Web UI is the desk's brain; dark ≠ default |
@@ -253,11 +277,13 @@ same delay — both measure pool age at the same clock+delay moment.
 
 ## Open threads (parking lot — discoveries, NOT scope)
 
-- Two test dirs coexist after 35an: `test/` and `tests/` (recipes tests in `tests/`). Fold into one when convenient.
+- Two test dirs coexist after 35an: `test/` and `tests/` (recipes + gate-
+  predicates tests in `tests/`). Fold into one when convenient.
 - **nuke backfill queue starvation (found 37a-1, tape side):** one RPC
   snapshot per 20s poll, due clock+5min, oldest-first queue — fills only ~527
-  rows ever; 98% of open nulls are already past-due. If TAPE-ONLY nuke gates
-  prove useful in 40b replay, the tape-side fix is a snapshot budget knob
+  rows ever; 98% of open nulls are already past-due. TAPE-ONLY nuke gates now
+  land live (37a-2): backtest is the enforcement side; if the 40b sweep finds
+  nuke gates useful, the tape-side fix is a snapshot budget knob
   (`MIGRATIONS_MAX_PER_POLL` is the insert cap, NOT the snapshot cap) or
   multi-snapshot per poll. Not desk scope; parking until the sweep says
   otherwise.
@@ -265,20 +291,28 @@ same delay — both measure pool age at the same clock+delay moment.
   `renounced_freeze_account` (89.5% present) + `rug_ratio` (100%) arrive in
   the SAME trenches item the watcher already reads and discards. 40a's beta
   forensics needs no new RPC — map these into facts (cheap, payload-only,
-  present-rate measured). Also: `complete_cost_time` 89.4% (grad-speed gate
-  candidate), `sniper_count` 1.2% present — do NOT gate on sniper_count
-  without a source fix.
+  present-rate measured; the 37a-2 `poolCreatedAtMsFromItem` pattern shows
+  where). Also: `complete_cost_time` 89.4% (grad-speed gate candidate),
+  `sniper_count` 1.2% present — do NOT gate on sniper_count without a source
+  fix.
+- **Backtest payload mapping (37a-2):** holders/top10 replay facts come from
+  the migration row's `raw_json` (`holder_count`/`top_10_holder_rate`) so
+  generic predicates on those fields don't fail closed in replay while
+  passing live. `creator_status` NOT mapped (key name unconfirmed in the
+  payload — needs a census before wiring; currently no recipe authors a
+  creator predicate beyond the filter-owned `present` op anyway).
 - **nuke predictive value unproven on current data (37a-1 spot-check, n=205
   filled, selection-biased):** nuke≥1 bucket had the HIGHEST tp30-first rate
   (59.4%) and lower rug rate than 0.3–1. Ingredient doc ("max supply in
   single wallet" → rug risk) is folklore until the 40b sweep runs on a
   complete nuke corpus (tape-side queue fix first).
-- **RECIPES_ENABLED mismatch (found 36a, still true):** the live desk process
+- **RECIPES_ENABLED mismatch (found 36a, STILL true):** the live desk process
   (PID 7) carries `RECIPES_ENABLED=0` in its environment; `.env` has `=1` but
   `dotenv.config()` does NOT overwrite already-set vars, so **recipe matching
-  is OFF live**. The desk is no longer dark (gamma buyer restored at 36c is
-  the active buy path), but recipes still never match until a restart honors
-  `.env`. Pairs with 38b auto_start; confirm intent at restart.
+  is OFF live**, and the live desk still runs PRE-37a-2 code. First restart
+  flips matching ON *and* activates predicates + pool_age enforcement
+  together — restart is a user decision (pairs with 38b auto_start; confirm
+  intent at restart). Smoke-verified both flags boot clean.
 - 37c (alpha heuristic scorer, shape approved — see Decisions) open
   sub-problems: (a) threshold table for the heuristic (organicity from
   botLikelihoodScore/cashtagSpamRatio/tweetVolume1h; narrative from
@@ -292,26 +326,58 @@ same delay — both measure pool age at the same clock+delay moment.
   (`WatchlistService.ts:462`) — the plan-driven queue replaces that query;
   `?? 0.5` defaults in `synthesizeCommitteeSignals` must become explicit
   renormalization when a scorer is absent (fixture-proven in 40a).
-- 40a note: `web/ai.ts` prompt (`:47–49`) advertises `pool_age_sec`/`vol_1h`
-  as live gate fields to the recipe-assistant LLM while the compiler drops
-  them — RESOLVED DIRECTION by 37a-1 table: land the ai.ts + ingredients.ts
-  description fixes inside 37a-2 (pool_age=live; nuke/vol = "backtest-only,
-  not enforced live" wording), per-gate, not a separate phase.
+- 40a vocabulary: `web/ai.ts` + `ingredients.ts` gate descriptions are now
+  honest per-gate (37a-2); 40a's alpha/beta toggles extend the same pattern.
 - `characters/*` files (deleted 36a) had carried `SOLANA_RPC_URL`/
   `SOLANA_PUBLIC_KEY` for the retired Eliza Solana plugin. Runtime RPC comes
   from `SOLANA_RPC_URL`/`RPC_URL` env (`env.ts:196`, interlock) — unaffected.
-- Ledger tense fix: web surface is `src/web/` (app served by desk :3000), NOT a
-  root `web/` — threads below say `web/app.ts`; paths mean `src/web/app.ts`.
-- `web/app.ts` `/strategies` list open-codes a `better-sqlite3` connection instead of using `recipes/db.ts` helpers (~L211).
-- `web/app.ts` `/swarm/*` routes (L536–570) still speak retired committee vocabulary; fold into 40b. The startup/shutdown Telegram banners in `index.ts` still say "AI Committee War Room ... Agents: Alpha, Beta, Gamma" — vocabulary-only fix rides 39a.
-- `RecipesEvaluator.restartMatching()` matching-flag dance is effectively a no-op; simplify with 37a-2.
-- `CandidateFacts` uses `[key: string]: any`; tighten types when 37a-2 adds gates.
-- `PROJECT_SPEC.MD` L18 ("no recipe match means no buy") will need a tense fix when 38b lands.
-- `.env` has both `DRY_RUN` and `DRY_RUN_MODE` (fail-closed alias exists in ConfigService; leave alone unless 39a says otherwise).
-- Live desk runs with `DRY_RUN=true` (paper) — all phase smoke stays paper until the user flips it.
+- Ledger tense fix: web surface is `src/web/` (app served by desk :3000),
+  NOT a root `web/` — threads below say `web/app.ts`; paths mean `src/web/app.ts`.
+- `web/app.ts` `/strategies` list open-codes a `better-sqlite3` connection
+  instead of using `recipes/db.ts` helpers (~L211). Its import is `require`-
+  resolved at call time so it never noticed 37a-2's db.ts changes.
+- `web/app.ts` `/swarm/*` routes (L536–570) still speak retired committee
+  vocabulary; fold into 40b. The startup/shutdown Telegram banners in
+  `index.ts` still say "AI Committee War Room ... Agents: Alpha, Beta,
+  Gamma" — vocabulary-only fix rides 39a.
+- `PROJECT_SPEC.MD` L18 ("no recipe match means no buy") will need a tense
+  fix when 38b lands.
+- `.env` has both `DRY_RUN` and `DRY_RUN_MODE` (fail-closed alias exists in
+  ConfigService; leave alone unless 39a says otherwise).
+- Live desk runs with `DRY_RUN=true` (paper) — all phase smoke stays paper
+  until the user flips it. Smoke pattern used at 37a-2 (works, leaves live
+  untouched): copy `/tmp/ridsolbot.pid`, `mv` it aside, boot side desk with
+  `WEB_PORT=3100`, health+gamma-tick check, kill, restore pidfile, `kill -0 7`.
 
 ## Deviations from plan
 
+- 37a-2: **pre-existing latent bug found and fixed in passing:** the live
+  evaluator reads `compiled.entry_delay_sec` / `compiled.size_sol` but
+  `db.ts` never persisted those fields into `compiled_json` — recipe
+  `entry_delay_sec` was silently inert on the LIVE path (backtest always
+  recompiled from recipe_json so it honored it). 37a-2's blob write now
+  persists both + `hydrateCompiled` recovers them from recipe_json for old
+  rows. Effect: the first restart (RECIPES_ENABLED=1) activates entry_delay
+  live for the first time. Locked semantics unchanged; this is the ledger
+  disagreeing with code, fixed in the same commit.
+- 37a-2: `CandidateFacts` gate naming for volume = `vol_1h` (NOT the census'
+  tape-column name `vol_1h_usd`) — gate fields map to fact keys through
+  `GATE_FACT_KEYS`, facts mirror gate vocabulary 1:1. Recorded so nobody
+  "fixes" the mismatch.
+- 37a-2: `LEGACY_HANDLED` skip is (field:op)-pair-granular, not per-field —
+  the prompt said "existing behavior identical", and per-field skips would
+  have re-introduced silent drops for unhandled ops on legacy fields
+  (e.g. `liq_usd eq`). Predicate reasons replace legacy reasons when the
+  generic loop fails first (e.g. `liq:undefined` → `liq_usd:undefined`) —
+  reason-string drift only; pass/fail identical.
+- 37a-2: backtest gate facts additionally map holders/top10 from the
+  migration `raw_json` (not in the prompt's parity list) — without it,
+  generic predicates on those fields fail closed in replay while passing
+  live. Same engine, same skip set; recorded in open threads with the
+  creator_status gap.
+- 37a-2: `getTicksForMint` entry SELECT extended with vol_1h_usd +
+  pair_created_at_ms (only the entry SELECT; window SELECT untouched) —
+  required for entry-tick parity; Tick interface gained both as optional.
 - 37a-1: scout answered all three questions; two structural discoveries
   shaped the table beyond the prompt's binary: (1) `nuke_ratio` is a
   **deferred UPDATE** (RPC snapshot due clock+5min, one/poll, oldest-first
@@ -352,34 +418,24 @@ same delay — both measure pool age at the same clock+delay moment.
 
 ## Draft NEXT-PROMPTs (starting points — the operative one is always regenerated at close)
 
-**37a-1 — migration-grid scout.** DONE at this close — executed the
-read-only census exactly as drafted; outputs are the "37a-1 data census" +
-decision table above. Draft deleted to keep the ledger lean; the operative
-prompt is always the one at the bottom.
-
-**37a-2 — generic gate map + per-gate wiring (per 37a-1 table, do not
-re-litigate).** (1) compile.ts: every `gates[]` entry compiles to a
-`predicates: [{field, op, value}]` list on CompiledRecipe (generic map — NOT
-three more switch cases); old FilterConfig fields stay populated so the
-current evaluator + live strategies behave identically. (2) CandidateFacts:
-typed (drop `[key: string]: any`), add `pool_created_at_ms?` / `pool_age_sec?`
-/ `vol_1h_usd?` / keep `nuke_ratio?`. (3) Watcher: map `item.created_timestamp`
-→ pool fields on BOTH poll and recheckPending paths (100% present per census);
-do NOT map nuke/vol (payload lacks them). (4) Evaluator: run predicates over
-facts — present ⇒ evaluate (pass/fail with reason `field:value`); absent on a
-TAPE-ONLY field (nuke_ratio, vol_1h) ⇒ log `gate_unavailable:<field>` once per
-candidate + skip (v==null = not checked); absent on a WIRE-LIVE field (age)
-⇒ fail-closed reason like existing gates. (5) Backtest parity: age =
-`entry.observed_at_ms − tick.pair_created_at_ms` (already loaded, 0% null);
-vol_1h from the entry tick's column (7.3% null on first tick ⇒ absent skip);
-nuke = add the column to the existing `collectRecentClocks` SELECT (13ms free)
-⇒ absent skip. Same v==null semantics on both sides. (6) UI/LLM honesty:
-ingredients.ts desc + `web/ai.ts:47–49` — pool_age_sec = live gate; nuke_ratio
-+ vol_1h = "recorded on tape; enforced in backtest, NOT enforced live yet".
-All three stay in pickers (none HIDE). (7) Fixtures in `tests/` per gate:
-pool-age pass/fail, vol present-pass/absent-skip+log, nuke same, generic-map
-compiles an unknown-field gate to a predicate that fails closed with reason.
-Temp db / stub facts only. Keep `restartMatching()` untouched unless touched.
+**37b — rules decision.** Corrected path: the rules engine is
+`src/rules/engine.ts` (NOT `src/execution/rule-engine.ts` — that ledger path
+was wrong; measured 37a-2: no such file). `evaluateRules(rules, context) ->
+FiringAction[]` is pure/side-effect-free, unit-tested in
+`test/rule-engine.test.ts`, and has ZERO production callers (grep-confirmed
+37a-2). Recipe schema carries `rules` (trigger: timer|pnl|wallet_size;
+action: set_aside|transfer|resize|pause; editor UI exposes the field via
+ingredients.ts rule_triggers/rule_actions). Decision per prompt: (a) WIRE —
+call `evaluateRules` inside `PositionManagerService`'s existing per-position
+tick (the ONE exit engine; rules run inside it, not as a second engine),
+map FiringActions to its primitives (which of set_aside/transfer/resize/
+pause already have executor support? audit `tradeExecutionService` first);
+or (b) CUT — remove `rules` from schema + editor + ingredients catalog +
+ai.ts prompt. Evidence first: grep tape/backtest for rule-shaped setups and
+check whether any authored strategy uses rules at all (`SELECT
+recipe_json FROM strategies` — read-only, .eliza db; if zero users, CUT is
+the honest default and costs nothing). Record the decision + measurement as
+a deviation-free deliverable. Fixture tests only (stub positions/contexts).
 
 **37c — alpha heuristic scorer (shape user-approved; see Decisions).**
 Replace `llmComplete` inside `alphaEvaluateNarrative`
@@ -393,14 +449,6 @@ token (expect DISSENT or FAIL per surviving fallback design), and the
 Twitter-not-queried case (0 tweets must NOT read as no chatter). LlmClient.ts
 + web/ai.ts stay. Keep the 8C social-unknown DISSENT intent (it predates the
 LLM). Never touch gamma's formula in this phase (renormalization is 40a).
-
-**37b — rules decision.** `src/execution/rule-engine.ts` has `evaluateRules()`
-and recipe schema carries `rules`, but PositionManager never calls it. Either
-wire per-position rule exits into `PositionManagerService` (the ONE exit
-engine — rules run inside it, not as a second engine) or remove `rules` from
-schema + editor UI. Decide by checking tape/backtest evidence for rule-shaped
-setups; record the decision + measurement in the ledger as a deviation-free
-deliverable.
 
 **38a — strategy attribution.** Every BUY must persist `strategy_id`
 (positions column exists, `executeBuy` accepts it — audit all call sites for
@@ -442,59 +490,56 @@ candidates into the plan path. Alpha/Beta/Gamma intervals become one
 plan-driven evaluator tick. Fixtures: plan compile, renormalized weights,
 beta-off recipe skips forensics, gamma BUY carries strategy_id. This is the
 biggest diff in the roadmap — boot smoke + live desk restart verification are
-mandatory, never push mid-red.
+mandatory, never push mid-red. The 37a-2 predicates map (`predicates.ts`) is
+the EvaluationPlan's fact-gate foundation — plan gates reuse it, don't
+duplicate it.
 
 **40b — gamma policy tuning + UI.** Conviction weights + buy threshold as
 backtest sweep params (25R/25S machinery) over the now-deterministic path;
 UI editor exposes beta toggle, alpha toggle, weights, threshold; retire
 `/swarm/*` vocabulary (open thread).
 
-## NEXT-PROMPT — 37a-2 (operative; regenerate at close)
+## NEXT-PROMPT — 37b (operative; regenerate at close)
 
 ```
 CONTEXT: eliza-sol-agent, Bun repo at /home/user/eliza-sol-agent, branch master.
-Read STATUS.md Decisions + "37a-1 data census" + decision table first — the
-per-gate verdicts are LOCKED there (pool_age_sec = WIRE-LIVE; nuke_ratio and
-vol_1h = TAPE-ONLY-GATE; none HIDE). Do not re-litigate the table; if code
-reality contradicts it, land the mechanism anyway and record the contradiction
-as a deviation. HEAD = the 37a-1 close commit; bun test = 145/0 (306 expects,
-20 files). Live daemons (desk paper-mode + tape) run against this checkout —
-never push mid-red; boot smoke after: desk starts, ticks, /health {"ok":true},
-`bun run build` succeeds. This phase touches the LIVE recipe match path
-(evaluator + watcher), but RECIPES_ENABLED=0 in the live process env (see Open
-threads) so live match behavior is unchanged until restart — still treat the
-desk as hot.
+Read STATUS.md first — Decisions + open threads are binding. HEAD = the 37a-2
+close commit; bun test = 163/0 (359 expects, 21 files). Live daemons (desk
+paper-mode PID 7 + tape) run against this checkout and still run PRE-37a-2
+code (restart = user decision, do not restart without asking). Never push
+mid-red. Smoke pattern: WEB_PORT=3100 side desk with /tmp/ridsolbot.pid moved
+aside, then restored (see Open threads).
 
-TASK: close gate drift with a generic gate map (the mechanism, per plan table
-37a-2 row):
-1. compile.ts: gates[] -> predicates:[{field,op,value}] on CompiledRecipe
-   (generic; zod schema.ts gains the predicate list; keep FilterConfig
-   populated exactly as today so nothing else notices).
-2. RecipesEvaluator: typed CandidateFacts (drop the any-index; add
-   pool_created_at_ms?/vol_1h_usd?), run predicates over facts: value
-   present -> compare (reason field:value on fail); value ABSENT on
-   nuke_ratio/vol_1h -> logger.info gate_unavailable:<field> once per
-   candidate, skip (v==null = not checked, locked); value ABSENT on any
-   other field -> fail-closed reason, matching existing gate semantics.
-3. MigrationEdgeWatcher: add pool_created_at_ms from item.created_timestamp
-   (100% present per census) on poll AND recheckPending paths; do NOT map
-   nuke/vol (payload lacks them — measured 0/660, no 1h window).
-4. backtest.ts parity: age gate = entry.observed_at_ms - pair_created_at_ms
-   (already loaded); vol_1h gate from entry tick column (absent -> skip);
-   nuke gate = add nuke_ratio to the existing collectRecentClocks SELECT
-   (measured 13ms free), absent -> skip. Same v==null semantics both sides.
-5. UI/LLM honesty: ingredients.ts + web/ai.ts:47-49 descriptions per the
-   table (pool_age live; nuke/vol "tape-recorded, backtest-enforced, not
-   enforced live yet"). No picker removals.
-6. Tests in tests/ (temp db / stub facts, NEVER the operator db): generic
-   predicate compile; unknown-field gate fails closed with reason;
-   pool_age pass/fail; vol present-pass/absent-skip; nuke absent-skip +
-   gate_unavailable log; liq/holders/top10/creator behavior UNCHANGED (the
-   existing strategy tests are the guard).
-Close: bun test green (report counts vs ledger; mismatch = stop and report);
-boot smoke (desk start, /health, build); update STATUS.md (check 37a-2 box,
-deviations incl. any table contradictions, open threads, last-green sha +
-counts, regenerate 37b or 37c NEXT-PROMPT — 37b next per plan); commit
-"phase-37a-2: generic gate map, pool_age live, nuke/vol tape-only"; push;
-stop. Secrets never in diffs.
+TASK: close the `rules` half-dead contract (plan table 37b row). The engine
+is src/rules/engine.ts — evaluateRules() pure, tested in test/rule-engine.
+test.ts, ZERO production callers (measured). Recipe schema + editor +
+ingredients catalog + ai.ts prompt all expose `rules` today.
+1. Evidence: (a) read-only SELECT of recipe_json over .eliza/recipes.db
+   strategies — does ANY authored strategy carry non-empty rules? (b) audit
+   tradeExecutionService/PositionManagerService for primitives matching the
+   four rule actions (set_aside/transfer/resize/pause). Record both counts
+   in the ledger regardless of decision.
+2. Decision (no middle ground): ZERO rule users AND no clean primitive
+   mapping for most actions -> CUT: remove rules from schema.ts, editor UI
+   (index.html rules section), ingredients.ts rule_triggers/rule_actions,
+   ai.ts prompt + mutation tools, compile.ts pass-through. Existing rows
+   keep the key in recipe_json — zod must tolerate it (strip, don't reject:
+   .strip() or keep optional-but-ignored; state which). Users MUST be able
+   to load old recipes after the cut.
+   Real users or 1:1 primitive mapping -> WIRE: call evaluateRules inside
+   the PositionManagerService per-position tick (ONE exit engine), map each
+   surviving FiringAction to an executor verb, per-position state for timer
+   triggers in the position row or journal (no new engine, no new interval).
+3. Tests: fixtures/stubs only (temp db, stub positions) — never the operator
+   db write-path. CUT: schema tolerates legacy rules key; editor no longer
+   advertises it. WIRE: firing + non-firing fixtures per action; position
+   tick unchanged for rule-free recipes.
+4. Whatever the decision, update STATUS.md plan row + ledger so `rules` is
+   never again described as half-dead.
+Close: bun test green (report counts vs ledger: 163/0 baseline; mismatch =
+stop and report); boot smoke (side desk start, /health, gamma tick, build);
+update STATUS.md (check 37b box, decision + measurements under Deviations,
+open threads, last-green sha + counts, regenerate the 37c NEXT-PROMPT);
+commit "phase-37b: rules decision — wire|cut"; push; stop. Secrets never in
+diffs.
 ```

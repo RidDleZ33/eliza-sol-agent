@@ -36,9 +36,9 @@ export const INGREDIENTS: Ingredients = {
     { field: "holders", desc: "Number of holders", example: { field: "holders", op: "gte", value: 500 } },
     { field: "top10", desc: "Top 10 holders present", example: { field: "top10", op: "present" } },
     { field: "creator_close", desc: "Creator wallet info present", example: { field: "creator_close", op: "present" } },
-    { field: "nuke_ratio", desc: "Max supply in single wallet", example: { field: "nuke_ratio", op: "lte", value: 0.2 } },
-    { field: "pool_age_sec", desc: "Seconds since pool creation", example: { field: "pool_age_sec", op: "lte", value: 3600 } },
-    { field: "vol_1h", desc: "1-hour volume", example: { field: "vol_1h", op: "gte", value: 100000 } },
+    { field: "nuke_ratio", desc: "Max supply in single wallet — recorded on tape; enforced in backtest, NOT enforced live yet (live value usually absent)", example: { field: "nuke_ratio", op: "lte", value: 0.2 } },
+    { field: "pool_age_sec", desc: "Seconds since pool creation — enforced live and in backtest", example: { field: "pool_age_sec", op: "lte", value: 3600 } },
+    { field: "vol_1h", desc: "1-hour volume — recorded on tape; enforced in backtest, NOT enforced live yet (live value usually absent)", example: { field: "vol_1h", op: "gte", value: 100000 } },
   ],
   operators: ["gte", "lte", "eq", "present", "absent"],
   exit_keys: [

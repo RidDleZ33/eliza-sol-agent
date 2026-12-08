@@ -28,6 +28,19 @@ interface PendingItem {
   creatorStatus?: string;
   liquidity?: number;
   holderCount?: number;
+  // 37A-2: GMGN payload created_timestamp (100% present per 37a-1 census).
+  poolCreatedAtMs?: number;
+}
+
+// 37A-2: GMGN payload created_timestamp -> pool_created_at_ms. Do NOT map
+// nuke_ratio/vol_1h here: the trenches payload carries neither (measured
+// 0/660 nuke, no 1h volume window — 37a-1 census).
+export function poolCreatedAtMsFromItem(item: any): number | undefined {
+  const ts = item?.created_timestamp;
+  if (typeof ts !== "number" || !Number.isFinite(ts) || ts <= 0) return undefined;
+  // Heuristic unit detection: seconds-scale values are far below year 2001
+  // in ms (946_684_800_000); anything larger is already ms.
+  return ts < 946_684_800 ? ts * 1000 : ts;
 }
 
 export class MigrationEdgeWatcher implements IngestionWatcher {
@@ -168,6 +181,7 @@ export class MigrationEdgeWatcher implements IngestionWatcher {
               creatorStatus: item.creator_token_status,
               liquidity: liq,
               holderCount: typeof item.holder_count === "number" ? item.holder_count : undefined,
+              poolCreatedAtMs: poolCreatedAtMsFromItem(item),
             });
             logger.info("INGESTION", this.name, "skip", { mint, reason: "cooloff", elapsedSec: Math.floor(elapsed / 1000) });
             continue;
@@ -191,6 +205,8 @@ export class MigrationEdgeWatcher implements IngestionWatcher {
             top10_rate: typeof item.top_10_holder_rate === "number" ? item.top_10_holder_rate : undefined,
             creator_status: item.creator_token_status,
             source_clock_ms: completeMs,
+            // 37A-2 WIRE-LIVE gate input (poll path).
+            pool_created_at_ms: poolCreatedAtMsFromItem(item),
           };
           // Log which facts are present for traceability
           const present: string[] = [];
@@ -283,6 +299,8 @@ export class MigrationEdgeWatcher implements IngestionWatcher {
           holders: item.holderCount,
           top10_rate: item.top10Rate,
           creator_status: item.creatorStatus,
+          // 37A-2 WIRE-LIVE gate input (recheckPending path).
+          pool_created_at_ms: item.poolCreatedAtMs,
         };
         const present: string[] = [];
         if (facts.liq_usd !== undefined) present.push("liq");
@@ -406,6 +424,12 @@ export class MigrationEdgeWatcher implements IngestionWatcher {
           top10_rate: facts.top10_rate,
           creator_status: facts.creator_status,
           nuke_ratio: facts.nuke_ratio,
+          // 37A-2: forward the pool-age fields or the WIRE-LIVE gate dies
+          // at this whitelist before evaluateCandidate ever sees them.
+          pool_created_at_ms: facts.pool_created_at_ms,
+          pool_age_sec: facts.pool_age_sec,
+          vol_1h: facts.vol_1h,
+          source_clock_ms: facts.source_clock_ms,
         };
 
         const matches = recipesEvaluator.evaluateCandidate(candidate);
