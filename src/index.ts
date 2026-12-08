@@ -4,6 +4,7 @@ import { existsSync, readFileSync, writeFileSync, unlinkSync } from "fs";
 import { evaluateBetaContract } from "./evaluators/BetaContractEvaluator.ts";
 import { tradeExecutionService } from "./services/TradeExecutionService.ts";
 import { recipesEvaluator } from "./services/RecipesEvaluator.ts";
+import { evaluateGammaConsensus } from "./evaluators/GammaConsensusEvaluator.ts";
 import { crashRecoveryService } from "./services/CrashRecoveryService.ts";
 import { positionManagerService } from "./services/PositionManagerService.ts";
 import { env, ingestFlag, getDexscreenerTrendingPeriod, getBirdeyeApiKey, getIngestionInterval, isDryRun, getMaxTradeSizeSol } from "./utils/env.ts";
@@ -232,6 +233,15 @@ async function main() {
     requestAlphaTick();
   }, evalInterval);
 
+  logger.info("CONFIG", "Index", "Scheduling Gamma evaluator (every 30s)");
+  setInterval(async () => {
+    try {
+      await evaluateGammaConsensus(stubRuntime);
+    } catch (e) {
+      logger.error("CONFIG", "Index", "Gamma evaluator error", { error: e.message });
+    }
+  }, 30000);
+
   // Start ingestion services
   ingestionManager.start();
 
@@ -242,6 +252,9 @@ async function main() {
     logger.error("BETA", "Index", "Initial Beta error", { error: e.message });
   });
   requestAlphaTick();
+  void evaluateGammaConsensus(stubRuntime).catch((e) => {
+    logger.error("GAMMA", "Index", "Initial Gamma error", { error: e.message });
+  });
 
   // Phase 6D/7B: boot visibility — log exactly which sources are enabled
   const dsLatest = ingestFlag("INGEST_DEXSCREENER_LATEST") ? "ON" : "OFF";

@@ -9,15 +9,14 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
 
 ## Last verified green
 
-- commit: the **36a close commit is HEAD** at next open (`git rev-parse HEAD`
-  to confirm); last green before it: `5c5050d` (phase-36b-2).
+- commit: the **36c close commit is HEAD** at next open (`git rev-parse HEAD`
+  to confirm); 36c restores the gamma buyer deleted in error at 36a.
 - `bun test`: **145 pass / 0 fail** (306 expects, 20 files) — unchanged at 36a
-  (pure deletions + index wiring removal; no test referenced the removed surface).
-- boot smoke (36a, mandatory — boot path touched): live desk is `bun --watch
-  src/index.ts` (PID 7, dry-run, DRY_RUN+DRY_RUN_MODE both true). The watcher
-  reloaded the post-36a tree on its own: clean boot log, zero gamma lines,
-  no errors, `curl localhost:3000/health` => `{"ok":true}`. `bun run build`
-  also succeeds post-externals-strip (1.64 MB bundle).
+  and 36c (deletion/restoration of a surface no test referenced).
+- boot smoke (36c, live-verified): watcher hot-reloaded the restored tree; boot
+  log shows `Scheduling Gamma evaluator (every 30s)` and the loop ticks
+  (`[GAMMA] ... queue candidates=0`), no errors, `/health` => `{"ok":true}`.
+  `bun run build` succeeds post-externals-strip (1.64 MB bundle).
 - CAUTION: live daemons (desk + tape, running since 2026-11-30) run against this
   checkout. Never push a red boot. Restart daemons after boot-path phases —
   36a removed 8 packages from node_modules; **restart the desk + tape** so the
@@ -26,13 +25,21 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
 
 ## Decisions (locked — do not reopen)
 
-- **Gamma LLM consensus retired (2026-12-08, user):** the committee/consensus
-  buy path (`evaluateGammaConsensus`, `synthesizeCommitteeSignals`) is deleted.
-  **Only recipe-driven strategies may buy.** Alpha/Beta LLM evaluators stay
-  (they label watchlist candidates); gamma-as-buy-decider does not. The
-  social-presence/LLM-war-room framing was an experiment and is dropped.
-  `postWarRoomMessage` (Telegram telemetry, zero Eliza deps, used by Alpha +
-  Beta) is NOT part of this and stays.
+- **Committee consensus is the core buy path (2026-12-08, user correction —
+  supersedes the 36a misread):** Alpha, Beta, and Gamma all have a part.
+  Gamma-as-buyer (`evaluateGammaConsensus` / `synthesizeCommitteeSignals`,
+  deterministic: hard vetoes + conviction `0.45·(alphaScore·alphaConf) +
+  0.55·(betaScore·betaConf)` + PA gates) is **live and mandatory** — restored
+  at 36c after being deleted in error at 36a. Recipe strategies are a parallel
+  buy path, not a replacement.
+- **What may die is the LLM social-viability call, not gamma.** Confirmed
+  measurement: GammaConsensusEvaluator contains ZERO LLM/prompt/model refs
+  (pure deterministic). The LLM calls live in (1) Alpha's narrative/organicity
+  scoring (`alphaEvaluateNarrative` → `llmComplete`, Qwen2.5:3b) — user says
+  this experiment "can go away", replacement scorer TBD (see 36c open thread);
+  (2) `web/ai.ts` assistant (stays); (3) Eliza war-room boot intros
+  (`warRoom.ts` `generateText`) — already gone with the detach, stays gone.
+  `postWarRoomMessage` (Telegram telemetry, zero Eliza deps) stays.
 
 - **Fallback death (2026-12-08, user):** the nameless hardcoded path in
   `MigrationEdgeWatcher` (`tradeSize = 0.75`, `MIN_LIQUIDITY`/`MAX_LIQUIDITY`
@@ -52,18 +59,22 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
 - [x] 36b-2: both stale tests green (145/0, measured); 4 blobs untracked via
   `git rm --cached`
 - [x] **36a**: Eliza detach complete — deleted `src/utils/dex.ts`,
-  `src/utils/warRoom.ts`, `src/plugins/*`, `characters/`, `eliza.json`, AND
-  `src/evaluators/GammaConsensusEvaluator.ts` + its two `index.ts` call sites
-  (gamma LLM-consensus loop retired by user direction, see Decisions).
+  `src/utils/warRoom.ts`, `src/plugins/*`, `characters/`, `eliza.json`;
   8 `@elizaos/*` deps + `@elizaos/cli` devDep + build externals stripped;
-  lockfile pruned (16 installed / 8 removed). 145/0 green, boot smoke clean.
-- [ ] **NEXT — 37a**: recipe gate drift (operative prompt below)
+  lockfile pruned (16 installed / 8 removed). 36a ALSO deleted
+  `GammaConsensusEvaluator.ts` — that part was a misread, reverted at 36c.
+- [x] **36c**: gamma buyer restored — evaluator back (`git checkout HEAD~1`),
+  `WAR_ROOM_ID` inlined (no Eliza-typed `warRoom.ts` return), both `index.ts`
+  call sites rewired. Live desk re-verified ticking gamma. 145/0, /health ok.
+- [ ] **NEXT — 37a**: recipe gate drift (operative prompt below); the
+  alpha-LLM scorer replacement (see Decisions + open threads) needs a user
+  call before any phase touches AlphaNarrativeEvaluator.
 
 ## Plan (goals stable; work-prompts volatile — regenerate at each close)
 
 | ID | Deliverable | What it proves |
 |----|-------------|----------------|
-| 36a | Eliza detach (done): dead surface + GammaConsensusEvaluator + 9 `@elizaos/*` deps removed | Runtime story is one file: Bun, no Eliza |
+| 36a | Eliza detach (done; 36c reverted the gamma collateral): dead surface + 9 `@elizaos/*` deps removed | Runtime story is one file: Bun, no Eliza |
 | 36b | Loop artifacts (done 36b-1) + green tests + `git rm --cached` the 4 tracked junk blobs (36b-2) | Loop runs cold on a fresh chat |
 | 37a | Recipe-gate drift closed: `nuke_ratio`, `pool_age_sec`, `vol_1h` real through compile → evaluator → backtest, or hidden from UI | UI promises = compiler enforces |
 | 37b | `rules` decision: wire `src/execution/rule-engine.ts` `evaluateRules()` into PositionManager exits, or cut the field from schema/UI | No half-dead contract in the editor |
@@ -75,16 +86,21 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
 ## Open threads (parking lot — discoveries, NOT scope)
 
 - Two test dirs coexist after 35an: `test/` and `tests/` (recipes tests in `tests/`). Fold into one when convenient.
-- **RECIPES_ENABLED mismatch (found 36a):** the live desk process (PID 7)
-  carries `RECIPES_ENABLED=0` in its environment; `.env` has `=1` but
-  `dotenv.config()` does NOT overwrite already-set vars, so the desk boots with
-  **recipe matching disabled** — i.e. with gamma now deleted, the live desk is
-  DARK (no buy path at all). Fix = restart desk without the stale var (or with
-  `RECIPES_ENABLED=1`). Pairs with 38b auto_start; confirm intent at restart.
-- Watchlist rows can sit in `GAMMA_EVALUATING` forever (only gamma moved them
-  out; `getTokensForGammaConsensus()` in WatchlistService.ts:462 is now
-  uncalled). Check live db for stranded rows + status handling in 37a/38b if
-  the queue matters, or prune the dead method.
+- **RECIPES_ENABLED mismatch (found 36a, still true):** the live desk process
+  (PID 7) carries `RECIPES_ENABLED=0` in its environment; `.env` has `=1` but
+  `dotenv.config()` does NOT overwrite already-set vars, so **recipe matching
+  is OFF live**. The desk is no longer dark (gamma buyer restored at 36c is
+  the active buy path), but recipes still never match until a restart honors
+  `.env`. Pairs with 38b auto_start; confirm intent at restart.
+- Alpha-LLM scorer replacement (36c open question, user direction says the LLM
+  call can go): if `alphaEvaluateNarrative`'s `llmComplete` is removed, alpha
+  must still produce `{decision, confidenceRatio, narrativeScore,
+  organicityScore, narrativeCategory}` — gamma's conviction formula consumes
+  alphaScore·alphaConf and hard-vetoes `organicity < 0.35`, so a deterministic
+  heuristic scorer over the SAME SocialTelemetry (tweetVolume1h,
+  botLikelihoodScore, cashtagSpamRatio, platforms, buySellRatio5m,
+  txAcceleration) is the drop-in. Do NOT just null alpha out. Needs user sign-
+  off on thresholds before the phase starts.
 - `characters/*` files (deleted 36a) had carried `SOLANA_RPC_URL`/
   `SOLANA_PUBLIC_KEY` for the retired Eliza Solana plugin. Runtime RPC comes
   from `SOLANA_RPC_URL`/`RPC_URL` env (`env.ts:196`, interlock) — unaffected.
@@ -105,12 +121,16 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
   One new export (`EnvSchema`) shipped in `src/utils/env.ts` to enable it.
 - 36b-2: 36a draft's import-verification found stale (see open threads); 36a
   NEXT-PROMPT regenerated to account for it rather than silently re-drafting.
-- 36a: scope grew by user direction mid-phase — GammaConsensusEvaluator +
-  `index.ts` gamma wiring deleted alongside the Eliza surface (was the 36a
-  open-thread decision; resolved toward delete: the loop was live but the user
-  retired the approach). `warRoom.ts` deleted (Eliza-typed); `WarRoomService.ts`
-  kept (pure Telegram telemetry, live for Alpha/Beta). `bun run build` added to
-  the smoke set since build externals changed.
+- 36a: scope grew mid-phase — GammaConsensusEvaluator + `index.ts` gamma wiring
+  deleted alongside the Eliza surface. **That growth was a misread of user
+  intent** ("remove the LLM social check" ≠ "remove gamma"); 36c restored the
+  evaluator byte-identical except the inlined `WAR_ROOM_ID` const, and the
+  Decisions section now records the corrected contract. Lesson: the 36a
+  NEXT-PROMPT's "if vestigial, delete the evaluator" branch was taken on an
+  assumption — measure intent, not just imports.
+- 36a: `warRoom.ts` deleted (Eliza-typed); `WarRoomService.ts` kept (pure
+  Telegram telemetry, live for Alpha/Beta/Gamma). `bun run build` added to the
+  smoke set since build externals changed.
 
 ## Draft NEXT-PROMPTs (starting points — the operative one is always regenerated at close)
 
@@ -174,13 +194,14 @@ rename /swarm/* vocabulary per open thread.
 
 ```
 CONTEXT: eliza-sol-agent, Bun repo at /home/user/eliza-sol-agent, branch master.
-Read STATUS.md + docs/DEV-PROCESS.md first. HEAD = the 36a close commit; bun
-test = 145/0 (306 expects, 20 files). ElizaOS + Gamma LLM consensus are
-DELETED (see Decisions): recipe strategies are the only intended buy path. Live
-desk = bun --watch src/index.ts (:3000, DRY_RUN). WARNING: the desk process
-carries RECIPES_ENABLED=0 in its env (overrides .env=1 via dotenv semantics),
-so live recipe matching is currently OFF — ask the user before restarting with
-it enabled; do not flip live behavior unasked.
+Read STATUS.md + docs/DEV-PROCESS.md first. HEAD = the 36c close commit; bun
+test = 145/0 (306 expects, 20 files). ElizaOS is DETACHED (36a) but the
+committee is alive: Alpha/Beta label, Gamma buys (deterministic consensus) —
+see Decisions, do not touch the gamma path. Live desk = bun --watch src/index.ts
+(:3000, DRY_RUN), gamma loop ticking. WARNING: the desk process carries
+RECIPES_ENABLED=0 in its env (overrides .env=1 via dotenv semantics), so live
+recipe matching is OFF — ask the user before restarting with it enabled; do not
+flip live behavior unasked.
 
 TASK: close recipe-gate drift — `nuke_ratio`, `pool_age_sec`, `vol_1h` appear
 in the recipe schema/UI/backtest but NOT in
