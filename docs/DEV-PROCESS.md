@@ -1,4 +1,4 @@
-# DEV-PROCESS — eliza-sol-agent (v1.1, 2026-12-08 — engraphis session ritual added)
+# DEV-PROCESS — eliza-sol-agent (v1.2, 2026-12-08 — architect review ritual added)
 
 Contract for the ledger-chained multi-session dev loop. The process itself is
 in-repo and reviewable; it is not folklore held by whichever chat is active.
@@ -19,7 +19,7 @@ plan", fix the losing side in the same commit.
 
 | Suite | Command | Tripwire |
 |-------|---------|----------|
-| Fast | `bun test` | counts must match STATUS.md (145/0 after 36b-2) |
+| Fast | `bun test` | counts must match STATUS.md (baseline moves with phases; re-read the ledger) |
 | Boot smoke | dry-run `bun src/index.ts`, then `curl localhost:3000/health` | ok:true, no crash-loop, clean log tail |
 | Tape status | `curl localhost:3000/dev/tape/status` | responds |
 
@@ -57,6 +57,33 @@ phases, tell the user to restart the daemons.
 Self-containedness rule: a fresh chat needs NOTHING but the injection prompt +
 the NEXT-PROMPT text. If that fails, the prompt isn't done. The engraphis
 session pair is an enhancement on top of that floor, never a dependency.
+
+## Architect review ritual (v1.2 — every completed phase)
+
+Execution chats test the engine; nobody tests the wiring. A phase close is not
+reviewed work — so **the chat that regenerates the operative NEXT-PROMPT must
+first audit the completed phase**. No next phase gets queued from an
+unreviewed close. Before drafting/regenerating the prompt, the reviewer:
+
+1. **Diff vs Decisions** — read `git show --stat HEAD` and the diff against
+   STATUS.md's locked Decisions. A phase touching something locked is a
+   finding on sight (case: 36a deleted the gamma buyer mid-phase).
+2. **Ledger vs code** — the close's claims (checkbox, suite counts, boot
+   smoke, live-state notes) re-verified: suite re-run, `curl /health`,
+   daemon/code-version claims checked against process start time.
+3. **Re-measure load-bearing measurements** — any data claim the NEXT phase
+   depends on gets an independent spot-check (case: 37a-2's unit bug —
+   threshold 946_684_800 is year-2000 in SECONDS, comment claimed ms —
+   invisible to 18 green tests because every fixture stubbed facts and
+   never called the shipped mapper).
+4. **Hygiene** — stale open threads and stale memories corrected in the
+   review session (supersede via the governed path, never silent edits).
+
+Cheap by default: steps 1–2 + 4 (~5 min). Step 3 is mandatory for money-path
+phases, any phase that recorded a deviation, and any phase whose next step
+cites a measurement. Verdict + corrections land in the same commit as the
+regenerated NEXT-PROMPT (a review that changes nothing needs no ledger commit;
+the review session-end handoff still records the PASS).
 
 ## Engraphis ritual (session memory)
 
@@ -99,6 +126,10 @@ session pair is an enhancement on top of that floor, never a dependency.
 
 - No scope creep: discoveries go to "Open threads", not into the diff.
 - New claims need a measurement (a script run or file:line citation, not vibes).
+- Wiring ships mapper-level fixtures: a phase that wires field X must include
+  a test that calls the shipped mapper/builder for X with realistic payload
+  values — stubbing facts and testing only the engine proves nothing about
+  the glue (37a-2 lesson, found at review).
 - User-facing docs (`README.md`, `PROJECT_SPEC.MD`) are caches of repo state:
   audit against shipped code when touching their area; fix tense-slippage and
   overclaims on sight, in-scope only.
@@ -119,4 +150,7 @@ NEXT-PROMPT), commit `phase-XX: ...`, push, stop. Live daemons run on this
 checkout: never push mid-red. Secrets never in diffs. Ritual also includes an
 engraphis session: start at open (workspace eliza-sol-agent), end at close
 with the handoff summary; memories are orientation caches, never the ledger.
+Completed phases get an architect review before the next NEXT-PROMPT is
+operative: diff vs Decisions, re-verify close claims, re-measure what the
+next phase depends on.
 ```
