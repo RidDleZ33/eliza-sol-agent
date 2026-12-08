@@ -2,7 +2,9 @@ import { z } from "zod";
 import * as dotenv from "dotenv";
 dotenv.config();
 
-const EnvSchema = z.object({
+// Exported so tests can assert DECLARED defaults against a bare {} parse;
+// `env` below is a post-dotenv snapshot and therefore operator-dependent.
+export const EnvSchema = z.object({
   OPENAI_BASE_URL: z.string().optional(),
   OLLAMA_BASE_URL: z.string().default(process.env.OPENAI_BASE_URL || process.env.OPENAI_API_URL || "http://arceus:11434/v1"),
   OLLAMA_API_KEY: z.string().default(process.env.OPENAI_API_KEY || "ollama"),

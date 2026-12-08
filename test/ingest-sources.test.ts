@@ -7,7 +7,9 @@ import { join } from "path";
 
 // Import pure functions
 import {
+  EnvSchema,
   ingestFlag,
+  isTruthyFlag,
   getDexscreenerTrendingPeriod,
   getDexscreenerChain,
   getBirdeyeApiKey,
@@ -40,14 +42,17 @@ describe("ingest source flag helpers", () => {
   });
 
   test("default flags match expected matrix", () => {
+    // Declared defaults ONLY — parse a bare {} so the operator .env (loaded by
+    // dotenv at src/utils/env.ts:3 into the `env` snapshot) cannot leak in.
     // Phase 7B/8F: ds_latest default off (404 dead); new_listing on by default
-    expect(ingestFlag("INGEST_DEXSCREENER_LATEST")).toBe(false);
-    expect(ingestFlag("INGEST_DEXSCREENER_TRENDING")).toBe(false);
-    expect(ingestFlag("INGEST_DEXSCREENER_TRENDING_BULLISH")).toBe(false);
-    expect(ingestFlag("INGEST_BIRDEYE_TRENDING")).toBe(true);
-    expect(ingestFlag("INGEST_BIRDEYE_NEW_LISTING")).toBe(true);
-    expect(ingestFlag("INGEST_BIRDEYE_TOP_TRADERS")).toBe(false);
-    expect(ingestFlag("INGEST_PHANTOM")).toBe(false);
+    const base = EnvSchema.parse({});
+    expect(isTruthyFlag(base.INGEST_DEXSCREENER_LATEST)).toBe(false);
+    expect(isTruthyFlag(base.INGEST_DEXSCREENER_TRENDING)).toBe(false);
+    expect(isTruthyFlag(base.INGEST_DEXSCREENER_TRENDING_BULLISH)).toBe(false);
+    expect(isTruthyFlag(base.INGEST_BIRDEYE_TRENDING)).toBe(true);
+    expect(isTruthyFlag(base.INGEST_BIRDEYE_NEW_LISTING)).toBe(true);
+    expect(isTruthyFlag(base.INGEST_BIRDEYE_TOP_TRADERS)).toBe(false);
+    expect(isTruthyFlag(base.INGEST_PHANTOM)).toBe(false);
   });
 
   test("getDexscreenerTrendingPeriod returns valid period string", () => {

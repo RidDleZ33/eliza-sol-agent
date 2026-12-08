@@ -149,9 +149,13 @@ describe("trade book aggregation", () => {
     expect(wins).toBe(3);
   });
 
-  test("formatBook header has n=5 and total pnl", () => {
+  test("formatBook header has n=5 and total pnl/net", () => {
+    // Header shape (post pnl/net split, TradeBookService.ts:158):
+    //   BOOK  n=<n>  pnl=<fee pnl>  net=<net incl. fee> SOL  wr=<pct>%
     expect(lines[0]).toContain("n=5");
-    expect(lines[0]).toContain("pnl=-0.03 SOL");
+    expect(lines[0]).toContain("pnl=-0.03");
+    expect(lines[0]).toContain("net=-0.03 SOL");
+    expect(lines[0]).toContain("wr=60%");
   });
 
   test("formatBook has grouped exit/pa/src/hold buckets", () => {

@@ -9,21 +9,21 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
 
 ## Last verified green
 
-- commit: `e06bffd` (master, 2026-12-08) — phase-25S-fix
-- `bun test`: **143 pass / 2 fail** (301 expects, 20 files). Causes measured:
-  - `ingest source flag helpers > default flags match expected matrix` —
-    `test/ingest-sources.test.ts:47`. NOT a stale default: the test asserts
-    *code defaults* but `ingestFlag` reads `env.*` after `dotenv.config()`
-    (`src/utils/env.ts:3`), and the operator `.env` sets
-    `INGEST_BIRDEYE_TRENDING=false` → expected true, received false. The test
-    is env-sensitive; fix = isolate it (clear the matrix keys for the test) —
-    do NOT flip the shipped default to satisfy it.
-  - `trade book aggregation > formatBook header has n=5 and total pnl` —
-    `src/services/trade-book.test.ts:154`. Genuine stale assertion: header is
-    now `BOOK  n=5  pnl=-0.03  net=-0.03 SOL  wr=60%`; expectation
-    `pnl=-0.03 SOL` predates the pnl/net split. Fix the expectation.
-  - **36b-2** sets the tripwire to 145/0.
-- boot smoke: not yet scripted (36b-2 adds it); manual smoke = dry-run `bun src/index.ts` reaches `GET /health` :3000.
+- commit: the **36b-2 close commit is HEAD** at next open (`git rev-parse
+  HEAD` to confirm); last published green before it: `17aeef8` (phase-36b-1).
+  Suite state above was measured on the 36b-2 tree before commit.
+- `bun test`: **145 pass / 0 fail** (306 expects, 20 files). The two former red
+  tests were fixed at 36b-2, not suppressed:
+  - `default flags match expected matrix` now asserts DECLARED defaults via
+    `EnvSchema.parse({})` (`EnvSchema` newly exported from `src/utils/env.ts`);
+    the operator `.env` can no longer leak in (`env` is a post-dotenv snapshot,
+    `env.ts:35`, so clearing `process.env` inside the test would not have worked).
+  - trade-book header expectation updated to the pnl/net split
+    (`pnl=-0.03` + `net=-0.03 SOL` + `wr=60%`), matching
+    `TradeBookService.ts:158`. Test fixed, not formatBook.
+- boot smoke: still not scripted; manual smoke = `curl localhost:3000/health`
+  against the live desk (36b-2 touched no boot path: tests, env.ts export,
+  git index only — running daemons unaffected).
 - CAUTION: live daemons (desk + tape, running since 2026-11-30) run against this
   checkout. Never push a red boot. Restart daemons after boot-path phases.
 
@@ -44,7 +44,11 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
 - [x] STATUS.md ledger exists (this file)
 - [x] docs/DEV-PROCESS.md contract committed
 - [x] plan table with reserved namespace 36–39 + draft NEXT-PROMPTs
-- [ ] **NEXT — 36b-2**: green the two stale tests + untrack log/tarballs; tripwire 145/0
+- [x] 36b-2: both stale tests green (145/0, measured); 4 blobs untracked via
+  `git rm --cached` (swarm.log.1, tape.log.1, vector.tar.gz, fuzzystrmatch.tar.gz —
+  working files left on disk, already gitignored)
+- [ ] **NEXT — 36a**: Eliza detach (operative prompt below; NOTE: it has a
+  measured blocker, see step 1)
 
 ## Plan (goals stable; work-prompts volatile — regenerate at each close)
 
@@ -62,6 +66,14 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
 ## Open threads (parking lot — discoveries, NOT scope)
 
 - Two test dirs coexist after 35an: `test/` and `tests/` (recipes tests in `tests/`). Fold into one when convenient.
+- **36a blocker (measured 36b-2)**: `src/evaluators/GammaConsensusEvaluator.ts:4`
+  imports `WAR_ROOM_ID` from `src/utils/warRoom.ts`, and `src/index.ts:7` imports
+  `evaluateGammaConsensus` — deleting `warRoom.ts` as drafted boot-breaks the
+  live desk. Decide in 36a: delete the evaluator from `index.ts` too (if dead),
+  or keep `warRoom.ts` / inline the const. The old "verified: only string
+  coincidences" claim in the 36a draft is false as of this close.
+- Ledger tense fix: web surface is `src/web/` (app served by desk :3000), NOT a
+  root `web/` — threads below say `web/app.ts`; paths mean `src/web/app.ts`.
 - `web/app.ts` `/strategies` list open-codes a `better-sqlite3` connection instead of using `recipes/db.ts` helpers (~L211).
 - `web/app.ts` `/swarm/*` routes (L536–570) still speak retired committee vocabulary; rename/remove in 39a.
 - `RecipesEvaluator.restartMatching()` matching-flag dance is effectively a no-op; simplify with 37a.
@@ -71,7 +83,12 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
 
 ## Deviations from plan
 
-none (36b-1 seeded the ledger; 36a was reordered to run after 36b-1 by user choice on 2026-12-08)
+- 36b-2: ledger said the ingest-flag fix was "clear the matrix keys"; measurement
+  showed `env` is a parse-time SNAPSHOT (`env.ts:35`), so the ledger's own
+  if-snapshot branch applied instead — assertion moved to `EnvSchema.parse({})`.
+  One new export (`EnvSchema`) shipped in `src/utils/env.ts` to enable it.
+- 36b-2: 36a draft's import-verification found stale (see open threads); 36a
+  NEXT-PROMPT regenerated to account for it rather than silently re-drafting.
 
 ## Draft NEXT-PROMPTs (starting points — the operative one is always regenerated at close)
 
@@ -131,28 +148,41 @@ implemented in 39b.
 show active strategy + DEFER reason (from tape/journal) on the dashboard;
 rename /swarm/* vocabulary per open thread.
 
-## NEXT-PROMPT — 36b-2 (operative; regenerate at close)
+## NEXT-PROMPT — 36a (operative; regenerate at close)
 
 ```
 CONTEXT: eliza-sol-agent, Bun repo at /home/user/eliza-sol-agent, branch master.
-Read STATUS.md + docs/DEV-PROCESS.md first. HEAD should be the 36b-1 commit;
-bun test = 143/2 (both stale assertions). Live daemons run against the checkout.
+Read STATUS.md + docs/DEV-PROCESS.md first. HEAD = the 36b-2 commit; bun test =
+145/0 (306 expects, 20 files). Live daemons on this checkout: `bun --watch
+src/index.ts` (:3000) + `src/tape/index.ts`. ElizaOS is retired (2025-09
+committee spec); PROJECT_SPEC.MD documents it as not the boot path.
 
-TASK: make `bun test` 145/0 and clean the tree.
-1. test/ingest-sources.test.ts "default flags match expected matrix" fails at
-   line 47 (INGEST_BIRDEYE_TRENDING expected true, got false) because the
-   operator .env leaks in via dotenv at src/utils/env.ts:3. Check how `env` is
-   bound in utils/env.ts (live process.env reference vs snapshot); if live,
-   delete the seven matrix keys from process.env inside the test (restore in a
-   finally). If snapshot, move the assertion to the source-registry `defaults`
-   maps instead. Never edit the operator .env; never flip shipped defaults.
-2. src/services/trade-book.test.ts:154 — update expectation to the current
-   header format (pnl/net split). Fix the test, not formatBook.
-3. git rm --cached swarm.log.1 tape.log.1 vector.tar.gz fuzzystrmatch.tar.gz
-   (*.log.* + *.tar.gz already in .gitignore; leave the working files on disk).
-4. Verify: bun test = 145 pass / 0 fail; git status shows no *.log*/tar.gz.
-5. Close STATUS.md: tick 36b-2, set last-green commit + 145/0, write the real
-   36a NEXT-PROMPT (the drafts are starting points only), commit:
-   "phase-36b: green suites + untrack log blobs"
-   Then push and tell the user to restart the daemons when convenient.
+TASK: delete dead Eliza surface and prove nothing live depended on it.
+1. RE-MEASURE importers before deleting (the old "only string coincidences"
+   claim is FALSE — measured 36b-2):
+   grep -rn "utils/warRoom|utils/dex|plugins/|characters|eliza.json|GammaConsensus"
+   src --include=*.ts
+   Known live edge: src/index.ts:7 imports evaluateGammaConsensus from
+   src/evaluators/GammaConsensusEvaluator.ts, which imports WAR_ROOM_ID from
+   src/utils/warRoom.ts (line 4). Decide with evidence: read src/index.ts to
+   see whether the Gamma-consensus call is actually on the boot path (ElizaOS
+   retired => committee consensus likely vestigial). If vestigial, delete the
+   evaluator + its index.ts wiring in the same commit; if live, keep warRoom.ts
+   (or inline the SHARED_ROOM const) and record why. utils/dex.ts: verify
+   importers separately — do not trust prior claims.
+2. git rm src/utils/dex.ts (conditional on step 1) && git rm -r src/plugins
+   characters && git rm eliza.json (keep .agents/skills/elizaos — that is agent
+   tooling, not runtime).
+3. package.json: drop the 8 @elizaos/* deps + @elizaos/cli devDep + all
+   --external:@elizaos/* from the build script (deps at package.json L26-32,
+   devDep L44, externals L9).
+4. bun install (lockfile update), bun test = 145/0, then BOOT SMOKE is
+   mandatory (boot path touched): bun --watch runs against the checkout, so
+   either let the watcher pick up the change and tail its log clean, or have
+   the user restart; then curl localhost:3000/health => ok:true. Never push
+   mid-red. Secrets never in diffs (deleting eliza.json/characters: check they
+   hold no tokens before committing; if they do, note it, still fine — they're
+   being removed).
+5. Close ledger; commit "phase-36a: detach ElizaOS from dead modules and deps";
+   push; tell the user to restart daemons (node_modules changed).
 ```
