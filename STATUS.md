@@ -21,9 +21,11 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
   candidates=0`), `/health` => `{"ok":true}`. `bun run build` succeeds
   (1.66 MB bundle).
 - CAUTION: live daemons (desk + tape, running since 2026-11-30, PID 7 = desk)
-  run against this checkout. Never push a red boot. **The live desk still
-  runs PRE-37a-2 code** — restart to pick up: predicates enforcement +
-  RECIPES_ENABLED=1 from `.env` (see Open threads). Restart = user decision.
+  run against this checkout. Never push a red boot. **CORRECTED at review:
+  desk + tape were restarted 20:39:47 local (post-37a-2 commit) — the live
+  desk runs CURRENT code.** Recipe matching still OFF: the launcher env
+  (parent of PID 7) carries `RECIPES_ENABLED=0`; `.env=1` cannot override it
+  (dotenv). Enabling recipes = launcher-env change, see Open threads.
 
 ## Decisions (locked — do not reopen)
 
@@ -100,7 +102,7 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
 - Existing invariants stand: code owns money, one executor, one exit engine
   (`PositionManagerService`), tape append-only, ElizaOS off the hot path.
 
-## Current phase: 37a-2 — generic gate map + per-gate wiring (code) — CLOSED
+## Current phase: 37a-3 — pool_age clock fix (code) — queued by architect review; 37a-2 CLOSED with one defect
 
 - [x] STATUS.md ledger exists (36b-1)
 - [x] docs/DEV-PROCESS.md contract committed
@@ -146,6 +148,43 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
   recipe_json — no db migration needed. UI/LLM honesty: ingredients.ts +
   web/ai.ts descriptions per the table (pool_age live; nuke/vol
   "backtest-enforced, NOT enforced live yet"); no pickers removed.
+  Review verdict: PASS on mechanism; **one defect → 37a-3** (pool_age unit +
+  clock, see "37a-2 architect review").
+- [ ] **NEXT — 37a-3**: pool_created_at_ms := completeMs (poll + recheck),
+  unit heuristic removed, watcher-mapping fixtures. Operative prompt at bottom.
+
+## 37a-2 architect review (2026-12-08, post-close; 638a127 audited)
+
+- **PASS on mechanism + decisions:** generic predicate engine matches the
+  37a-1 locked table (`TAPE_ONLY_FIELDS` = {nuke_ratio, vol_1h}, unknown
+  field fails closed with reason, no silent drops, FilterConfig behavior
+  identical — `LEGACY_HANDLED` pair-granular skip is honestly recorded as a
+  deviation); suite claims re-verified: 163/0, 359 expects, 21 files, tree
+  clean, pushed; boot-smoke claims verified live (`/health` ok, tape up).
+- **DEFECT (37a-3): `poolCreatedAtMsFromItem` unit bug + wrong clock**
+  (`MigrationEdgeWatcher.ts:38–44`): threshold `946_684_800` (year-2000 in
+  SECONDS) contradicts its own comment ("ms"); payload sends seconds (measured
+  `created_timestamp` 1796765016, 10 digits). Post-2000 seconds never < the
+  threshold ⇒ never scaled ⇒ `pool_created_at_ms` ≈ 1.79e9 ≈ Jan 1970 ⇒
+  derived `pool_age_sec` ≈ 1.8e9 (57 years). Live effect: `pool_age_sec lte`
+  always FAILS, `gte` always passes — silently wrong direction, not
+  fail-closed. Zero test coverage (the 18 fixtures stub facts and never call
+  the mapper — the gap the review exists to catch). No live damage today:
+  recipe matching OFF.
+- **CLOCK correction (amends the census source choice, measured):**
+  `created_timestamp` is the TOKEN clock, not pool creation — pool−token gap
+  n=900: median 6.4 min, p90 31.6 h, 27% > 1 h. The right clock is already in
+  hand: `complete_timestamp` (the migration event) == tape
+  `pair_created_at_ms` EXACTLY — n=400: median gap 0.0 s, 100% within 60 s —
+  and the watcher already scales it correctly (`completeMs = ts * 1000`, :148).
+  Tape's own convention is `pair_created_at_ms = complete_ts * 1000`, so
+  basing the live fact on completeMs is **parity by construction**. Census
+  table row "live source: created_timestamp" kept as historical record;
+  37a-3 implements the correction.
+- Consequence to expect: for mig_edge candidates, pool_age at gate ≈ elapsed
+  since migration clock ≈ entry_delay (the delay gate already enforces the
+  floor). `pool_age_sec lte` = "don't enter stale migrations" — sensible;
+  `gte` ≈ redundant with delay. Document in 37a-3 tests, not in the UI yet.
 
 ## 37a-0 measurements (architect scout, 2026-12-08)
 
@@ -265,7 +304,8 @@ same delay — both measure pool age at the same clock+delay moment.
 | 36b | Loop artifacts (done 36b-1) + green tests + `git rm --cached` the 4 tracked junk blobs (36b-2) | Loop runs cold on a fresh chat |
 | 37a-0 | (done) architecture scout + single-arbiter/beta/alpha decisions locked | Plan matches code reality |
 | 37a-1 | (done) Migration-grid scout (read-only): census + decision table above — pool_age_sec WIRE-LIVE, nuke_ratio + vol_1h TAPE-ONLY-GATE | Wire-vs-hide decided by measurement, per gate |
-| 37a-2 | (done) Gate drift closed: generic gate map (`predicates.ts`) is the ingredient mechanism; pool_age wired live; nuke/vol tape-only both sides; UI/LLM descriptions honest | UI promises = compiler enforces |
+| 37a-2 | (done, review PASS w/ one defect) Gate drift closed: generic gate map (`predicates.ts`) is the ingredient mechanism; pool_age wired live; nuke/vol tape-only both sides; UI/LLM descriptions honest | UI promises = compiler enforces |
+| 37a-3 | pool_age clock fix: `pool_created_at_ms := completeMs` (== tape `pair_created_at_ms`, measured 0.0s median gap), unit heuristic deleted, watcher mapper covered by fixtures | The WIRE-LIVE gate measures real pool age; live == tape parity |
 | 37b | `rules` decision: wire `src/rules/engine.ts` `evaluateRules()` (ledger path `src/execution/rule-engine.ts` was wrong — corrected 37a-2) into PositionManager exits, or cut the field from schema/UI | No half-dead contract in the editor |
 | 37c | Alpha heuristic scorer replaces the LLM social-viability call (user-approved shape, see Decisions) | Buy path runs with zero LLM in the hot loop |
 | 38a | Strategy attribution: every BUY persists `strategy_id` (gamma buys carry the recipe that configured them, never `undefined`); backtest + tape join by strategy | Evidence layer attributes PnL per strategy |
@@ -306,13 +346,14 @@ same delay — both measure pool age at the same clock+delay moment.
   (59.4%) and lower rug rate than 0.3–1. Ingredient doc ("max supply in
   single wallet" → rug risk) is folklore until the 40b sweep runs on a
   complete nuke corpus (tape-side queue fix first).
-- **RECIPES_ENABLED mismatch (found 36a, STILL true):** the live desk process
-  (PID 7) carries `RECIPES_ENABLED=0` in its environment; `.env` has `=1` but
-  `dotenv.config()` does NOT overwrite already-set vars, so **recipe matching
-  is OFF live**, and the live desk still runs PRE-37a-2 code. First restart
-  flips matching ON *and* activates predicates + pool_age enforcement
-  together — restart is a user decision (pairs with 38b auto_start; confirm
-  intent at restart). Smoke-verified both flags boot clean.
+- **RECIPES_ENABLED mismatch (found 36a, still true — mechanism corrected at
+  review):** desk + tape restarted 20:39:47 local now run CURRENT (37a-2)
+  code, but **recipe matching is still OFF live**: the launcher env (parent of
+  PID 7, open_terminal supervisor) carries `RECIPES_ENABLED=0` and
+  `dotenv.config()` does not overwrite already-set vars. A plain restart does
+  NOT flip it — the change must happen at the launcher/supervisor env (or
+  unset there). Pairs with 38b auto_start + the 37a-3 pool_age fix: flip
+  matching on only after 37a-3 lands, else pool_age gates misgate on day one.
 - 37c (alpha heuristic scorer, shape approved — see Decisions) open
   sub-problems: (a) threshold table for the heuristic (organicity from
   botLikelihoodScore/cashtagSpamRatio/tweetVolume1h; narrative from
@@ -499,7 +540,7 @@ backtest sweep params (25R/25S machinery) over the now-deterministic path;
 UI editor exposes beta toggle, alpha toggle, weights, threshold; retire
 `/swarm/*` vocabulary (open thread).
 
-## NEXT-PROMPT — 37b (operative; regenerate at close)
+**37b — rules decision (draft; becomes operative after 37a-3).**
 
 ```
 CONTEXT: eliza-sol-agent, Bun repo at /home/user/eliza-sol-agent, branch master.
@@ -542,4 +583,41 @@ update STATUS.md (check 37b box, decision + measurements under Deviations,
 open threads, last-green sha + counts, regenerate the 37c NEXT-PROMPT);
 commit "phase-37b: rules decision — wire|cut"; push; stop. Secrets never in
 diffs.
+```
+
+## NEXT-PROMPT — 37a-3 (operative; regenerate at close)
+
+```
+CONTEXT: eliza-sol-agent, Bun repo at /home/user/eliza-sol-agent, branch master.
+Read STATUS.md "37a-2 architect review" first — the defect + fix are measured
+and locked there; do not re-litigate. HEAD = the 37a-2 close commit (638a127
+or its successor); bun test = 163/0 (359 expects, 21 files). Live daemons
+(desk paper-mode + tape, CURRENT code, recipes OFF) run against this checkout
+— never push mid-red. Small surgical phase: one mapper + its call sites +
+tests.
+
+TASK: fix the pool_age live clock (review findings):
+1. MigrationEdgeWatcher: pool_created_at_ms := the already-scaled completeMs
+   (item.complete_timestamp * 1000) on BOTH the poll facts path and the
+   PendingItem/recheckPending path. DELETE poolCreatedAtMsFromItem entirely
+   (unit heuristic gone; created_timestamp is the TOKEN clock — wrong clock,
+   see review measurements). Keep the comment explaining why: tape's
+   pair_created_at_ms == complete_ts*1000 exactly (n=400, median gap 0.0s) =>
+   live==replay parity by construction.
+2. tests/gate-predicates.test.ts (or a new tests/pool-age-clock.test.ts):
+   fixtures for the watcher mapping — a synthetic GMGN item (seconds
+   complete_timestamp) -> facts.pool_created_at_ms == completeMs; pool_age_sec
+   derived via predicates.ts resolveField == elapsed-seconds at eval time
+   (~now-completeMs, assert bounds); a pool_age lte gate passes fresh / fails
+   stale stub facts. Never touch the operator db.
+3. Grep for any other consumer of pool_created_at_ms/created_timestamp in src/
+   (predicates.resolveField fallback stays as-is) and update comments that
+   claim created_timestamp is the source.
+Close: bun test green (baseline 163/0 + your new tests; report exact counts,
+mismatch vs ledger = stop and report); boot smoke per side-desk pattern
+(WEB_PORT=3100, pidfile aside+restored): start, /health, gamma tick, build;
+update STATUS.md (check 37a-3 box, deviations or "none", open threads, last-
+green sha + counts, regenerate the 37b NEXT-PROMPT as operative); commit
+"phase-37a-3: pool_age clock := complete_timestamp, unit heuristic deleted";
+push; stop. Secrets never in diffs.
 ```
