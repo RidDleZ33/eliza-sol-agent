@@ -40,6 +40,20 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
   (2) `web/ai.ts` assistant (stays); (3) Eliza war-room boot intros
   (`warRoom.ts` `generateText`) — already gone with the detach, stays gone.
   `postWarRoomMessage` (Telegram telemetry, zero Eliza deps) stays.
+- **Alpha scorer: deterministic heuristic approved (2026-12-08, user):**
+  replace `alphaEvaluateNarrative`'s `llmComplete` call with a scored
+  heuristic over the SAME SocialTelemetry, emitting the identical verdict
+  shape gamma consumes. Scope boundary the user drew: recipes do NOT need
+  alpha — measured true (`RecipesEvaluator.ts` has zero alpha/organicity/
+  narrative refs; gates on liq_usd/holders/top10_rate/creator_status only),
+  and no web UI surface reads alpha fields either — alpha's ONLY consumer is
+  gamma's conviction formula + organicity veto. Social/organicity may become
+  optional *recipe ingredients* later (37d+); when they do they must stay
+  opt-in (absent gate = not checked, the `v == null` pattern).
+- **Committee ordering is unchanged by the heuristic:** Alpha still runs on
+  its tick and feeds watchlist rows; only the scorer inside
+  `alphaEvaluateNarrative` is swapped. `LlmClient.ts` stays (web/ai.ts
+  assistant imports it); `web/ai.ts` itself is NOT in the removal scope.
 
 - **Fallback death (2026-12-08, user):** the nameless hardcoded path in
   `MigrationEdgeWatcher` (`tradeSize = 0.75`, `MIN_LIQUIDITY`/`MAX_LIQUIDITY`
@@ -66,9 +80,10 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
 - [x] **36c**: gamma buyer restored — evaluator back (`git checkout HEAD~1`),
   `WAR_ROOM_ID` inlined (no Eliza-typed `warRoom.ts` return), both `index.ts`
   call sites rewired. Live desk re-verified ticking gamma. 145/0, /health ok.
-- [ ] **NEXT — 37a**: recipe gate drift (operative prompt below); the
-  alpha-LLM scorer replacement (see Decisions + open threads) needs a user
-  call before any phase touches AlphaNarrativeEvaluator.
+- [ ] **NEXT — 37a**: recipe gate drift (operative prompt below); 37c
+  (alpha heuristic scorer) is user-approved in shape — see Decisions — but
+  37a runs first per user's ledger-order lean (answer was phrased as a scope
+  note, not a requeue).
 
 ## Plan (goals stable; work-prompts volatile — regenerate at each close)
 
@@ -78,6 +93,7 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
 | 36b | Loop artifacts (done 36b-1) + green tests + `git rm --cached` the 4 tracked junk blobs (36b-2) | Loop runs cold on a fresh chat |
 | 37a | Recipe-gate drift closed: `nuke_ratio`, `pool_age_sec`, `vol_1h` real through compile → evaluator → backtest, or hidden from UI | UI promises = compiler enforces |
 | 37b | `rules` decision: wire `src/execution/rule-engine.ts` `evaluateRules()` into PositionManager exits, or cut the field from schema/UI | No half-dead contract in the editor |
+| 37c | Alpha heuristic scorer replaces the LLM social-viability call (user-approved shape, see Decisions) | Buy path runs with zero LLM in the hot loop |
 | 38a | Strategy attribution: every BUY persists `strategy_id`; backtest + tape join by strategy | Evidence layer attributes PnL per strategy |
 | 38b | Kill fallback per locked decision; `auto_start` column + UI toggle; `mig-edge-v1` migration script | Web UI is the desk's brain; dark ≠ default |
 | 39a | Web-only audit: enumerate env-only knobs (`POSITION_CHECK_INTERVAL_MS`, slippage, daily-loss…), decide config-vs-UI each | Nothing important needs .env edit + restart |
@@ -92,15 +108,15 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
   is OFF live**. The desk is no longer dark (gamma buyer restored at 36c is
   the active buy path), but recipes still never match until a restart honors
   `.env`. Pairs with 38b auto_start; confirm intent at restart.
-- Alpha-LLM scorer replacement (36c open question, user direction says the LLM
-  call can go): if `alphaEvaluateNarrative`'s `llmComplete` is removed, alpha
-  must still produce `{decision, confidenceRatio, narrativeScore,
-  organicityScore, narrativeCategory}` — gamma's conviction formula consumes
-  alphaScore·alphaConf and hard-vetoes `organicity < 0.35`, so a deterministic
-  heuristic scorer over the SAME SocialTelemetry (tweetVolume1h,
-  botLikelihoodScore, cashtagSpamRatio, platforms, buySellRatio5m,
-  txAcceleration) is the drop-in. Do NOT just null alpha out. Needs user sign-
-  off on thresholds before the phase starts.
+- 37c (alpha heuristic scorer, shape approved — see Decisions) open
+  sub-problems: (a) threshold table for the heuristic (organicity from
+  botLikelihoodScore/cashtagSpamRatio/tweetVolume1h; narrative from
+  platforms/dexBoosted/txAcceleration/buySellRatio5m) — propose from the
+  LLM prompt's own guidelines, then get user sign-off in-phase; (b) the
+  social-unknown DISSENT fallback (8C) and trade-verb DEFER die with the LLM
+  path — decide which survive as heuristic branches; (c) existing watchlist
+  rows carry LLM-era alpha scores — mixed-era data, note in tape analysis,
+  no migration.
 - `characters/*` files (deleted 36a) had carried `SOLANA_RPC_URL`/
   `SOLANA_PUBLIC_KEY` for the retired Eliza Solana plugin. Runtime RPC comes
   from `SOLANA_RPC_URL`/`RPC_URL` env (`env.ts:196`, interlock) — unaffected.
@@ -156,6 +172,19 @@ recipe schema/UI/backtest but not in `RecipesEvaluator.evaluateOneRecipe`
 are gated). Wire the missing gates compile → evaluator → backtest with
 bun:test fixtures, or hide the ingredients from the UI. One direction or the
 other; no half-dead promise.
+
+**37c — alpha heuristic scorer (shape user-approved; see Decisions).**
+Replace `llmComplete` inside `alphaEvaluateNarrative`
+(src/evaluators/AlphaNarrativeEvaluator.ts) with a deterministic scorer over
+SocialTelemetry. Same verdict shape {decision, confidenceRatio, narrativeScore,
+organicityScore, narrativeCategory, reasoning, used_fallback}; gamma is the
+ONLY consumer (measured 2026-12-08) so gamma behavior is the acceptance
+criterion: fixture a hot-organic token (expect PASS→BUY-eligible conviction),
+a bot-farm token (expect organicity < 0.35 → gamma HARD VETO), a dead-social
+token (expect DISSENT or FAIL per surviving fallback design), and the
+Twitter-not-queried case (0 tweets must NOT read as no chatter). LlmClient.ts
++ web/ai.ts stay. Keep the 8C social-unknown DISSENT intent (it predates the
+LLM). Never touch gamma's formula in this phase.
 
 **37b — rules decision.** `src/execution/rule-engine.ts` has `evaluateRules()`
 and recipe schema carries `rules`, but PositionManager never calls it. Either
