@@ -25,7 +25,9 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
   ~01:55:28 mid-tick (clean stop, no crash trace, no relaunch — consistent
   with a kill whose companion restart never fired). Architect restarted it
   detached: `setsid nohup bun --watch src/index.ts >> swarm.log 2>&1 &`
-  (new PID 4027) — /health ok, gamma ticking, tape never stopped (PID 53).
+  (PID 4027 → 5420; relaunched 03:46 after the /dev/restart repro — that
+  route is defective, see Open threads) — /health ok, gamma ticking, tape
+  never stopped (PID 53).
   **The 37a-3 watcher fix IS live now.** Recipe matching still OFF: every
   shell on this box inherits `RECIPES_ENABLED=0` from the open_terminal
   supervisor env (PID 1); `.env=1` cannot override it (dotenv). Enabling
@@ -347,6 +349,23 @@ same delay — both measure pool age at the same clock+delay moment.
 | 40b | Follow-through: conviction-weight + threshold param sweep wired into backtest over the now-replayable path; UI editor exposes alpha/beta toggles + weights (retire `/swarm/*` vocabulary) | Tunable per-recipe policy from :3000, verified by replay |
 
 ## Open threads (parking lot — discoveries, NOT scope)
+
+- **`/dev/restart` (dev-tab "restart watcher") is defective — 39-series
+  candidate (measured 2026-12-09, reproduced live):** the user's 01:55 click
+  killed the desk and the replacement died SILENTLY (UI showed "Restarting..."
+  regardless). Repro at 03:41 succeeded (child bound the port ~2s later), so
+  it is a race + observability gap, not deterministic. Three defects in
+  `web/app.ts:165–199`: (1) the exec line replays `process.argv`, which under
+  `bun --watch` is `[bun, .../src/index.ts]` — `--watch` DROPS (argv probed);
+  (2) child `stdio: ["ignore","ignore","ignore"]` → any boot crash
+  (EADDRINUSE from the fixed `sleep 1` racing port release, pidfile-conflict
+  `exit(0)`) leaves zero trace — the silent death at 01:55; (3) old desk's
+  exit hook unlinks PIDFILE unconditionally (`index.ts:37–41`) and can delete
+  the NEW desk's pidfile written during that window. Fix sketch: spawn
+  `bun --watch src/index.ts` explicitly; append child stdio to the log file;
+  poll /health + retry instead of `sleep 1`; guard the unlink with
+  content == own pid. Until fixed: manual restart = kill the desk, then the
+  setsid line above.
 
 - Two test dirs coexist after 35an: `test/` and `tests/` (recipes + gate-
   predicates tests in `tests/`). Fold into one when convenient.
