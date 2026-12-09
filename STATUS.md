@@ -132,7 +132,7 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
 - Existing invariants stand: code owns money, one executor, one exit engine
   (`PositionManagerService`), tape append-only, ElizaOS off the hot path.
 
-## Current phase: 37c — alpha heuristic scorer — queued at 37b close (37b CLOSED green, CUT); awaiting in-close architect review of 37b before 37c prompt is operative
+## Current phase: 37c — alpha heuristic scorer — OPERATIVE (37b architect review PASS, 2026-12-09); 37b CLOSED green (CUT)
 
 - [x] STATUS.md ledger exists (36b-1)
 - [x] docs/DEV-PROCESS.md contract committed
@@ -379,6 +379,19 @@ same delay — both measure pool age at the same clock+delay moment.
 
 ## Open threads (parking lot — discoveries, NOT scope)
 
+- **Disk pressure (measured 2026-12-09):** /home at **100%** (3.7G free after
+  intervention). `swarm.log` had grown to 1.25 GB — architect tailed 200 KB to
+  `/tmp/swarm-log-tail-20261209.txt` then `truncate -s 0` in place (safe with
+  open append handles; desk unaffected, /health verified after). `data/tape`
+  = 89 GB, growing ~1.4 GB/day; `tape.log.1` 182 MB untracked but on-disk.
+  Any phase writing big files (40b sweeps!) needs a retention/rotation
+  decision first. swarm.log rotation is an ops gap — 39-series candidate.
+- **Second live confirmation (2026-12-09 ~04:0x):** the user's second dev-tab
+  "restart watcher" click AGAIN left the desk dead (no process, no pidfile,
+  log silent). Two-for-two in real use; the 03:41 repro succeeded — race, not
+  deterministic. Treat the button as kill-only until the 39-series fix lands;
+  relaunch = the setsid line in the caution block.
+
 - **`web/ai.ts` `sample_tape` tool is broken at runtime (found 37b, pre-
   existing):** its dynamic import is `"../../tape/backtest.ts"` — from
   `src/web/` that resolves to `<repo>/tape/backtest.ts` (nonexistent);
@@ -496,6 +509,21 @@ same delay — both measure pool age at the same clock+delay moment.
   Editor removal also deleted the strategy-detail Rules summary and the
   `.rule-row`/`.summary-rules` CSS selectors; whole-page JS re-parsed (new
   Function) to prove no syntax damage from the surgery.
+- 37b architect review (2026-12-09, post-close): **PASS, all four v1.2
+  steps.** Diff vs Decisions clean (8 files, all prompt-scope). Close claims
+  re-verified live: 172/0 (391 expects, 23 files); /strategies serves all 7
+  legacy rows on current code; engine.ts has zero importers outside
+  src/rules/ (dormant claim true); no rules refs left in the builder surface
+  (comments only). Load-bearing evidence RE-MEASURED independently: rules
+  census 0/7 (table is `strategies` — a first query guessing `recipes` failed
+  loudly, the prompt's column warning earned its keep); executor-verb grep
+  confirms zero set_aside/transfer/pause hits in the money services. SCOPE
+  NOTE for the strategy-builder roadmap: 37b cut only the never-used rules[]
+  side-vehicle (timer/pnl triggers → wallet verbs). The builder core —
+  sources + gates[]/predicates + exits + entry_delay + size — is untouched
+  and grows in 40a (EvaluationPlan: beta/alpha toggles, weights, threshold).
+  CUT narrows nothing the UI ever built; it deletes a parallel, unbuildable
+  contract.
 
 - 37a-3: **fixture-found gap fixed in scope:** the recheckPending facts
   omitted `source_clock_ms` (the poll path had it) — `entry_delay`
@@ -664,8 +692,9 @@ in src/services/SocialEvaluatorService.ts:6, gamma files confirmed).
 CONTEXT: eliza-sol-agent, Bun repo at /home/user/eliza-sol-agent, branch master.
 Read STATUS.md first — Decisions + open threads are binding. HEAD = the 37b
 close commit; bun test = 172/0 (391 expects, 23 files). Live daemons: desk
-(paper-mode, PID 5420, started before 37b — restart only with user consent) +
-tape. Recipes still OFF via launcher env. Never push mid-red. Smoke pattern:
+(paper-mode; the dev-tab restart button killed it AGAIN ~04:0x — same
+open-thread defect; architect relaunched 04:41, PID 6509, watch-mode, running
+CURRENT post-37b code) + tape. Recipes still OFF via launcher env. Never push mid-red. Smoke pattern:
 WEB_PORT=3100 side desk with /tmp/ridsolbot.pid moved aside, then restored
 (see Open threads; 37b's smoke ran clean this way).
 
