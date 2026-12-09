@@ -20,12 +20,17 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
   side process dead, port 3100 free): `Scheduling Gamma evaluator (every
   30s)`, gamma tick (`[GAMMA] ... queue candidates=0`), `/health` =>
   `{"ok":true}`. `bun run build` succeeds (1.66 MB bundle).
-- CAUTION: live daemons (desk + tape, PID 7 = desk) run against this
-  checkout. Never push a red boot. Desk + tape were restarted 20:39:47
-  local post-37a-2; **the 37a-3 watcher fix is NOT live until the next
-  restart (user decision).** Recipe matching still OFF: the launcher env
-  (parent of PID 7) carries `RECIPES_ENABLED=0`; `.env=1` cannot override it
-  (dotenv). Enabling recipes = launcher-env change, see Open threads.
+- CAUTION: live daemons run against this checkout. Never push a red boot.
+  **Live state (updated 2026-12-09 02:12):** the desk (old PID 7) died
+  ~01:55:28 mid-tick (clean stop, no crash trace, no relaunch — consistent
+  with a kill whose companion restart never fired). Architect restarted it
+  detached: `setsid nohup bun --watch src/index.ts >> swarm.log 2>&1 &`
+  (new PID 4027) — /health ok, gamma ticking, tape never stopped (PID 53).
+  **The 37a-3 watcher fix IS live now.** Recipe matching still OFF: every
+  shell on this box inherits `RECIPES_ENABLED=0` from the open_terminal
+  supervisor env (PID 1); `.env=1` cannot override it (dotenv). Enabling
+  recipes = explicit `RECIPES_ENABLED=1 bun …` launch or supervisor fix,
+  see Open threads.
 
 ## Decisions (locked — do not reopen)
 
