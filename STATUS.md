@@ -178,7 +178,7 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
 - Existing invariants stand: code owns money, one executor, one exit engine
   (`PositionManagerService`), tape append-only, ElizaOS off the hot path.
 
-## Current phase: 38b — kill the fallback + auto_start — OPERATIVE (regenerated at the 38a close, 2026-12-09); 38a CLOSED green (attribution live); 37c CLOSED green (heuristic scorer)
+## Current phase: 38b — kill the fallback + auto_start — OPERATIVE (regenerated at the 38a close, amended at the 38a architect review 2026-12-09); 38a CLOSED green + review PASS (attribution live); 37c CLOSED green (heuristic scorer)
 
 - [x] STATUS.md ledger exists (36b-1)
 - [x] docs/DEV-PROCESS.md contract committed
@@ -547,6 +547,14 @@ same delay — both measure pool age at the same clock+delay moment.
   anchor). The 3 extra NULL rows vs the 37c-era 1601 census are buys made
   between hot-reloads during the 38a session (old code was live for
   seconds at a time — reload churn, not a leak).
+- **Tape corpus is schema-heterogeneous for strategy_id (measured at the 38a
+  review, 2026-12-09):** only tape-2026-12-09.sqlite has the column; 14 older
+  day files (3,590 decision rows) do NOT, and both tape readers open
+  `readonly:true` so the additive ALTER never heals them — a naive cross-file
+  `SELECT strategy_id` throws `no such column` (reproduced). **40b's sweep MUST
+  PRAGMA-guard per file** (read-side) or scope attribution to 2026-12-09+.
+  Historic decisions from before that date are unattributable either way (rows
+  never UPDATEd) — the guard is about not crashing the sweep, not about data.
 - **Committee path cannot BUY on conviction alone while Twitter is dark
   (measured at 37c review, 2026-12-09):** conviction ceiling 0.7137 < the
   hardcoded 0.72 at
@@ -1018,7 +1026,58 @@ committee anchor ships but cannot BUY while Twitter is dark, see open
 thread). **38b** moved to OPERATIVE at the bottom (regenerated at this
 close; 38a measurements embedded there).
 
-## NEXT-PROMPT — 38b (operative; regenerated at the 38a close)
+## 38a architect review (2026-12-09, post-close; 47061d5 audited)
+
+- **PASS on mechanism + decisions.** Locked decision ("every BUY carries
+  strategy_id") shipped on BOTH call sites: gamma passes
+  `COMMITTEE_STRATEGY_ID` as executeBuy's 6th arg (:163) and stamps every tape
+  decision row (:134); watcher fall-through carries the named sentinel
+  (MigrationEdgeWatcher.ts:423). Tape append-only invariant honored — additive
+  CREATE + PRAGMA-guarded ALTER + index created AFTER the ALTERs (correct
+  ordering; a pre-38a table throws on index-before-column); old rows keep NULL,
+  never UPDATEd (fixture #3 proves both halves). Seed safety claims verified
+  against shipped code: matcher loads ENABLED-only (RecipesEvaluator
+  reloadEnabled) and the seed pins draft import; PMS checks every exit field
+  `!== undefined`, so `exits={}` ⇒ env fallback bit-identical to `undefined`.
+  `recipe:committee_v1` prefix deviation is right — compile.ts:90 and web/app
+  POST both use `recipe:${name}`. `diff -w` claim verified exactly: 1 deleted
+  line (the executeBuy arg), 22 added comment lines, zero semantic churn.
+- **Close claims re-verified:** 203/0 (501, 27) re-run; build 1.67 MB; reload
+  marker 19:46:26 == decisions.ts mtime (desk runs final src; tests/ mtime
+  19:46:43 post-dates the marker but tests aren't in the desk's import graph —
+  claim holds). Live: attributed tape rows 15 (ledger said 14 — grows with
+  ticks, consistent); backtest-worker RE-TIMED **1.4s**, JSON carries
+  `result.strategy_id` (verified — it nests under `result`, top level is
+  `{ok,result}`); /book by_strategy buckets live incl. sentinel.
+- **RE-MEASURED, HAZARD FOR 40b (the join 38a builds, 40b consumes):
+  14 of 15 tape day files have NO strategy_id column** (measured per-file:
+  only tape-2026-12-09 has it; 3,590 rows in 11-25…12-08 predate it), and BOTH
+  tape readers open `readonly:true` (backtest.ts:29, migrationGrid.ts:25) — so
+  ensureDecisionsTable's ALTER can NEVER heal old files. A naive
+  `SELECT strategy_id … FROM decisions` across the corpus throws
+  `no such column` on the first old file (reproduced on tape-2026-12-08
+  verbatim). 40b must PRAGMA-guard per file (read-side, same pattern) or accept
+  attribution only from 2026-12-09 forward. NOT a 38a defect — the additive
+  write path is exactly right — but the ledger's "backtest↔tape join by id"
+  is forward-only until 40b handles it.
+- **RE-MEASURED, STAKES FOR 38b: the sentinel is the desk's ONLY live buy
+  path right now.** Fallback rows grew 1→6 since close (buys at 21:12:26
+  QNTS, 21:34:26 CLAWDE carry `strategyId: hardcoded:30a-fallback`); gamma
+  cannot BUY (37c ceiling), launcher env still `RECIPES_ENABLED=0` (verified in
+  PID 6509's environ — a restart does not flip it), matcher never loads.
+  Therefore: 38b killing the fall-through while recipes remain OFF ⇒ **zero
+  buys desk-wide** until (a) mig-edge-v1 seed imported AND enabled/auto_start=1
+  AND (b) the desk relaunched with RECIPES_ENABLED=1 (user action, launcher
+  env). Ship order matters more than the prompt implies — see open thread.
+- **MEASURED, minor (id-convention drift):** strategies.db carries TWO bare
+  legacy ids (`test_holders_high`, `test_liq_range`) beside `recipe:*` rows,
+  and positions show both shapes (measured GROUP BY: legacy bare
+  test_holders_high=136 + test_liq_range=4 rows beside recipe:* rows n=3706 +
+  sentinel 6 + NULL 1604). Prefix is
+  correct going forward (both writers add it), but 39b grouping / any
+  `startsWith("recipe:")` logic must treat bare ids as legacy, not foreign.
+
+## NEXT-PROMPT — 38b (operative; amended at the 38a architect review)
 
 ```
 CONTEXT: eliza-sol-agent, Bun repo at /home/user/eliza-sol-agent, branch master.
@@ -1032,15 +1091,26 @@ restored (38a ran this clean; Telegram 409 while both desks run = benign).
 Recipes remain OFF via launcher env. Tape daemon (PID ~51) independent and
 live — never restart it from tests.
 
-MEASUREMENTS FROM 38a (trust these, re-verify cheaply): attribution is LIVE —
-watcher fall-through buys persist `hardcoded:30a-fallback` (1 operator row,
-1 winning /book trip); tape decisions carry strategy_id (13 rows
-committee_v1 on day file 2026-12-09); backtest JSON carries strategy_id;
-worker runs in 4s post import-guard (migrationGrid.main() guarded
+MEASUREMENTS FROM 38a + its architect review (trust these, re-verify cheaply):
+attribution is LIVE — watcher fall-through buys persist
+`hardcoded:30a-fallback` (6 operator rows at review time, still writing — the
+fallback is currently the desk's ONLY live buy path: gamma can't BUY per 37c
+ceiling, RECIPES_ENABLED=0 in launcher env, matcher never loads); tape
+decisions carry strategy_id (15 committee_v1 rows on day file 2026-12-09,
+grows with ticks); backtest JSON carries strategy_id UNDER `result`
+(`{ok, result:{strategy_id,…}}`); worker runs ~1.4-4s post import-guard
+(migrationGrid.main() guarded
 if import.meta.main — do NOT un-guard it, fixtures depend on pure imports).
-positions.strategy_id NULL backlog 1604/5452 (never backfill — append-only
+positions.strategy_id NULL backlog 1604/5456 (never backfill — append-only
 ledger semantics apply to attribution too; the 38b fallback death is what
-stops the bleeding). Bun 1.4.2 mock.module semantics are fixture-documented
+stops the bleeding). STRATEGIC (from the 38a review): killing the fall-through
+while launcher env keeps RECIPES_ENABLED=0 means ZERO buys desk-wide until the
+user relaunches with recipes on AND the mig-edge-v1 seed is imported +
+enabled/auto_start=1. So the seed + auto_start parts are not nice-to-haves —
+land them WITH the fallback death, and say the dark-until-flip consequence in
+the close report. Also: strategies.db has legacy BARE ids (test_holders_high,
+test_liq_range) beside recipe:* rows — prefix is right going forward but treat
+bare as legacy in any grouping. Bun 1.4.2 mock.module semantics are fixture-documented
 in tests/strategy-attribution.test.ts + Deviations (function-arg, patches
 internal calls, ?query for fresh instances) — reuse that pattern.
 
