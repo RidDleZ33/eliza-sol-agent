@@ -9,21 +9,21 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
 
 ## Last verified green
 
-- commit: the **37a-2 close commit is HEAD** at next open (`git rev-parse HEAD`
-  to confirm).
-- `bun test`: **163 pass / 0 fail** (359 expects, 21 files) — re-measured live
-  at 37a-2 close. Ledger baseline was 145/0 (306 expects, 20 files); delta =
-  +18 tests / +53 expects / +1 file (`tests/gate-predicates.test.ts`), fully
-  accounted for by this phase.
-- boot smoke re-verified at 37a-2 (side desk on WEB_PORT=3100 with the
-  pidfile temporarily parked; live daemon PID 7 untouched, pidfile restored):
-  `Scheduling Gamma evaluator (every 30s)`, gamma tick (`[GAMMA] ... queue
-  candidates=0`), `/health` => `{"ok":true}`. `bun run build` succeeds
-  (1.66 MB bundle).
-- CAUTION: live daemons (desk + tape, running since 2026-11-30, PID 7 = desk)
-  run against this checkout. Never push a red boot. **CORRECTED at review:
-  desk + tape were restarted 20:39:47 local (post-37a-2 commit) — the live
-  desk runs CURRENT code.** Recipe matching still OFF: the launcher env
+- commit: the **37a-3 close commit is HEAD** at next open (`git rev-parse
+  HEAD` to confirm).
+- `bun test`: **167 pass / 0 fail** (376 expects, 22 files) — re-measured
+  live at 37a-3 close. Ledger baseline was 163/0 (359 expects, 21 files);
+  delta = +4 tests / +17 expects / +1 file (`tests/pool-age-clock.test.ts`),
+  fully accounted for by this phase.
+- boot smoke re-verified at 37a-3 (side desk on WEB_PORT=3100 with the
+  pidfile temporarily parked; live daemon PID 7 untouched, pidfile restored,
+  side process dead, port 3100 free): `Scheduling Gamma evaluator (every
+  30s)`, gamma tick (`[GAMMA] ... queue candidates=0`), `/health` =>
+  `{"ok":true}`. `bun run build` succeeds (1.66 MB bundle).
+- CAUTION: live daemons (desk + tape, PID 7 = desk) run against this
+  checkout. Never push a red boot. Desk + tape were restarted 20:39:47
+  local post-37a-2; **the 37a-3 watcher fix is NOT live until the next
+  restart (user decision).** Recipe matching still OFF: the launcher env
   (parent of PID 7) carries `RECIPES_ENABLED=0`; `.env=1` cannot override it
   (dotenv). Enabling recipes = launcher-env change, see Open threads.
 
@@ -102,7 +102,7 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
 - Existing invariants stand: code owns money, one executor, one exit engine
   (`PositionManagerService`), tape append-only, ElizaOS off the hot path.
 
-## Current phase: 37a-3 — pool_age clock fix (code) — queued by architect review; 37a-2 CLOSED with one defect
+## Current phase: 37b — rules decision — queued by in-close review (37a-3 audited PASS); 37a-3 CLOSED green
 
 - [x] STATUS.md ledger exists (36b-1)
 - [x] docs/DEV-PROCESS.md contract committed
@@ -150,8 +150,18 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
   "backtest-enforced, NOT enforced live yet"); no pickers removed.
   Review verdict: PASS on mechanism; **one defect → 37a-3** (pool_age unit +
   clock, see "37a-2 architect review").
-- [ ] **NEXT — 37a-3**: pool_created_at_ms := completeMs (poll + recheck),
-  unit heuristic removed, watcher-mapping fixtures. Operative prompt at bottom.
+- [x] **37a-3**: pool_age clock fixed. `poolCreatedAtMsFromItem` deleted
+  (unit bug + token clock, per review); `pool_created_at_ms := completeMs`
+  on the poll facts path AND recheckPending (`item.completeTimestamp`);
+  parity comment kept. `tests/pool-age-clock.test.ts`: 4 fixtures driving
+  shipped `poll()`/`recheckPending()` with a synthetic GMGN item (token-clock
+  decoy) + fetch stub, asserting the CandidateFacts shipped `maybeBuy`
+  forwards (DEV-PROCESS v1.2 mapper-fixture rule; operator db never
+  written). First fixture run caught recheck facts omitting `source_clock_ms`
+  → entry_delay inert on that path → fixed (see Deviations). 167/0,
+  boot smoke clean.
+- [ ] **NEXT — 37b**: rules decision (wire vs cut) — census pre-measured at
+  close: 0/7 authored strategies use rules. Operative prompt at bottom.
 
 ## 37a-2 architect review (2026-12-08, post-close; 638a127 audited)
 
@@ -185,6 +195,22 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
   since migration clock ≈ entry_delay (the delay gate already enforces the
   floor). `pool_age_sec lte` = "don't enter stale migrations" — sensible;
   `gte` ≈ redundant with delay. Document in 37a-3 tests, not in the UI yet.
+
+## 37a-3 close review (2026-12-09, in-close audit per DEV-PROCESS v1.2)
+
+- **PASS.** Diff matches the locked review fix exactly (mapper deleted,
+  completeMs on both paths, parity comment kept); no Decisions touched.
+  Close claims re-verified live: 167/0 (376 expects, 22 files), build 1.66
+  MB, side-desk boot smoke (health + gamma tick + queue-candidates line),
+  PID 7 untouched. The consequence clause above holds: fresh-migration
+  pool_age at gate ≈ entry_delay elapsed — fixtures pin that semantics.
+- **37b pre-measurements re-run at this close** (read-only): strategies
+  census = **7 rows, 0 with non-empty rules** (column is `status`, NOT
+  `enabled` — draft prompt's SELECT corrected); `evaluateRules` production
+  callers = **0** (grep over src/ minus engine.ts, re-verified); engine
+  path confirmed `src/rules/engine.ts`. Per the draft's own rule, zero
+  users makes CUT the honest default unless the primitive audit changes
+  the picture.
 
 ## 37a-0 measurements (architect scout, 2026-12-08)
 
@@ -305,7 +331,7 @@ same delay — both measure pool age at the same clock+delay moment.
 | 37a-0 | (done) architecture scout + single-arbiter/beta/alpha decisions locked | Plan matches code reality |
 | 37a-1 | (done) Migration-grid scout (read-only): census + decision table above — pool_age_sec WIRE-LIVE, nuke_ratio + vol_1h TAPE-ONLY-GATE | Wire-vs-hide decided by measurement, per gate |
 | 37a-2 | (done, review PASS w/ one defect) Gate drift closed: generic gate map (`predicates.ts`) is the ingredient mechanism; pool_age wired live; nuke/vol tape-only both sides; UI/LLM descriptions honest | UI promises = compiler enforces |
-| 37a-3 | pool_age clock fix: `pool_created_at_ms := completeMs` (== tape `pair_created_at_ms`, measured 0.0s median gap), unit heuristic deleted, watcher mapper covered by fixtures | The WIRE-LIVE gate measures real pool age; live == tape parity |
+| 37a-3 | (done) pool_age clock fix: `pool_created_at_ms := completeMs` (== tape `pair_created_at_ms`, measured 0.0s median gap), unit heuristic deleted, watcher mapper covered by shipped-mapper fixtures; fixture run also fixed inert entry_delay on the recheck path | The WIRE-LIVE gate measures real pool age; live == tape parity |
 | 37b | `rules` decision: wire `src/rules/engine.ts` `evaluateRules()` (ledger path `src/execution/rule-engine.ts` was wrong — corrected 37a-2) into PositionManager exits, or cut the field from schema/UI | No half-dead contract in the editor |
 | 37c | Alpha heuristic scorer replaces the LLM social-viability call (user-approved shape, see Decisions) | Buy path runs with zero LLM in the hot loop |
 | 38a | Strategy attribution: every BUY persists `strategy_id` (gamma buys carry the recipe that configured them, never `undefined`); backtest + tape join by strategy | Evidence layer attributes PnL per strategy |
@@ -352,8 +378,9 @@ same delay — both measure pool age at the same clock+delay moment.
   PID 7, open_terminal supervisor) carries `RECIPES_ENABLED=0` and
   `dotenv.config()` does not overwrite already-set vars. A plain restart does
   NOT flip it — the change must happen at the launcher/supervisor env (or
-  unset there). Pairs with 38b auto_start + the 37a-3 pool_age fix: flip
-  matching on only after 37a-3 lands, else pool_age gates misgate on day one.
+  unset there). Pairs with 38b auto_start. 37a-3 HAS landed (the pool_age
+  misgate risk is cleared), but the desk still runs post-37a-2 code — flip
+  matching only on a restart that also picks up 37a-3; do not flip before.
 - 37c (alpha heuristic scorer, shape approved — see Decisions) open
   sub-problems: (a) threshold table for the heuristic (organicity from
   botLikelihoodScore/cashtagSpamRatio/tweetVolume1h; narrative from
@@ -392,6 +419,13 @@ same delay — both measure pool age at the same clock+delay moment.
 
 ## Deviations from plan
 
+- 37a-3: **fixture-found gap fixed in scope:** the recheckPending facts
+  omitted `source_clock_ms` (the poll path had it) — `entry_delay`
+  enforcement was inert for candidates routed through the pending map. One-
+  line fix (`source_clock_ms: item.completeTimestamp`). The new fixture
+  caught it on first run because it asserts forwarded CandidateFacts rather
+  than stubbing them — same latent-bug class as 37a-2's db.ts finding.
+  In-scope (watcher mapper wiring), recorded here.
 - 37a-2: **pre-existing latent bug found and fixed in passing:** the live
   evaluator reads `compiled.entry_delay_sec` / `compiled.size_sol` but
   `db.ts` never persisted those fields into `compiled_json` — recipe
@@ -540,84 +574,63 @@ backtest sweep params (25R/25S machinery) over the now-deterministic path;
 UI editor exposes beta toggle, alpha toggle, weights, threshold; retire
 `/swarm/*` vocabulary (open thread).
 
-**37b — rules decision (draft; becomes operative after 37a-3).**
+**37b** moved to OPERATIVE at the bottom (37a-3 close). Pre-measurements
+re-run at that close are embedded there — census 7 strategies / 0 rules,
+zero evaluateRules callers, engine path confirmed; the strategies table
+column is `status`, NOT `enabled` (draft's SELECT was wrong).
+
+## NEXT-PROMPT — 37b (operative; regenerated at the 37a-3 close)
 
 ```
 CONTEXT: eliza-sol-agent, Bun repo at /home/user/eliza-sol-agent, branch master.
-Read STATUS.md first — Decisions + open threads are binding. HEAD = the 37a-2
-close commit; bun test = 163/0 (359 expects, 21 files). Live daemons (desk
-paper-mode PID 7 + tape) run against this checkout and still run PRE-37a-2
-code (restart = user decision, do not restart without asking). Never push
-mid-red. Smoke pattern: WEB_PORT=3100 side desk with /tmp/ridsolbot.pid moved
-aside, then restored (see Open threads).
+Read STATUS.md first — Decisions + open threads are binding. HEAD = the 37a-3
+close commit; bun test = 167/0 (376 expects, 22 files). Live daemons (desk
+paper-mode PID 7 + tape) run against this checkout; the desk runs POST-37a-2
+code (37a-3's watcher fix not live until the user restarts — do not restart
+without asking); recipes still OFF via launcher env. Never push mid-red.
+Smoke pattern: WEB_PORT=3100 side desk with /tmp/ridsolbot.pid moved aside,
+then restored (see Open threads).
 
 TASK: close the `rules` half-dead contract (plan table 37b row). The engine
 is src/rules/engine.ts — evaluateRules() pure, tested in test/rule-engine.
-test.ts, ZERO production callers (measured). Recipe schema + editor +
-ingredients catalog + ai.ts prompt all expose `rules` today.
-1. Evidence: (a) read-only SELECT of recipe_json over .eliza/recipes.db
-   strategies — does ANY authored strategy carry non-empty rules? (b) audit
-   tradeExecutionService/PositionManagerService for primitives matching the
-   four rule actions (set_aside/transfer/resize/pause). Record both counts
-   in the ledger regardless of decision.
+test.ts, ZERO production callers (re-verified at the 37a-3 close). Recipe
+schema + editor + ingredients catalog + ai.ts prompt all expose `rules`
+today. PRE-MEASURED at the 37a-3 close (read-only): strategies census = 7
+rows, 0 with non-empty rules. NOTE: the strategies table column is `status`,
+NOT `enabled` — adjust the draft's SELECT if you re-run it.
+1. Evidence: (a) re-confirm the rules census read-only over
+   .eliza/recipes.db (the pre-measurement stands unless it drifts); (b)
+   audit tradeExecutionService/PositionManagerService for primitives
+   matching the four rule actions (set_aside/transfer/resize/pause).
+   Record both counts in the ledger regardless of decision.
 2. Decision (no middle ground): ZERO rule users AND no clean primitive
-   mapping for most actions -> CUT: remove rules from schema.ts, editor UI
-   (index.html rules section), ingredients.ts rule_triggers/rule_actions,
-   ai.ts prompt + mutation tools, compile.ts pass-through. Existing rows
-   keep the key in recipe_json — zod must tolerate it (strip, don't reject:
-   .strip() or keep optional-but-ignored; state which). Users MUST be able
-   to load old recipes after the cut.
+   mapping for most actions -> CUT (with census 0/7, CUT is the honest
+   default unless the primitive audit shows full 1:1 support): remove
+   rules from schema.ts, editor UI (index.html rules section),
+   ingredients.ts rule_triggers/rule_actions, ai.ts prompt + mutation
+   tools, compile.ts pass-through. Existing rows keep the key in
+   recipe_json — zod must tolerate it (strip, don't reject: .strip() or
+   keep optional-but-ignored; state which). Users MUST be able to load
+   old recipes after the cut.
    Real users or 1:1 primitive mapping -> WIRE: call evaluateRules inside
-   the PositionManagerService per-position tick (ONE exit engine), map each
-   surviving FiringAction to an executor verb, per-position state for timer
-   triggers in the position row or journal (no new engine, no new interval).
-3. Tests: fixtures/stubs only (temp db, stub positions) — never the operator
-   db write-path. CUT: schema tolerates legacy rules key; editor no longer
-   advertises it. WIRE: firing + non-firing fixtures per action; position
-   tick unchanged for rule-free recipes.
-4. Whatever the decision, update STATUS.md plan row + ledger so `rules` is
-   never again described as half-dead.
-Close: bun test green (report counts vs ledger: 163/0 baseline; mismatch =
-stop and report); boot smoke (side desk start, /health, gamma tick, build);
-update STATUS.md (check 37b box, decision + measurements under Deviations,
-open threads, last-green sha + counts, regenerate the 37c NEXT-PROMPT);
-commit "phase-37b: rules decision — wire|cut"; push; stop. Secrets never in
-diffs.
-```
-
-## NEXT-PROMPT — 37a-3 (operative; regenerate at close)
-
-```
-CONTEXT: eliza-sol-agent, Bun repo at /home/user/eliza-sol-agent, branch master.
-Read STATUS.md "37a-2 architect review" first — the defect + fix are measured
-and locked there; do not re-litigate. HEAD = the 37a-2 close commit (638a127
-or its successor); bun test = 163/0 (359 expects, 21 files). Live daemons
-(desk paper-mode + tape, CURRENT code, recipes OFF) run against this checkout
-— never push mid-red. Small surgical phase: one mapper + its call sites +
-tests.
-
-TASK: fix the pool_age live clock (review findings):
-1. MigrationEdgeWatcher: pool_created_at_ms := the already-scaled completeMs
-   (item.complete_timestamp * 1000) on BOTH the poll facts path and the
-   PendingItem/recheckPending path. DELETE poolCreatedAtMsFromItem entirely
-   (unit heuristic gone; created_timestamp is the TOKEN clock — wrong clock,
-   see review measurements). Keep the comment explaining why: tape's
-   pair_created_at_ms == complete_ts*1000 exactly (n=400, median gap 0.0s) =>
-   live==replay parity by construction.
-2. tests/gate-predicates.test.ts (or a new tests/pool-age-clock.test.ts):
-   fixtures for the watcher mapping — a synthetic GMGN item (seconds
-   complete_timestamp) -> facts.pool_created_at_ms == completeMs; pool_age_sec
-   derived via predicates.ts resolveField == elapsed-seconds at eval time
-   (~now-completeMs, assert bounds); a pool_age lte gate passes fresh / fails
-   stale stub facts. Never touch the operator db.
-3. Grep for any other consumer of pool_created_at_ms/created_timestamp in src/
-   (predicates.resolveField fallback stays as-is) and update comments that
-   claim created_timestamp is the source.
-Close: bun test green (baseline 163/0 + your new tests; report exact counts,
-mismatch vs ledger = stop and report); boot smoke per side-desk pattern
-(WEB_PORT=3100, pidfile aside+restored): start, /health, gamma tick, build;
-update STATUS.md (check 37a-3 box, deviations or "none", open threads, last-
-green sha + counts, regenerate the 37b NEXT-PROMPT as operative); commit
-"phase-37a-3: pool_age clock := complete_timestamp, unit heuristic deleted";
-push; stop. Secrets never in diffs.
+   the PositionManagerService per-position tick (ONE exit engine), map
+   each surviving FiringAction to an executor verb, per-position state
+   for timer triggers in the position row or journal (no new engine, no
+   new interval).
+3. Tests: fixtures/stubs only (temp db, stub positions) — never the
+   operator db write-path. CUT: schema tolerates legacy rules key; the
+   load path (db.ts hydrate/load + web routes) accepts old recipe_json
+   rows unchanged; editor no longer advertises it. WIRE: firing +
+   non-firing fixtures per action; position tick unchanged for rule-free
+   recipes.
+4. Whatever the decision, update STATUS.md plan row + ledger so `rules`
+   is never again described as half-dead.
+Close: bun test green (baseline 167/0 + your tests; report exact counts,
+mismatch vs ledger = stop and report); boot smoke (side desk start,
+/health, gamma tick, build); update STATUS.md (check 37b box, decision +
+measurements under Deviations, open threads, last-green sha + counts,
+regenerate the 37c NEXT-PROMPT as operative); commit "phase-37b: rules
+decision — wire|cut"; push; stop. Secrets never in diffs. Per DEV-PROCESS
+v1.2: this closing chat first audits 37b against the Decisions before the
+37c prompt goes operative.
 ```

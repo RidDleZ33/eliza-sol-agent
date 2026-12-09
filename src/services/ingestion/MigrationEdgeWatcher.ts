@@ -23,25 +23,26 @@ const MIN_HOLDERS = 500;
 interface PendingItem {
   mint: string;
   symbol: string;
+  // Migration event clock (ms). 37A-3: this IS the pool clock — see
+  // poolCreatedAtMsFromItem's replacement note below.
   completeTimestamp: number;
   top10Rate?: number;
   creatorStatus?: string;
   liquidity?: number;
   holderCount?: number;
-  // 37A-2: GMGN payload created_timestamp (100% present per 37a-1 census).
-  poolCreatedAtMs?: number;
 }
 
-// 37A-2: GMGN payload created_timestamp -> pool_created_at_ms. Do NOT map
+// 37A-3 (replaces 37A-2's poolCreatedAtMsFromItem, deleted): the live pool
+// fact is pool_created_at_ms := completeMs (item.complete_timestamp * 1000).
+// complete_timestamp is the MIGRATION event clock, and tape's own convention
+// is pair_created_at_ms = complete_ts * 1000 — measured identical (n=400:
+// median gap 0.0s, 100% within 60s), so live == replay parity holds by
+// construction. Do NOT use the payload's created_timestamp: it is the TOKEN
+// clock, not the pool clock (n=900: token-vs-pool median gap 6.4min, p90
+// 31.6h, 27% > 1h). The 37A-2 sec/ms unit heuristic is gone — the payload
+// sends seconds and completeMs already scales it correctly. Do NOT map
 // nuke_ratio/vol_1h here: the trenches payload carries neither (measured
 // 0/660 nuke, no 1h volume window — 37a-1 census).
-export function poolCreatedAtMsFromItem(item: any): number | undefined {
-  const ts = item?.created_timestamp;
-  if (typeof ts !== "number" || !Number.isFinite(ts) || ts <= 0) return undefined;
-  // Heuristic unit detection: seconds-scale values are far below year 2001
-  // in ms (946_684_800_000); anything larger is already ms.
-  return ts < 946_684_800 ? ts * 1000 : ts;
-}
 
 export class MigrationEdgeWatcher implements IngestionWatcher {
   public name = "migration_edge";
@@ -181,7 +182,6 @@ export class MigrationEdgeWatcher implements IngestionWatcher {
               creatorStatus: item.creator_token_status,
               liquidity: liq,
               holderCount: typeof item.holder_count === "number" ? item.holder_count : undefined,
-              poolCreatedAtMs: poolCreatedAtMsFromItem(item),
             });
             logger.info("INGESTION", this.name, "skip", { mint, reason: "cooloff", elapsedSec: Math.floor(elapsed / 1000) });
             continue;
@@ -205,8 +205,9 @@ export class MigrationEdgeWatcher implements IngestionWatcher {
             top10_rate: typeof item.top_10_holder_rate === "number" ? item.top_10_holder_rate : undefined,
             creator_status: item.creator_token_status,
             source_clock_ms: completeMs,
-            // 37A-2 WIRE-LIVE gate input (poll path).
-            pool_created_at_ms: poolCreatedAtMsFromItem(item),
+            // 37A-3 WIRE-LIVE gate input (poll path): migration clock ==
+            // pool clock == tape pair_created_at_ms (parity by construction).
+            pool_created_at_ms: completeMs,
           };
           // Log which facts are present for traceability
           const present: string[] = [];
@@ -299,8 +300,12 @@ export class MigrationEdgeWatcher implements IngestionWatcher {
           holders: item.holderCount,
           top10_rate: item.top10Rate,
           creator_status: item.creatorStatus,
-          // 37A-2 WIRE-LIVE gate input (recheckPending path).
-          pool_created_at_ms: item.poolCreatedAtMs,
+          // 37A-3 WIRE-LIVE gate input (recheckPending path): the pending
+          // item's migration clock doubles as the pool clock.
+          pool_created_at_ms: item.completeTimestamp,
+          // 37A-3 (fixture-found): poll path carries the source clock but
+          // recheck omitted it — entry_delay was inert on this path.
+          source_clock_ms: item.completeTimestamp,
         };
         const present: string[] = [];
         if (facts.liq_usd !== undefined) present.push("liq");

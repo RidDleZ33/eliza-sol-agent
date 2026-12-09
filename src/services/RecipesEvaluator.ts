@@ -14,9 +14,11 @@ export interface CandidateFacts {
   holders?: number;
   top10_rate?: number;
   creator_status?: string;
-  // 37A-2 (37a-1 decision table): pool age is WIRE-LIVE from the GMGN
-  // payload's created_timestamp; nuke/vol stay optional — absent on the
-  // live payload (measured 0/660) until a source exists.
+  // 37A-2/37A-3 (37a-1 decision table): pool age is WIRE-LIVE. The watcher
+  // sets pool_created_at_ms from the migration complete clock (== tape
+  // pair_created_at_ms, parity by construction — NOT the token's
+  // created_timestamp, see 37a-2 architect review). nuke/vol stay optional
+  // — absent on the live payload (measured 0/660) until a source exists.
   pool_created_at_ms?: number;
   pool_age_sec?: number;
   vol_1h?: number;
