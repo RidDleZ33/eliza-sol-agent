@@ -379,13 +379,27 @@ same delay — both measure pool age at the same clock+delay moment.
 
 ## Open threads (parking lot — discoveries, NOT scope)
 
-- **Disk pressure (measured 2026-12-09):** /home at **100%** (3.7G free after
-  intervention). `swarm.log` had grown to 1.25 GB — architect tailed 200 KB to
-  `/tmp/swarm-log-tail-20261209.txt` then `truncate -s 0` in place (safe with
-  open append handles; desk unaffected, /health verified after). `data/tape`
-  = 89 GB, growing ~1.4 GB/day; `tape.log.1` 182 MB untracked but on-disk.
-  Any phase writing big files (40b sweeps!) needs a retention/rotation
-  decision first. swarm.log rotation is an ops gap — 39-series candidate.
+- **Log rotation implemented (2026-12-09, post-37b ops fix):** user diagnosed
+  `swarm.sh` `rotate_log()` correctly — start-time-only, size-gated, and
+  `mv`-into-a-live-`>>`-handle (writer keeps pouring into the moved inode).
+  Box has NO cron, so rotation now runs IN-DESK: `src/utils/logrotate.ts`
+  (copy-then-truncate = the only rotation safe for an O_APPEND handle the app
+  doesn't own; dated copies `swarm.log.YYYY-MM-DD`, **daily, keep 3** per user
+  decision; legacy >1MB-at-start move kept). Wired in `index.ts` after
+  takePidfile; hourly check, day-rolled. `tests/logrotate.test.ts` +8
+  (suite 172→180, 417 expects) incl. an append-fd-survives-rotation fixture.
+  Live desk picked it up via `bun --watch`, /health ok, 1.25 GB log
+  pre-truncated by hand (tail kept at /tmp/swarm-log-tail-20261209.txt).
+  `tape.sh` has NO rotation at all — `tape.log` will grow the same way
+  (candidate: same helper, needs the tape's own boot wiring).
+- **Disk pressure (measured 2026-12-09):** /home **100%**, ~3.6G free.
+  CORRECTION to the "tape already rotates days" belief: `TAPE_RETAIN_DAYS=14`
+  pruning exists (`recorder.ts` pruneDayFiles) but only matches
+  `tape-*.sqlite` — the **ticks-*.jsonl files are NEVER pruned** (56 files,
+  ~69 GB of the 89 GB; sqlite side 16 files ~19 GB). Backups dir + .git are
+  minor. Tape-side fix = prune ticks by date in the same daily prune (small
+  phase or 39-series; user decision on ticks retention length — backtest
+  reads sqlite, so ticks may keep a SHORTER window).
 - **Second live confirmation (2026-12-09 ~04:0x):** the user's second dev-tab
   "restart watcher" click AGAIN left the desk dead (no process, no pidfile,
   log silent). Two-for-two in real use; the 03:41 repro succeeded — race, not

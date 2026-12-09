@@ -53,6 +53,23 @@ function takePidfile() {
 
 takePidfile();
 
+// Ops: daily swarm.log rotation, keep 3 dated copies (no cron on this box;
+// swarm.sh rotation was start-only + mv-into-live-handle broken). Copy-then-
+// truncate is safe for the shell `>>` writer; see src/utils/logrotate.ts.
+import { rotateAtStartIfOversized, startLogRotation } from "./utils/logrotate.ts";
+{
+  const logPath = `${process.cwd()}/swarm.log`;
+  rotateAtStartIfOversized(logPath); // legacy >1MB-at-boot move, kept
+  startLogRotation({
+    logPath,
+    onRotated: (r) =>
+      logger.info("CONFIG", "logrotate", "rotated", {
+        copy: r.copyPath,
+        pruned: r.pruned.length,
+      }),
+  });
+}
+
 async function shutdown(signal: string) {
   if (shuttingDown) return;
   shuttingDown = true;
