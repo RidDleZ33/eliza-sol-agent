@@ -8,6 +8,13 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
 `RECORDER_SCHEMA.MD`.
 
 ## Last verified green
+- **Ops re-verify (2026-12-09, post-37b, no phase):** suite now **186 pass /
+  0 fail** (441 expects, 25 files) — delta from the 37b baseline (172/0, 391
+  expects, 23 files) = +8 `tests/logrotate.test.ts` +6 `tests/tape-prune.test.ts`,
+  fully accounted for. `bun run build` 1.67 MB. `bun build src/tape/index.ts`
+  compiles (tape entry, rotation wired). Live state: desk PID 6509 watch-mode
+  `/health` ok; tape PID 51 `/dev/tape/status` ok; pidfile held. Disk: /home
+  **87%, ~60 G free** after the tape retention fix (was 100%/3.6 G).
 
 - commit: the **37b close commit is HEAD** at next open (`git rev-parse
   HEAD` to confirm).
@@ -391,15 +398,31 @@ same delay — both measure pool age at the same clock+delay moment.
   Live desk picked it up via `bun --watch`, /health ok, 1.25 GB log
   pre-truncated by hand (tail kept at /tmp/swarm-log-tail-20261209.txt).
   `tape.sh` has NO rotation at all — `tape.log` will grow the same way
-  (candidate: same helper, needs the tape's own boot wiring).
-- **Disk pressure (measured 2026-12-09):** /home **100%**, ~3.6G free.
-  CORRECTION to the "tape already rotates days" belief: `TAPE_RETAIN_DAYS=14`
-  pruning exists (`recorder.ts` pruneDayFiles) but only matches
-  `tape-*.sqlite` — the **ticks-*.jsonl files are NEVER pruned** (56 files,
-  ~69 GB of the 89 GB; sqlite side 16 files ~19 GB). Backups dir + .git are
-  minor. Tape-side fix = prune ticks by date in the same daily prune (small
-  phase or 39-series; user decision on ticks retention length — backtest
-  reads sqlite, so ticks may keep a SHORTER window).
+  DONE same day: `src/tape/index.ts` now calls `rotateAtStartIfOversized` +
+  `startLogRotation` on `tape.log` (same daily/keep-3 policy, user decision).
+- **Tape retention fixed (2026-12-09, ops, user decision: ticks retention
+  MATCHES sqlite = 14d):** recorder's `pruneDayFiles` filter was
+  `tape-*.sqlite` only, so **ticks-*.jsonl were NEVER pruned** (56 files,
+  ~69 GB of 89 GB). New shared helper `pruneDayFilesAndTicks(dir, retain,
+  now)` in `filelist.ts` (cutoff semantics identical to discover; touches
+  ONLY `tape-YYYY-MM-DD.sqlite` len-22 + `ticks-YYYY-MM-DD.jsonl` len-22 +
+  expired sqlite -wal/-shm sidecars; legacy `tape.sqlite` keeps the
+  recorder's own newest-tick rule). `recorder.ts` prune loop replaced by a
+  call to it (+ freed-GB log line). Fixtures: `tests/tape-prune.test.ts`
+  +6 (suite 180→186, 441 expects, 25 files) incl. orphan-either-direction,
+  wal/in-window, non-day-name immunity, and a live-corpus-shape case.
+  **Applied to live data immediately (user instruction): 42 files pruned,
+  60.69 GB freed — /home 100%→87%, 60G free.** Corpus now 15 sqlite +
+  15 ticks dates, paired; tape (PID 51) never went down.
+- **NEW DEFECT CLASS FOUND (fixed same commit): filename length-guard rot.**
+  `discoverTapeFiles()` guarded `f.length === 27` but real day names are
+  **22 chars** — measured: discover returned **0 files against the live
+  16-file corpus**, i.e. every read tool importing it (paths/flow/clock/
+  entryGrid/...) silently saw an EMPTY tape. Same stale-guard shape as
+  pruneDayFiles' kind-blindness. Fixed to len-22 (+ fixture asserts the
+  22-char shape); re-measured live: discover now returns **15 files**.
+  Lesson for review ritual: any `length === N` on a filename must be
+  measured against the real corpus, not derived.
 - **Second live confirmation (2026-12-09 ~04:0x):** the user's second dev-tab
   "restart watcher" click AGAIN left the desk dead (no process, no pidfile,
   log silent). Two-for-two in real use; the 03:41 repro succeeded — race, not

@@ -7,6 +7,7 @@
 
 import { openDb, closeDb, getDb } from "./db";
 import { SCHEMA_VERSION } from "./schema";
+import { pruneDayFilesAndTicks } from "./filelist";
 
 const Database = require("better-sqlite3");
 import { pollDexScreener } from "./pollers/dexscreener";
@@ -74,38 +75,16 @@ function ensureDayFile(dateStr: string): string {
 async function pruneDayFiles() {
   const now = Date.now();
   const cutoff = new Date(now - RETAIN_DAYS * 86400000);
-  const cutoffStr = dateFilename(cutoff);
 
-  try {
-    const files = readdirSync(TAPE_DIR).filter(
-      (f: string) => f.startsWith("tape-") && f.endsWith(".sqlite")
-    );
-
-    for (const f of files) {
-      const datePart = f.slice(5, 15); // YYYY-MM-DD
-      if (datePart < cutoffStr) {
-        const full = `${TAPE_DIR}/${f}`;
-        try {
-          unlinkSync(full);
-          console.log(`[tape] pruned day file ${full}`);
-        } catch (e: any) {
-          console.log(`[tape] prune failed for ${full}: ${e.message}`);
-        }
-        // Unlink sidecar files if they exist (SQLite names them tape-YYYY-MM-DD.sqlite-wal)
-        for (const ext of ["-wal", "-shm"]) {
-          const sidecar = full + ext;
-          if (existsSync(sidecar)) {
-            try {
-              unlinkSync(sidecar);
-            } catch {
-              // missing sidecar is not an error
-            }
-          }
-        }
-      }
-    }
-  } catch (e: any) {
-    console.log(`[tape] prune list failed: ${e.message}`);
+  // Day files AND ticks sidecars, one shared cutoff (ops fix 2026-12-09:
+  // the old loop only matched tape-*.sqlite, so ticks-*.jsonl grew forever;
+  // helper + fixtures live in filelist.ts, retention = TAPE_RETAIN_DAYS for
+  // BOTH kinds per user decision).
+  const res = pruneDayFilesAndTicks(TAPE_DIR, RETAIN_DAYS, now);
+  for (const p of res.pruned) console.log(`[tape] pruned ${p}`);
+  for (const err of res.errors) console.log(`[tape] prune failed: ${err}`);
+  if (res.pruned.length > 0) {
+    console.log(`[tape] prune freed ${(res.freedBytes / 1e9).toFixed(2)} GB across ${res.pruned.length} files`);
   }
 
   // Prune legacy file only when its newest tick is past the window
