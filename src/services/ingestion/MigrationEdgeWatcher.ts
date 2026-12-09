@@ -415,7 +415,12 @@ export class MigrationEdgeWatcher implements IngestionWatcher {
     // PHASE 30A: When recipes are enabled and there are enabled recipes,
     // no recipe match means no buy (gate). Otherwise fall through to
     // the hardcoded path so the desk does not go dark during the switch.
-    let strategyId: string | undefined;
+    // 38A: the fall-through is a strategy too — name it instead of leaving
+    // strategy_id undefined (30a = when this path was introduced). The
+    // recipe-match branch below overwrites with the real recipe id.
+    // PositionManagerService.loadRecipeById(miss) -> env exits, so the
+    // sentinel changes exit behavior exactly like undefined did.
+    let strategyId: string | undefined = "hardcoded:30a-fallback";
     let tradeSize = 0.75;
     if (facts && recipesEvaluator.isMatching()) {
       const enabledCount = recipesEvaluator.getEnabledCount();

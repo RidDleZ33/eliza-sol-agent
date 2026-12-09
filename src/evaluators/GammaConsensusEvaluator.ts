@@ -9,6 +9,22 @@ import { priceActionService } from "../services/PriceActionService.ts";
 import { PAMetrics } from "../types/priceAction.ts";
 import { getPaNoBarsVetoPct, getPaMinBars, getPaVetoNoBars, getPaMaxPeakDropPct, getPaBirdeyeOhlcv } from "../utils/env.ts";
 
+// PHASE 38A — strategy attribution (locked: every BUY persists a real strategy_id).
+// Measured at 37c close: this file's executeBuy call shipped the 5-arg form, so
+// the optional strategyId (TradeExecutionService.ts:679) reached addPosition as
+// `undefined` for EVERY committee buy — operator backlog measured 1601/5447
+// positions unattributed. The watchlist row carries NO recipe provenance (measured:
+// watched_tokens has no strategy column; recipes gate the separate mig_edge watcher
+// path), so the committee path attributes to a named anchor strategy.
+// The recipe is a real row in recipes.db, imported via the web UI from
+// artifacts/examples/committee_v1.recipe.json — NOT auto-inserted at boot
+// (locked: recipes.db gitignored; fresh db = dark desk; never magic-trade).
+// Its exits are EMPTY, so PositionManagerService falls back to env exits
+// exactly as `undefined` did: attribution changes zero exit behavior.
+// 40a replaces this anchor with per-recipe EvaluationPlans.
+// Exported so fixtures assert the shipped value (DEV-PROCESS v1.2).
+export const COMMITTEE_STRATEGY_ID = "recipe:committee_v1";
+
 // Gamma evaluator: entry decisions only. Exit management is the sole responsibility
 // of PositionManagerService (stop/TP/trailing logic runs on its own interval).
 export async function evaluateGammaConsensus(runtime: any) {
@@ -113,6 +129,9 @@ async function evaluateCandidatePipeline(runtime: any) {
         ema: paMetrics?.emaTrend,
         buy_sell: paMetrics?.buySellRatio5m,
         pair_age_min: pairAgeMin,
+        // 38A: every committee decision row carries the strategy that owns it
+        // (BUY, DEFER, PRUNE alike) — additive column, rows never UPDATEd.
+        strategy_id: COMMITTEE_STRATEGY_ID,
       });
 
       // War room: broadcast consensus decision
@@ -133,12 +152,15 @@ async function evaluateCandidatePipeline(runtime: any) {
         });
 
         // size from risk caps, not Alpha text
+        // 38A: 6th arg = the strategy this BUY belongs to (was omitted ->
+        // positions.strategy_id = undefined for every committee buy).
         const buyResult = await tradeExecutionService.executeBuy(
           candidate.mint_address,
           candidate.symbol,
           synthesis.convictionScore,
           "Committee Consensus",
-          synthesis.reasons.join("; ")
+          synthesis.reasons.join("; "),
+          COMMITTEE_STRATEGY_ID
         );
 
         if (buyResult.success) {

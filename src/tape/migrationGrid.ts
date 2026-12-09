@@ -2424,4 +2424,10 @@ function main() {
 
 }
 
-main();
+// 38A: guard the analysis runner. `main()` ran unconditionally at module
+// scope, so ANY import of this file (backtest.ts -> backtest-worker.ts, and
+// now the 38a fixtures driving runBacktest) executed ~185s of tape analysis
+// at import time and polluted stdout before the JSON result. Direct
+// execution (`bun src/tape/migrationGrid.ts`) still runs the analysis —
+// import.meta.main is true only for the entrypoint. Imports stay pure.
+if (import.meta.main) main();

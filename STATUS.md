@@ -8,6 +8,29 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
 `RECORDER_SCHEMA.MD`.
 
 ## Last verified green
+- **38a close (2026-12-09):** `bun test` **203 pass / 0 fail** (501 expects,
+  27 files) — re-measured live at close (twice; second run on the final
+  tree). Baseline (37c) was 196/0 (474, 26); delta = +7 tests / +27 expects
+  / +1 file (`tests/strategy-attribution.test.ts`), fully accounted. `bun run build` 1.67 MB. Boot smoke: side desk
+  WEB_PORT=3100 (pidfile parked/restored, live desk PID 6509 untouched,
+  :3000 /health ok throughout): `/health` ok, `Scheduling Gamma evaluator
+  (every 30s)`, gamma tick; Telegram 409 poll-conflict while both desks run
+  = known-benign (single-bot token, one getUpdates consumer). **38a IS LIVE
+  (measured):** desk hot-reloaded (last `Scheduling Gamma` line 19:46:26,
+  swarm.log.1 — final tree live); day file `tape-2026-12-09.sqlite` holds
+  **14 attributed decision rows** (125 total; count grows with ticks —
+  `strategy_id=recipe:committee_v1`, all DEFER/PRUNE: the 37c conviction
+  ceiling 0.7137 means no live gamma BUY expected while Twitter is dark,
+  see open thread) and operator `positions` gained
+  `strategy_id='hardcoded:30a-fallback'` (1 row, entered 19:13:15; `/book`
+  by_strategy shows it as a winning trip). Backtest transport verified
+  end-to-end: `bun src/tape/backtest-worker.ts recipe:mig_edge_runner_delay
+  6 0` → 4s (was ~190s, see Deviations) and the JSON result carries
+  `strategy_id`. Live `/book` groups by strategy: none=1597 trips (= 1604
+  NULL positions minus 7 open), plus recipe buckets and the sentinel.
+  `recipe:committee_v1` is NOT in operator strategies.db — import is a user
+  action via the UI; PMS loadRecipeById-miss ⇒ env exits, attribution only
+  until 40a.
 - **37c close (2026-12-09):** `bun test` **196 pass / 0 fail** (474 expects,
   26 files) — re-measured live at close. Baseline (post-37b ops) was 186/0
   (441, 25); delta = +10 tests / +33 expects / +1 file
@@ -32,7 +55,7 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
   `/health` ok; tape PID 51 `/dev/tape/status` ok; pidfile held. Disk: /home
   **87%, ~60 G free** after the tape retention fix (was 100%/3.6 G).
 
-- commit: the **37c close commit is HEAD** at next open (`git rev-parse
+- commit: the **38a close commit is HEAD** at next open (`git rev-parse
   HEAD` to confirm).
 - `bun test`: **172 pass / 0 fail** (391 expects, 23 files) — re-measured
   live at 37b close. Ledger baseline was 167/0 (376 expects, 22 files);
@@ -155,7 +178,7 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
 - Existing invariants stand: code owns money, one executor, one exit engine
   (`PositionManagerService`), tape append-only, ElizaOS off the hot path.
 
-## Current phase: 38a — strategy attribution — OPERATIVE (37c close review PASS + post-close audit PASS with one measured consequence, 2026-12-09); 37c CLOSED green (heuristic scorer)
+## Current phase: 38b — kill the fallback + auto_start — OPERATIVE (regenerated at the 38a close, 2026-12-09); 38a CLOSED green (attribution live); 37c CLOSED green (heuristic scorer)
 
 - [x] STATUS.md ledger exists (36b-1)
 - [x] docs/DEV-PROCESS.md contract committed
@@ -238,6 +261,20 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
   acceptance assertion (0.72 BUY clears with strong beta; organicity <0.35
   veto path; determinism = byte-equal JSON over two runs). 196/0, boot
   smoke clean.
+- [x] **38a**: strategy attribution — gamma BUYs + every tape decision row
+  carry `recipe:committee_v1` (COMMITTEE_STRATEGY_ID; seed JSON in
+  artifacts/examples/, exits={} ⇒ zero exit-behavior change, draft-import
+  only); watcher fall-through named `hardcoded:30a-fallback` (was
+  undefined); tape `decisions.strategy_id` additive (CREATE + PRAGMA-guarded
+  ALTER + index, append-only honored); backtest results carry strategy_id
+  (all 3 return shapes) — join verified live via /book by_strategy +
+  backtest-worker 4s. Bonus in-phase fix: `migrationGrid.main()` import
+  guard (imports were paying ~185s + stdout pollution per call — worker
+  4s now). Fixtures: tests/strategy-attribution.test.ts (7) on shipped
+  paths (Bun mock.module semantics documented under Deviations). 203/0
+  (501 expects, 27 files), boot smoke + live reload measured (sentinel
+  position + 13 attributed tape rows). 40a replaces the committee anchor
+  with per-recipe EvaluationPlans.
 
 ## 37c close review (2026-12-09, in-close audit per DEV-PROCESS v1.2)
 
@@ -491,7 +528,7 @@ same delay — both measure pool age at the same clock+delay moment.
 | 37a-3 | (done) pool_age clock fix: `pool_created_at_ms := completeMs` (== tape `pair_created_at_ms`, measured 0.0s median gap), unit heuristic deleted, watcher mapper covered by shipped-mapper fixtures; fixture run also fixed inert entry_delay on the recheck path | The WIRE-LIVE gate measures real pool age; live == tape parity |
 | 37b | (done — CUT, see Decisions) `rules` removed from schema/compile/ingredients/ai.ts/editor; legacy key default-strips, 7 real rows verified loading; engine kept dormant | No half-dead contract in the editor |
 | 37c | Alpha heuristic scorer replaces the LLM social-viability call (user-approved shape, see Decisions) | Buy path runs with zero LLM in the hot loop |
-| 38a | Strategy attribution: every BUY persists `strategy_id` (gamma buys carry the recipe that configured them, never `undefined`); backtest + tape join by strategy | Evidence layer attributes PnL per strategy |
+| 38a | (done) gamma BUYs carry the `recipe:committee_v1` anchor (draft-import seed, exits={} ⇒ zero exit-behavior change); watcher fall-through named `hardcoded:30a-fallback`; tape decisions.strategy_id additive + index; backtest results carry strategy_id; `migrationGrid.main()` import guard | Evidence layer attributes PnL per strategy (live-measured) |
 | 38b | Kill fallback per locked decision; `auto_start` column + UI toggle; `mig-edge-v1` migration script | Web UI is the desk's brain; dark ≠ default |
 | 39a | Web-only audit: enumerate env-only knobs (`POSITION_CHECK_INTERVAL_MS`, slippage, daily-loss…), decide config-vs-UI each | Nothing important needs .env edit + restart |
 | 39b | Close gaps: UI shows active strategy + reason for every DEFER; live matching state first-class | Full control + observability from :3000 |
@@ -500,6 +537,16 @@ same delay — both measure pool age at the same clock+delay moment.
 
 ## Open threads (parking lot — discoveries, NOT scope)
 
+- **NULL strategy_id backlog: 1604 rows / 5452 positions (measured 38a
+  close, read-only .eliza census):** every pre-38a committee buy + old
+  watcher buy is unattributed (1597 closed trips show as `none` in /book).
+  DO NOT backfill — the tape/ledger semantics are append-only and no
+  evidence exists to attribute old rows honestly; 38b's fallback death
+  stops new NULLs from the watcher path, 40a's plan-driven buys stop them
+  from the committee path (until then gamma rows carry the committee
+  anchor). The 3 extra NULL rows vs the 37c-era 1601 census are buys made
+  between hot-reloads during the 38a session (old code was live for
+  seconds at a time — reload churn, not a leak).
 - **Committee path cannot BUY on conviction alone while Twitter is dark
   (measured at 37c review, 2026-12-09):** conviction ceiling 0.7137 < the
   hardcoded 0.72 at
@@ -670,6 +717,46 @@ same delay — both measure pool age at the same clock+delay moment.
 
 ## Deviations from plan
 
+- 38a: **committee anchor id = `recipe:committee_v1`** (prompt suggested
+  `committee-v1`): the `recipe:` prefix is the namespace web/app upserts
+  (`recipe:${name}`), PositionManagerService exit lookups, and compileRecipe
+  ids already share — one string joins positions, tape, book, and backtest.
+  Seed `artifacts/examples/committee_v1.recipe.json` ships **gates=[] and
+  exits={}**, both load-bearing: exits={} ⇒ PMS env fallback identical to
+  `undefined` (attribution ≠ behavior change); gates=[] would match EVERY
+  mig_edge candidate if someone ENABLES it (matcher ignores `sources`,
+  measured) — `meta.import="draft"` pins import mode, fixture asserts both
+  empties.
+- 38a: **trade_journal untouched** (prompt item 3 was conditional: "if the
+  desk writes strategy_id into journal rows, surface the join"). Measured:
+  journal has no strategy column and needs none — the join is end-to-end via
+  `positions.strategy_id` → TradeBookService → `/book` `by_strategy`
+  (live-verified). A journal column would duplicate state; UI owns 39b.
+- 38a: **extra in-phase fix — `migrationGrid.main()` import guard**
+  (discovery, not scope): `main()` ran unconditionally at module scope, so
+  EVERY import of migrationGrid.ts (backtest.ts ⇒ backtest-worker.ts on every
+  desk-triggered run, and now the required 38a fixtures) executed ~185s of
+  tape analysis at import and polluted stdout before the JSON. Guarded
+  `if (import.meta.main)` — direct execution unchanged (measured: worker 4s;
+  first 38a suite run without the guard: 347s vs 219ms with).
+- 38a: `decisions.ts` split into exported `ensureDecisionsTable` +
+  `insertDecisionRow` (same SQL, same fire-and-forget path) so fixtures drive
+  the shipped write against temp dbs (DEV-PROCESS v1.2); `strategy_id` joins
+  the existing PRAGMA-guarded additive-ALTER pattern (source/conviction
+  precedents). New index `idx_decisions_strategy`. Stale 15B comment
+  ("populated by harness, not Gamma") corrected.
+- 38a fixture-found (Bun 1.4.2 — record for future mocks): `mock.module`
+  patches bindings of ALREADY-LOADED modules AND module-internal calls; the
+  2nd arg is a FUNCTION returning exports. Snapshotting imported functions
+  into consts is NOT enough (the real `insertDecisionRow` ran, but its
+  internal `ensureDecisionsTable` call resolved to the mock ⇒ INSERT failed
+  on missing column). Fresh-instance import via `?query` suffix is the seam
+  for unmocked shipped code; `mock.restore()` in afterAll prevents
+  process-wide leakage.
+- 38a: gamma evaluator full-file rewrite during edit collapsed some
+  multi-line returns to one-liners — `git diff -w` re-verified: 1 deleted
+  line total (the executeBuy arg), semantics unchanged.
+
 - 37c: **threshold table (all prompt-derived; no user sign-off available
   in-session, so per the prompt: shipped defaults, every number recorded —
   see `ALPHA_HEURISTIC` in AlphaNarrativeEvaluator.ts for the live set).**
@@ -805,6 +892,32 @@ same delay — both measure pool age at the same clock+delay moment.
   Telegram telemetry, live for Alpha/Beta/Gamma). `bun run build` added to the
   smoke set since build externals changed.
 
+## 38a close review (2026-12-09, in-close audit per DEV-PROCESS v1.2)
+
+- Diff vs Decisions: "gamma = sole arbiter" untouched (formula, vetoes,
+  thresholds byte-identical — `git diff -w` on the evaluator: 1 deleted line,
+  the executeBuy arg); "never auto-insert recipes" honored (seed is repo
+  JSON + draft import; operator strategies.db confirmed WITHOUT
+  `recipe:committee_v1` post-close); "append-only tape" honored (additive
+  CREATE/ALTER/index; fixture proves old rows keep NULL, never UPDATEd);
+  "backtest==live parity" preserved (no gate/exit semantics touched;
+  exits={} ⇒ PMS env fallback identical to `undefined`).
+- Close claims re-verified live: 203/0 (501 expects after the index-
+  ordering fixture addition, 27 files — re-measured on the final tree);
+  build 1.67 MB; side desk 3100 boot
+  clean (pidfile parked/restored, live PID 6509 untouched); reload measured
+  (`Scheduling Gamma` 18:39:41 + sentinel position 19:13:15 + 13 attributed
+  tape rows); worker 4s with strategy_id in JSON.
+- What the next phase depends on, re-measured at close:
+  `positions.strategy_id` census = 3517 runner_delay / 1604 NULL / 189
+  clock / 136+4 test rows / 1 sentinel (the 3 new NULL rows since the
+  37c-era 1601 census are pre-38a buys from the 18:38/18:39 reload churn —
+  the desk hot-reloads on ANY src save; positions created between reloads
+  ran old code). `/book` by_strategy serves: none=1597 trips (= 1604 NULL
+  minus 7 open). Committee anchor has ZERO rows anywhere yet (Twitter-dark
+  ceiling — attribution cannot be observed on gamma until a BUY happens;
+  the watcher sentinel is the live proof today).
+
 ## Draft NEXT-PROMPTs (starting points — the operative one is always regenerated at close)
 
 **37b — rules decision.** Corrected path: the rules engine is
@@ -839,19 +952,26 @@ Twitter-not-queried case (0 tweets must NOT read as no chatter). LlmClient.ts
 + web/ai.ts stay. Keep the 8C social-unknown DISSENT intent (it predates the
 LLM). Never touch gamma's formula in this phase (renormalization is 40a).
 
-**38a — strategy attribution.** Every BUY must persist `strategy_id`
-(positions column exists, `executeBuy` accepts it — audit all call sites for
-undefined), backtest groups results by strategy, tape ticks gain a strategy
-field WITHOUT touching locked schema v1 (additive column or sidecar, never
-UPDATE tick rows).
+**38a — strategy attribution.** CLOSED green this commit (see 38a close
+review + Last verified green). Committee anchor `recipe:committee_v1`
+(seed JSON, draft import, exits={}); watcher sentinel
+`hardcoded:30a-fallback`; tape decisions.strategy_id additive; backtest
++ /book join by id verified live. 40a consumes the anchor (per-recipe
+EvaluationPlans replace it; deletion line is IN the anchor's header
+comment). The watcher buy path this phase named may die in 40a (locked
+decision) — the sentinel naming is 38b's fallback-deletion target either
+way.
 
 **38b — kill the fallback (locked decision, see Decisions).** In
 `MigrationEdgeWatcher.maybeBuy`, when no recipe matches/enabled → log
 `reason=no_strategy` and DEFER; delete `tradeSize = 0.75` + `MIN_LIQUIDITY`/
-`MAX_LIQUIDITY` consts. Add `strategies.auto_start INTEGER DEFAULT 0` via the
-migration pattern already in recipes/db.ts; boot starts only auto_start=1
-recipes; web UI gets the toggle + an "import mig-edge-v1" seed JSON mirroring
-the deleted consts (liq 25k–100k, size 0.75) shipped in repo, NOT auto-inserted.
+`MAX_LIQUIDITY` consts. NOTE (38a): the fall-through now seeds
+`strategyId = "hardcoded:30a-fallback"` — deleting the fall-through deletes
+that sentinel's only writer; keep the string in fixtures/ledger until then.
+Add `strategies.auto_start INTEGER DEFAULT 0` via the migration pattern
+already in recipes/db.ts; boot starts only auto_start=1 recipes; web UI
+gets the toggle + an "import mig-edge-v1" seed JSON mirroring the deleted
+consts (liq 25k–100k, size 0.75) shipped in repo, NOT auto-inserted.
 Fixture-based tests (temp db), never the operator .eliza db. NOTE: if 40a
 lands first, maybeBuy itself dies — fold the fallback deletion into 40a and
 keep 38b to auto_start + migration script.
@@ -874,8 +994,10 @@ vetoes unchanged, conviction weights from the recipe with **renormalization
 over present scorers** (no `?? 0.5` phantom — fixture: alpha absent ⇒ weights
 beta-only; organicity veto belongs to alpha ingredient ⇒ skipped when alpha
 off), threshold from recipe (default 0.72), BUY passes `strategy_id` (pairs
-with 38a). `MigrationEdgeWatcher.maybeBuy` stops calling `executeBuy` — emits
-candidates into the plan path. Alpha/Beta/Gamma intervals become one
+with 38a — plan-driven buys carry the plan's recipe id; committee_v1 stays
+as the no-plan fallback until every path has one). `MigrationEdgeWatcher.
+maybeBuy` stops calling `executeBuy` — emits candidates into the plan path
+(38b's sentinel writer dies here). Alpha/Beta/Gamma intervals become one
 plan-driven evaluator tick. Fixtures: plan compile, renormalized weights,
 beta-off recipe skips forensics, gamma BUY carries strategy_id. This is the
 biggest diff in the roadmap — boot smoke + live desk restart verification are
@@ -890,73 +1012,91 @@ UI editor exposes beta toggle, alpha toggle, weights, threshold; retire
 
 **37b** CLOSED (CUT — see Decisions + plan row). **37c** CLOSED green —
 heuristic scorer live on the desk via `bun --watch` (see Last verified green;
-threshold sign-off still open, see Deviations). **38a** moved to OPERATIVE at
-the bottom (regenerated at the 37c close — load-bearing measurements from the
-37c close review embedded there).
+threshold sign-off still open, see Deviations). **38a** CLOSED green —
+attribution live on the desk (watcher sentinel measured in operator db;
+committee anchor ships but cannot BUY while Twitter is dark, see open
+thread). **38b** moved to OPERATIVE at the bottom (regenerated at this
+close; 38a measurements embedded there).
 
-## NEXT-PROMPT — 38a (operative; regenerated at the 37c close, context amended at the 37c architect review)
+## NEXT-PROMPT — 38b (operative; regenerated at the 38a close)
 
 ```
 CONTEXT: eliza-sol-agent, Bun repo at /home/user/eliza-sol-agent, branch master.
-Read STATUS.md first — Decisions + open threads are binding. HEAD = the 37c
-close commit; bun test = 196/0 (474 expects, 26 files). CAUTION (measured
-37c): the live desk (PID 6509, paper mode) runs `bun --watch` on THIS
-checkout — every src save hot-reloads it (verify via `Scheduling Gamma
-evaluator` line count in swarm.log.1, current log file is swarm.log.1 — see
-open thread on log-handle drift). Never push mid-red; never assume old code
-is pinned. Tape daemon independent. Recipes still OFF via launcher env.
-Smoke pattern: WEB_PORT=3100 side desk with /tmp/ridsolbot.pid moved aside,
-then restored (37c ran this clean). VERIFY VIA FIXTURES, NOT LIVE OBSERVATION:
-measured at the 37c review, gamma conviction cannot reach 0.72 on scores alone
-while Twitter is dark (ceiling 0.7137, no bearer on this box — the +0.10 PA dip-
-boost is the only remaining route; see Open threads), so a live gamma BUY may
-never appear in the log during this phase; assert strategy_id persistence with
-temp-db fixtures that call the shipped call site. Do NOT lower 0.72 to force
-a live BUY — that is a locked formula's input and a user decision (bearer vs 40a
-per-recipe threshold).
+Read STATUS.md first — Decisions + open threads are binding. HEAD = the 38a
+close commit; bun test = 203/0 (501 expects, 27 files). CAUTION (measured
+37c, unchanged): the live desk (PID 6509, paper mode) runs `bun --watch` on
+THIS checkout — every src save hot-reloads it (verify reload via
+`Scheduling Gamma` line count in swarm.log.1). Never push mid-red. Smoke
+pattern: WEB_PORT=3100 side desk with /tmp/ridsolbot.pid moved aside, then
+restored (38a ran this clean; Telegram 409 while both desks run = benign).
+Recipes remain OFF via launcher env. Tape daemon (PID ~51) independent and
+live — never restart it from tests.
 
-TASK (plan row 38a): strategy attribution — every BUY persists a real
-strategy_id; evidence layer joins PnL per strategy. Measured at 37c close:
-executeBuy( production sites = 2. (1) GammaConsensusEvaluator.ts:136 calls
-the 5-arg form — optional strategyId (TradeExecutionService.ts:679) is never
-passed, so gamma BUYs land with strategy_id=undefined via addPosition(:766).
-(2) MigrationEdgeWatcher.ts:458 already forwards strategyId — keep green,
-and note 40a will retire that buy path (locked decision), so do not build
-new machinery on it.
-1. Gamma side: a committee BUY must carry the recipe that configured it.
-   Today committee candidates have no matched recipe (recipes gate a
-   separate watcher path) — measure first: does the watchlist row or the
-   gamma candidate carry ANY strategy provenance? If not, introduce an
-   explicit named strategy for the committee path (e.g. `committee-v1` —
-   name it in the ledger, mirror the mig-edge-v1 pattern: a real row in
-   recipes.db, NOT auto-inserted by the desk boot; a repo-shipped seed JSON
-   is fine). The value shipped into executeBuy must be non-undefined on
-   EVERY gamma BUY (fixture-proven, mapper-level per DEV-PROCESS v1.2:
-   drive the shipped call path, assert the strategyId argument reaches
-   addPosition/positions).
-2. Positions/backtest: positions.strategy_id exists (37a-0: exits already
-   read it). Audit: SELECT distinct strategy_id FROM positions (read-only
-   .eliza db — never write it from tests) to size the undefined backlog;
-   backtest result grouping by strategy (backtest.ts + the 25R/25S
-   machinery — read first); tape decisions journal (tape/decisions.ts
-   writeDecision calls in gamma) — add strategy field ONLY additively
-   (never UPDATE existing tape rows; locked invariants).
-3. If the desk writes strategy_id into BUY_INTENT/BUY_EXECUTED trade
-   journal rows, surface the join (trade-book query or /trades route) —
-   minimal, no UI redesign (39b owns UI).
-Tests: fixtures only, temp dbs — never the operator .eliza db. Required:
-shipped-path fixture proving gamma BUY -> executeBuy receives the strategy
-id (stub tradeExecutionService, capture the 6th arg — that is the shipped
-mapper here); backtest grouping fixture; tape decision additive-shape
-fixture. Existing trade-book + recipes tests stay green unmodified unless
-measurement says otherwise (record deviations).
-Close: bun test green (baseline 196/0 + yours; exact counts, mismatch = stop
-and report); boot smoke (side desk 3100, /health, gamma tick, build) +
-live-desk reload check; update STATUS.md (check 38a box, deviations, open
-threads incl. the undefined-backlog count, last-green sha + counts,
-regenerate 38b as operative — remember: if 40a lands before 38b,
-maybeBuy deletion folds into 40a; 38b stays auto_start + seed script);
-commit "phase-38a: strategy attribution — every BUY carries strategy_id";
-push; stop. Secrets never in diffs. Per DEV-PROCESS v1.2: closing chat
-audits 38a against Decisions before the 38b prompt goes operative.
+MEASUREMENTS FROM 38a (trust these, re-verify cheaply): attribution is LIVE —
+watcher fall-through buys persist `hardcoded:30a-fallback` (1 operator row,
+1 winning /book trip); tape decisions carry strategy_id (13 rows
+committee_v1 on day file 2026-12-09); backtest JSON carries strategy_id;
+worker runs in 4s post import-guard (migrationGrid.main() guarded
+if import.meta.main — do NOT un-guard it, fixtures depend on pure imports).
+positions.strategy_id NULL backlog 1604/5452 (never backfill — append-only
+ledger semantics apply to attribution too; the 38b fallback death is what
+stops the bleeding). Bun 1.4.2 mock.module semantics are fixture-documented
+in tests/strategy-attribution.test.ts + Deviations (function-arg, patches
+internal calls, ?query for fresh instances) — reuse that pattern.
+
+TASK (plan row 38b): kill the fallback per the locked decision.
+1. MigrationEdgeWatcher.maybeBuy: when the recipe path is active and
+   nothing matches — ALREADY returns (no buy). The FALLTHROUGH is the
+   fallback: facts absent OR matcher off OR enabledCount==0 → today buys
+   hardcoded with tradeSize 0.75 and the 38a sentinel. Flip it: log
+   `reason=no_strategy` and return without buying. Delete the consts the
+   hardcoded path alone uses (tradeSize 0.75, MIN_LIQUIDITY/MAX_LIQUIDITY —
+   audit recheckPending's legacy skips FIRST: if those consts feed the
+   legacy skip checks too, the deletion must come WITH the legacy-path
+   removal, not before; measure which consts have non-fallback readers
+   before deleting anything).
+   NOTE: deleting the fall-through removes the ONLY writer of
+   `hardcoded:30a-fallback` — keep the string alive in fixtures + this
+   ledger (historic rows reference it) but assert no NEW writes.
+2. auto_start: strategies table gains `auto_start INTEGER DEFAULT 0` via
+   the existing additive-migration pattern in src/recipes/db.ts (PRAGMA
+   table_info guard — mirror how decisions.ts adds columns). On boot,
+   recipesEvaluator starts matching for a recipe only if auto_start=1...
+   measure first: startMatching() is global (enabledCount over all enabled
+   recipes), so scope the semantics: auto_start gates which ENABLED
+   recipes reloadEnabled() returns, or it gates the watcher's buy
+   permission — pick one, write it into Decisions-adjacent Deviations with
+   the measurement that forced the choice.
+3. Web UI: auto_start toggle on the strategy editor (web/app.ts
+   POST/GET + public/ui editor surface — minimal, no redesign; 39b owns
+   the dashboard). Seed JSON `mig-edge-v1` mirroring the deleted fallback
+   constants (liq 25k–100k window, size 0.75, plus the current entry
+   behaviors you measured in maybeBuy — the seed must make the enabled
+   path behave like the dead fallback so the desk does not go dark on
+   import). Ship in artifacts/examples/, import via the existing draft
+   flow (same pattern as committee_v1; note meta.import="draft" convention
+   from 38a), NOT auto-inserted.
+4. Dark-desk honesty check (user decision 38b-adjacent, from Decisions):
+   after the fallback dies, recipes OFF or zero auto_start ⇒ mig_edge
+   buys NOTHING. That is intended (web is the brain) — state it in the
+   ledger close, do not hedge with a resurrected default.
+Tests: fixtures only (temp dbs / stubbed services, DEV-PROCESS v1.2 shipped
+paths; mock.module pattern from 38a). Required: (a) maybeBuy with matcher
+off → NO executeBuy call (fallback dead; assert via stubbed transport);
+(b) recipe-match → buy carries recipeId (38a sentinel now inert — assert
+fallback rows stop); (c) auto_start migration on a pre-migration temp db
+(additive, DEFAULT 0); (d) reloadEnabled/auto_start scoping semantics
+fixture per choice above; (e) mig-edge-v1 seed parses under RecipeSchema,
+compiles, gates match the deleted consts' numbers.
+Close: bun test green (baseline 203/0 + yours; exact counts, mismatch =
+stale tree, stop and report); bun run build; boot smoke side desk 3100
+(pidfile park/restore, /health, gamma tick, ZERO mig_edge buys expected
+while recipes are OFF — log evidence of reason=no_strategy if the watcher
+polls during the smoke); live reload check; STATUS.md (check 38b box,
+deviations, open threads, last-green sha + counts, regenerate 39a — or 40a
+if the user's roadmap priority shifted — as operative); commit
+`phase-38b: kill the fallback — no strategy, no buy; auto_start gates
+boot`; push; stop. Secrets never in diffs. Architect review of 38a happens
+BEFORE this phase's close regenerates the next NEXT-PROMPT (completed
+phases get reviewed before the next prompt goes operative).
 ```

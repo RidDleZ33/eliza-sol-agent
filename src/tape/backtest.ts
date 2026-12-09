@@ -245,7 +245,8 @@ export async function runBacktest(recipe: CompiledRecipe, windowHours?: number, 
     progress(`[backtest] clocks=${clocks.size}`);
   }
   if (clocks.size === 0) {
-    return { n: 0, median: 0, green: 0, rugs: 0, rugRate: 0 };
+    // 38A: attribution survives empty runs — every shape carries the strategy.
+    return { strategy_id: runRecipe.id, n: 0, median: 0, green: 0, rugs: 0, rugRate: 0 };
   }
 
   const returns: number[] = [];
@@ -375,7 +376,7 @@ export async function runBacktest(recipe: CompiledRecipe, windowHours?: number, 
     }
   }
   if (returns.length === 0) {
-    return { n: 0, median: 0, green: 0, rugs: 0, rugRate: 0 };
+    return { strategy_id: runRecipe.id, n: 0, median: 0, green: 0, rugs: 0, rugRate: 0 };
   }
 
   const med = median(returns);
@@ -383,6 +384,10 @@ export async function runBacktest(recipe: CompiledRecipe, windowHours?: number, 
   const rugRate = rugs / returns.length;
 
   return {
+    // 38A: the evidence layer attributes backtest stats per strategy; id is
+    // the same `recipe:<name>` string positions.strategy_id carries (compile
+    // sets it, web/app upserts rows under it) -> backtest<->tape join by id.
+    strategy_id: runRecipe.id,
     n: returns.length,
     median: med,
     green,

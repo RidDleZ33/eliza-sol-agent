@@ -141,7 +141,11 @@ export function createSchema(db: any): void {
     );
   `);
 
-  // Phase 15B: decisions table (populated by harness, not Gamma)
+  // Phase 15B: decisions table. Stale-comment fix (38A): Gamma writes this
+  // table since 15F via src/tape/decisions.ts — the harness is not the writer.
+  // 38A: source/conviction/strategy_id arrive via ensureDecisionsTable's
+  // additive ALTERs (decisions.ts); this CREATE carries the up-to-date shape
+  // for freshly created day files. Existing rows are never UPDATEd.
   db.exec(`CREATE TABLE IF NOT EXISTS decisions (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       mint TEXT NOT NULL,
@@ -156,9 +160,12 @@ export function createSchema(db: any): void {
       ema TEXT,
       buy_sell TEXT,
       liq_usd REAL,
-      pair_age_min INTEGER
+      pair_age_min INTEGER,
+      strategy_id TEXT
     );`);
   db.exec(`CREATE INDEX IF NOT EXISTS idx_decisions_mint_obs ON decisions(mint, observed_at_ms);`);
+  // 38A: PnL/decision joins by strategy (evidence layer)
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_decisions_strategy ON decisions(strategy_id, observed_at_ms);`);
 
   // Phase 15B2: persist keepalive set across restarts
   db.exec(`

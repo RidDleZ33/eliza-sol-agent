@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "name": "committee_v1",
+  "sources": ["custom"],
+  "gates": [],
+  "exits": {},
+  "meta": {
+    "import": "draft",
+    "description": "Named anchor strategy for committee (Gamma) buys — phase 38a attribution. EMPTY gates and EMPTY exits are load-bearing: exits={} makes PositionManagerService fall back to env exits exactly as undefined did (zero exit-behavior change), and gates=[] would match every watcher candidate if enabled — the watcher matcher ignores `sources` (measured 38a), so this recipe MUST be imported as DRAFT (the /recipes POST default) and stays draft until 40a wires per-recipe EvaluationPlans (alpha/beta toggles + weights) onto this row. PositionManagerService and the trade book resolve exits and PnL groups from the row by id (status is ignored there); the watcher matcher only loads enabled recipes."
+  }
+}
