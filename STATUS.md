@@ -302,12 +302,17 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
   in the visible window (0 `dip entry zone` lines), so the practical effect today
   is the same: no BUYs. Rewriting it as plain "unreachable" would have been an
   overclaim — this correction is the review catching its own framing.
-- **Materiality, honestly bounded:** zero `Decision: BUY` in the whole visible
-  log window (from 04:51) — so no regression is *observable*. The LLM-era PASSes
-  were being blocked downstream anyway (measured convictions 0.65×3 / 0.59 →
-  DEFER, i.e. below 0.72 even then). What changed is the shape of the reachable
-  set: dark-Twitter candidates now top out in the DEFER band (0.48–0.72) and can
-  only cross into BUY with a dip-boost entry, never on strength alone.
+- **Materiality, honestly bounded (and weaker than it first looked):** zero
+  `Decision: BUY` in the whole visible window (from 04:51). Measured conviction
+  distribution — **LLM era** (pre-13:09): 48× 0.00 (hard-vetoed/PA-blocked before
+  scoring), max ever **0.52**; **heuristic era** (post-13:09): 5× 0.00, 0.65×3,
+  0.59. So the LLM's 50 stored PASS-at-0.95 never came anywhere near 0.72 in
+  practice — downstream vetoes/PA stopped them — and observed conviction actually
+  went *up* after 37c. Nothing observable regressed; the finding is purely about
+  the **shape of the reachable set**: with chatter unknown, dark-Twitter
+  candidates now top out inside the DEFER band (0.48–0.72) and can only cross
+  into BUY via a dip-boost entry, never on strength alone. The ceiling bites when
+  the desk starts trading candidates that pass PA cleanly.
 - **Not scope for 38a.** Resolution is a user/deployment choice, three
   legitimate options (see Open threads): configure a bearer (restores real
   chatter evidence → PASS band opens); wait for 40a's per-recipe `buy_threshold`
