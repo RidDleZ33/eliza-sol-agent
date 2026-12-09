@@ -30,15 +30,11 @@ export const RecipeSchema = z.object({
     stall_sec: z.number().optional(),
     pool_drop_pct: z.number().optional(),
   }),
-  rules: z.array(
-    z.object({
-      trigger: z.enum(["timer", "pnl", "wallet_size"]),
-      every_sec: z.number().optional(),
-      threshold: z.number().optional(),
-      action: z.enum(["set_aside", "transfer", "resize", "pause"]),
-      params: z.record(z.any()).optional(),
-    })
-  ).optional(),
+  // 37B: `rules` cut (0/7 authored strategies used it; 0 production callers
+  // of evaluateRules; 3 of 4 actions had no executor primitive). Existing
+  // recipe_json rows may still carry the key — zod's default strip drops it
+  // silently, so old recipes keep loading. Do not re-add without a locked
+  // decision (see STATUS.md 37b).
   entry_delay_sec: z.number().optional(),
   size_sol: z.number().optional(),
   meta: z.record(z.any()).optional(),

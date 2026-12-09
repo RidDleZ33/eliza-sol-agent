@@ -121,16 +121,16 @@
         .summary-item { display: flex; gap: 8px; margin-bottom: 4px; font-size: 0.85em; }
         .summary-label { color: #888; min-width: 80px; text-transform: uppercase; font-size: 0.75em; letter-spacing: 0.5px; }
         .summary-value { color: #e0e0e0; }
-        .summary-gates, .summary-exits, .summary-rules { margin-top: 4px; padding-left: 12px; }
+        .summary-gates, .summary-exits { margin-top: 4px; padding-left: 12px; }
         .summary-sub { font-size: 0.8em; color: #aaa; margin-bottom: 2px; }
         .palette { background: #0b0d10; border: 1px solid #23272e; border-radius: 6px; padding: 12px; }
         .palette-section { margin-bottom: 16px; }
         .palette-section h3 { font-size: 0.75em; color: #888; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 1px; }
         .palette-item { padding: 4px 8px; font-size: 0.85em; color: #aaa; margin-bottom: 2px; }
 
-        /* Gate/Rule rows */
-        .gate-row, .rule-row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
-        .gate-row select, .rule-row select, .gate-row input, .rule-row input { flex: 1; min-width: 100px; }
+        /* Gate rows */
+        .gate-row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
+        .gate-row select, .gate-row input { flex: 1; min-width: 100px; }
 
         /* JSON preview */
         .json-preview { background: #000; border: 1px solid #23272e; border-radius: 4px; padding: 12px; font-family: 'Courier New', monospace; font-size: 0.8em; color: #0f0; white-space: pre-wrap; min-height: 150px; overflow-x: auto; }
@@ -160,8 +160,8 @@
             .grid-2, .grid-3 { grid-template-columns: 1fr; }
             .builder-layout { grid-template-columns: 1fr; }
             .strategy-item { flex-direction: column; align-items: flex-start; gap: 8px; }
-            .gate-row, .rule-row { flex-direction: column; }
-            .gate-row select, .rule-row select, .gate-row input, .rule-row input { width: 100%; min-width: auto; }
+            .gate-row { flex-direction: column; }
+            .gate-row select, .gate-row input { width: 100%; min-width: auto; }
             .header-left { width: 100%; justify-content: space-between; }
         }
         @media (max-width: 640px) {
@@ -337,15 +337,7 @@
                                 <button onclick="addExitRow()" style="margin-top:4px;">Add Exit</button>
                             </div>
                         </div>
-                        <div class="editor-section">
-                            <h3>Rules</h3>
-                            <div class="field">
-                                <label>Automations</label>
-                                <div id="rules-editor"></div>
-                                <button onclick="addRuleRow()" style="margin-top:4px;">Add Rule</button>
-                            </div>
-                        </div>
-                        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;flex-wrap:wrap;gap:8px;">
+                                                <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;flex-wrap:wrap;gap:8px;">
                             <button class="primary" id="save-strategy-btn" onclick="createStrategy()">Create</button>
                             <button id="undo-strategy-btn" onclick="undoRecipe()" disabled>Undo</button>
                             <div>
@@ -910,7 +902,7 @@
 
         function addGateRow() {
             if (!currentRecipe) {
-                currentRecipe = { version: 1, name: document.getElementById('strategy-name').value || 'my_strategy', sources: [], gates: [], exits: {}, rules: [] };
+                currentRecipe = { version: 1, name: document.getElementById('strategy-name').value || 'my_strategy', sources: [], gates: [], exits: {} };
             }
             if (!currentRecipe.gates) currentRecipe.gates = [];
             recordManual();
@@ -976,7 +968,7 @@
 
         function addExitRow() {
             if (!currentRecipe) {
-                currentRecipe = { version: 1, name: document.getElementById('strategy-name').value || 'my_strategy', sources: [], gates: [], exits: {}, rules: [] };
+                currentRecipe = { version: 1, name: document.getElementById('strategy-name').value || 'my_strategy', sources: [], gates: [], exits: {} };
             }
             if (!currentRecipe.exits) currentRecipe.exits = {};
             const defaultKey = 'tp_pct';
@@ -1019,88 +1011,9 @@
             updateRecipeFromForm();
         }
 
-        function renderRulesEditor() {
-            const container = document.getElementById('rules-editor');
-            const rules = currentRecipe ? currentRecipe.rules : [];
-
-            if (rules.length === 0) {
-                container.innerHTML = '<p class="loading">No rules defined.</p>';
-                return;
-            }
-
-            container.innerHTML = rules.map((r, i) => {
-                let triggerOptions = '<option value="">trigger</option>' +
-                    ingredients.rule_triggers.map(t =>
-                        '<option value="' + t + '"' + (r.trigger === t ? ' selected' : '') + '>' + t + '</option>'
-                    ).join('');
-                let actionOptions = '<option value="">action</option>' +
-                    ingredients.rule_actions.map(a =>
-                        '<option value="' + a + '"' + (r.action === a ? ' selected' : '') + '>' + a + '</option>'
-                    ).join('');
-                let param = r.interval !== undefined ? r.interval : (r.threshold !== undefined ? r.threshold : '');
-                return '<div class="rule-row" data-index="' + i + '">' +
-                    '<select onchange="updateRuleTrigger(' + i + ', this.value)">' + triggerOptions + '</select>' +
-                    '<input type="text" value="' + param + '" placeholder="interval/threshold" onchange="updateRuleParam(' + i + ', this.value)">' +
-                    '<select onchange="updateRuleAction(' + i + ', this.value)">' + actionOptions + '</select>' +
-                    '<button class="remove-btn danger" onclick="removeRuleRow(' + i + ')">X</button>' +
-                    '</div>';
-            }).join('');
-        }
-
-        function addRuleRow() {
-            if (!currentRecipe) {
-                currentRecipe = { version: 1, name: document.getElementById('strategy-name').value || 'my_strategy', sources: [], gates: [], exits: {}, rules: [] };
-            }
-            if (!currentRecipe.rules) currentRecipe.rules = [];
-            recordManual();
-            currentRecipe.rules.push({});
-            renderRulesEditor();
-            updateRecipeFromForm();
-        }
-
-        function updateRuleTrigger(index, trigger) {
-            if (!currentRecipe.rules[index]) currentRecipe.rules[index] = {};
-            if (trigger) {
-                currentRecipe.rules[index].trigger = trigger;
-            } else {
-                delete currentRecipe.rules[index].trigger;
-            }
-            updateRecipeFromForm();
-        }
-
-        function updateRuleParam(index, param) {
-            if (!currentRecipe.rules[index]) currentRecipe.rules[index] = {};
-            if (param) {
-                const num = Number(param);
-                if (!isNaN(num)) {
-                    currentRecipe.rules[index].interval = num;
-                } else {
-                    currentRecipe.rules[index].threshold = param;
-                }
-            }
-            updateRecipeFromForm();
-        }
-
-        function updateRuleAction(index, action) {
-            if (!currentRecipe.rules[index]) currentRecipe.rules[index] = {};
-            if (action) {
-                currentRecipe.rules[index].action = action;
-            } else {
-                delete currentRecipe.rules[index].action;
-            }
-            updateRecipeFromForm();
-        }
-
-        function removeRuleRow(index) {
-            recordManual();
-            currentRecipe.rules.splice(index, 1);
-            renderRulesEditor();
-            updateRecipeFromForm();
-        }
-
         function updateRecipeFromForm() {
             if (!currentRecipe) {
-                currentRecipe = { version: 1, name: 'my_strategy', sources: [], gates: [], exits: {}, rules: [] };
+                currentRecipe = { version: 1, name: 'my_strategy', sources: [], gates: [], exits: {} };
             }
 
             currentRecipe.name = document.getElementById('strategy-name').value || 'my_strategy';
@@ -1187,7 +1100,6 @@
             renderSourcesEditor();
             renderGatesEditor();
             renderExitsEditor();
-            renderRulesEditor();
             document.getElementById('strategy-name').value = currentRecipe.name || '';
             updateJsonPreview();
             updateHistoryPanel();
@@ -1235,7 +1147,6 @@
             renderSourcesEditor();
             renderGatesEditor();
             renderExitsEditor();
-            renderRulesEditor();
             document.getElementById('strategy-name').value = currentRecipe.name || '';
             updateJsonPreview();
             updateHistoryPanel();
@@ -1264,7 +1175,6 @@
                 renderSourcesEditor();
                 renderGatesEditor();
                 renderExitsEditor();
-                renderRulesEditor();
                 document.getElementById('strategy-name').value = parsed.name || '';
                 updateJsonPreview();
                 document.getElementById('recipe-msg').innerHTML = '<span class="success-msg">Applied JSON to form</span>';
@@ -1314,19 +1224,6 @@
                 html += '</div></div>';
             }
 
-            if (recipe.rules && recipe.rules.length > 0) {
-                html += '<div class="summary-section"><h3>Rules</h3>';
-                html += '<div class="summary-rules">';
-                recipe.rules.forEach(r => {
-                    let desc = '';
-                    if (r.trigger) desc = r.trigger;
-                    if (r.interval) desc += ' ' + r.interval;
-                    else if (r.threshold) desc += ' ' + r.threshold;
-                    if (r.action) desc += ' → ' + r.action;
-                    html += '<div class="summary-sub">' + desc + '</div>';
-                });
-                html += '</div></div>';
-            }
 
             detailCard.innerHTML = html;
         }
@@ -1347,7 +1244,6 @@
             renderSourcesEditor();
             document.getElementById('gates-editor').innerHTML = '<p class="loading">No gates defined.</p>';
             document.getElementById('exits-editor').innerHTML = '<p class="loading">No exits defined.</p>';
-            document.getElementById('rules-editor').innerHTML = '<p class="loading">No rules defined.</p>';
             updateJsonPreview();
             document.querySelectorAll('.strategy-item').forEach(el => el.classList.remove('selected'));
             updateJsonPreview();
@@ -1392,7 +1288,6 @@
                     renderSourcesEditor();
                     renderGatesEditor();
                     renderExitsEditor();
-                    renderRulesEditor();
                     document.getElementById('strategy-name').value = data.strategy.recipe.name || '';
                     updateJsonPreview();
                     highlightSelectedStrategy(id);
@@ -1955,7 +1850,6 @@
                 renderSourcesEditor();
                 renderGatesEditor();
                 renderExitsEditor();
-                renderRulesEditor();
                 document.getElementById('strategy-name').value = lastAiRecipe.name || '';
                 updateJsonPreview();
                 document.getElementById('ai-apply-btn').style.display = 'none';
@@ -2029,7 +1923,6 @@
                                     renderSourcesEditor();
                                     renderGatesEditor();
                                     renderExitsEditor();
-                                    renderRulesEditor();
                                     document.getElementById('strategy-name').value = tr.result.recipe.name || '';
                                     updateJsonPreview();
 

@@ -79,7 +79,8 @@ export function loadEnabledRecipes() {
 // 37A-2 backward compat: blobs written before predicates existed are
 // recompiled from recipe_json (stored beside the blob) rather than migrated.
 // `entry_delay_sec`/`size_sol` recover the same way.
-function hydrateCompiled(row: any): CompiledRecipe {
+// 37B: exported for fixtures — pure over row objects, no db access.
+export function hydrateCompiled(row: any): CompiledRecipe {
   const compiled = JSON.parse(row.compiled_json);
   if (
     !Array.isArray(compiled.predicates) ||

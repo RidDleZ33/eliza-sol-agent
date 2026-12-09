@@ -20,8 +20,7 @@ export interface Ingredients {
   gate_fields: IngredientGateField[];
   operators: string[];
   exit_keys: IngredientExitKey[];
-  rule_triggers: string[];
-  rule_actions: string[];
+  // 37B: rule_triggers/rule_actions cut with the `rules` recipe field.
 }
 
 export const INGREDIENTS: Ingredients = {
@@ -49,6 +48,4 @@ export const INGREDIENTS: Ingredients = {
     { key: "stall_sec", desc: "Exit if no new high for N seconds", example: 45 },
     { key: "pool_drop_pct", desc: "Exit on pool liquidity drop (%)", example: 50 },
   ],
-  rule_triggers: ["timer", "pnl", "wallet_size"],
-  rule_actions: ["set_aside", "transfer", "resize", "pause"],
 };

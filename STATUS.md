@@ -9,17 +9,24 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
 
 ## Last verified green
 
-- commit: the **37a-3 close commit is HEAD** at next open (`git rev-parse
+- commit: the **37b close commit is HEAD** at next open (`git rev-parse
   HEAD` to confirm).
-- `bun test`: **167 pass / 0 fail** (376 expects, 22 files) — re-measured
-  live at 37a-3 close. Ledger baseline was 163/0 (359 expects, 21 files);
-  delta = +4 tests / +17 expects / +1 file (`tests/pool-age-clock.test.ts`),
+- `bun test`: **172 pass / 0 fail** (391 expects, 23 files) — re-measured
+  live at 37b close. Ledger baseline was 167/0 (376 expects, 22 files);
+  delta = +5 tests / +15 expects / +1 file (`tests/rules-cut.test.ts`),
   fully accounted for by this phase.
 - boot smoke re-verified at 37a-3 (side desk on WEB_PORT=3100 with the
   pidfile temporarily parked; live daemon PID 7 untouched, pidfile restored,
   side process dead, port 3100 free): `Scheduling Gamma evaluator (every
   30s)`, gamma tick (`[GAMMA] ... queue candidates=0`), `/health` =>
   `{"ok":true}`. `bun run build` succeeds (1.66 MB bundle).
+- 37b boot smoke re-verified the same way (side desk WEB_PORT=3100, pidfile
+  parked/restored, live desk PID 5420 untouched): health ok, gamma tick,
+  `/ingredients` serves with rule_triggers/rule_actions GONE, and
+  `/strategies` lists all **7 operator rows** under the cut schema —
+  real-data proof old recipe_json loads post-cut. 37b code NOT live on the
+  running desk until the user restarts (harmless: schema strip is
+  backward-tolerant, recipes still OFF via launcher env).
 - CAUTION: live daemons run against this checkout. Never push a red boot.
   **Live state (updated 2026-12-09 02:12):** the desk (old PID 7) died
   ~01:55:28 mid-tick (clean stop, no crash trace, no relaunch — consistent
@@ -99,6 +106,22 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
   `alphaEvaluateNarrative` is swapped. `LlmClient.ts` stays (web/ai.ts
   assistant imports it); `web/ai.ts` itself is NOT in the removal scope.
 
+- **Rules CUT (2026-12-09, 37b, measurement-gated per the 37b prompt's own
+  rule):** the `rules` recipe field is removed from schema, compiler,
+  ingredients catalog, ai.ts prompt, and the editor UI. Evidence: 0/7
+  authored strategies use it; `evaluateRules` has ZERO production callers;
+  primitive audit shows 3 of 4 actions have NO executor verb (`set_aside`,
+  `transfer`, `pause`; `resize` at best partial via buy/sell delta) — no
+  clean 1:1 mapping, so WIRE fails both conditions. Tolerance mechanism
+  (stated per prompt): zod's DEFAULT strip — `rules` becomes an unknown key,
+  silently dropped on parse; existing recipe_json rows keep loading
+  (verified live: all 7 operator rows via /strategies on side desk);
+  pre-37b compiled blobs may still carry `rules` — inert extra key on
+  hydrate. `src/rules/engine.ts` + `test/rule-engine.test.ts` KEEP as a
+  dormant tested primitive (no importers; the only "half-dead" surface is
+  gone — the engine is honestly labeled skeleton). Re-add only with a
+  locked decision + executor verbs first.
+
 - **Fallback death (2026-12-08, user):** the nameless hardcoded path in
   `MigrationEdgeWatcher` (`tradeSize = 0.75`, `MIN_LIQUIDITY`/`MAX_LIQUIDITY`
   consts, used when no recipe enabled) is pre-recipe-engine legacy. It becomes a
@@ -109,7 +132,7 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
 - Existing invariants stand: code owns money, one executor, one exit engine
   (`PositionManagerService`), tape append-only, ElizaOS off the hot path.
 
-## Current phase: 37b — rules decision — queued by in-close review (37a-3 audited PASS); 37a-3 CLOSED green
+## Current phase: 37c — alpha heuristic scorer — queued at 37b close (37b CLOSED green, CUT); awaiting in-close architect review of 37b before 37c prompt is operative
 
 - [x] STATUS.md ledger exists (36b-1)
 - [x] docs/DEV-PROCESS.md contract committed
@@ -167,8 +190,14 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
   written). First fixture run caught recheck facts omitting `source_clock_ms`
   → entry_delay inert on that path → fixed (see Deviations). 167/0,
   boot smoke clean.
-- [ ] **NEXT — 37b**: rules decision (wire vs cut) — census pre-measured at
-  close: 0/7 authored strategies use rules. Operative prompt at bottom.
+- [x] **37b**: rules decision = **CUT** (locked above). Removed from
+  schema.ts (default-strip tolerance), compile.ts (pass-through + type),
+  ingredients.ts (rule_triggers/rule_actions), ai.ts system prompt, editor
+  UI (section + 6 functions + calls + summary + CSS). Engine + its 5 tests
+  kept dormant. Fixtures: tests/rules-cut.test.ts (5) — legacy rules key
+  parses+strips (incl. old sub-shape, junk, null), compile ignores it,
+  hydrateCompiled tolerates legacy blob, catalog honest. 172/0, boot smoke
+  clean, 7 real rows load.
 
 ## 37a-2 architect review (2026-12-08, post-close; 638a127 audited)
 
@@ -339,7 +368,7 @@ same delay — both measure pool age at the same clock+delay moment.
 | 37a-1 | (done) Migration-grid scout (read-only): census + decision table above — pool_age_sec WIRE-LIVE, nuke_ratio + vol_1h TAPE-ONLY-GATE | Wire-vs-hide decided by measurement, per gate |
 | 37a-2 | (done, review PASS w/ one defect) Gate drift closed: generic gate map (`predicates.ts`) is the ingredient mechanism; pool_age wired live; nuke/vol tape-only both sides; UI/LLM descriptions honest | UI promises = compiler enforces |
 | 37a-3 | (done) pool_age clock fix: `pool_created_at_ms := completeMs` (== tape `pair_created_at_ms`, measured 0.0s median gap), unit heuristic deleted, watcher mapper covered by shipped-mapper fixtures; fixture run also fixed inert entry_delay on the recheck path | The WIRE-LIVE gate measures real pool age; live == tape parity |
-| 37b | `rules` decision: wire `src/rules/engine.ts` `evaluateRules()` (ledger path `src/execution/rule-engine.ts` was wrong — corrected 37a-2) into PositionManager exits, or cut the field from schema/UI | No half-dead contract in the editor |
+| 37b | (done — CUT, see Decisions) `rules` removed from schema/compile/ingredients/ai.ts/editor; legacy key default-strips, 7 real rows verified loading; engine kept dormant | No half-dead contract in the editor |
 | 37c | Alpha heuristic scorer replaces the LLM social-viability call (user-approved shape, see Decisions) | Buy path runs with zero LLM in the hot loop |
 | 38a | Strategy attribution: every BUY persists `strategy_id` (gamma buys carry the recipe that configured them, never `undefined`); backtest + tape join by strategy | Evidence layer attributes PnL per strategy |
 | 38b | Kill fallback per locked decision; `auto_start` column + UI toggle; `mig-edge-v1` migration script | Web UI is the desk's brain; dark ≠ default |
@@ -349,6 +378,19 @@ same delay — both measure pool age at the same clock+delay moment.
 | 40b | Follow-through: conviction-weight + threshold param sweep wired into backtest over the now-replayable path; UI editor exposes alpha/beta toggles + weights (retire `/swarm/*` vocabulary) | Tunable per-recipe policy from :3000, verified by replay |
 
 ## Open threads (parking lot — discoveries, NOT scope)
+
+- **`web/ai.ts` `sample_tape` tool is broken at runtime (found 37b, pre-
+  existing):** its dynamic import is `"../../tape/backtest.ts"` — from
+  `src/web/` that resolves to `<repo>/tape/backtest.ts` (nonexistent);
+  correct path is `"../tape/backtest.ts"`. The tool catches the failure and
+  returns `{ok:false,error}` so the assistant degrades silently. One-line
+  fix rides 39a (web audit) or 37c if the assistant gets touched.
+- **Rules engine dormant (37b):** `src/rules/engine.ts` +
+  `test/rule-engine.test.ts` survive with zero importers — tested but
+  unwired. If a future strategy needs wallet-level automations
+  (set_aside/transfer/pause), the executor verbs must land first; then
+  re-open as a locked decision (WIRE inside PositionManagerService, one
+  exit engine — the 37b draft's WIRE sketch stays valid).
 
 - **`/dev/restart` (dev-tab "restart watcher") is defective — 39-series
   candidate (measured 2026-12-09, reproduced live):** the user's 01:55 click
@@ -442,6 +484,18 @@ same delay — both measure pool age at the same clock+delay moment.
   `WEB_PORT=3100`, health+gamma-tick check, kill, restore pidfile, `kill -0 7`.
 
 ## Deviations from plan
+
+- 37b: decision = CUT on the prompt's own rule (0/7 users AND no 1:1
+  primitive mapping — audit: TradeExecutionService exposes only
+  executeBuy/executeSell; no set_aside/transfer/pause verbs anywhere in
+  PositionManagerService). Measurements recorded under the locked decision.
+  Tolerance mechanism = **default strip** (not `.strip()` call, not
+  optional-but-ignored): `rules` is simply absent from `RecipeSchema`, so
+  zod silently drops it on parse — fixture-proven incl. the old full
+  sub-shape. `hydrateCompiled` exported for fixtures (pure, no db access).
+  Editor removal also deleted the strategy-detail Rules summary and the
+  `.rule-row`/`.summary-rules` CSS selectors; whole-page JS re-parsed (new
+  Function) to prove no syntax damage from the surgery.
 
 - 37a-3: **fixture-found gap fixed in scope:** the recheckPending facts
   omitted `source_clock_ms` (the poll path had it) — `entry_delay`
@@ -598,63 +652,68 @@ backtest sweep params (25R/25S machinery) over the now-deterministic path;
 UI editor exposes beta toggle, alpha toggle, weights, threshold; retire
 `/swarm/*` vocabulary (open thread).
 
-**37b** moved to OPERATIVE at the bottom (37a-3 close). Pre-measurements
-re-run at that close are embedded there — census 7 strategies / 0 rules,
-zero evaluateRules callers, engine path confirmed; the strategies table
-column is `status`, NOT `enabled` (draft's SELECT was wrong).
+**37b** CLOSED (CUT — see Decisions + plan row; engine dormant, see open
+threads). **37c** moved to OPERATIVE at the bottom (regenerated at the 37b
+close — measured additions embedded there: verdict shape + fallback
+verdict live at AlphaNarrativeEvaluator.ts:102–108, SocialTelemetry lives
+in src/services/SocialEvaluatorService.ts:6, gamma files confirmed).
 
-## NEXT-PROMPT — 37b (operative; regenerated at the 37a-3 close)
+## NEXT-PROMPT — 37c (operative; regenerated at the 37b close)
 
 ```
 CONTEXT: eliza-sol-agent, Bun repo at /home/user/eliza-sol-agent, branch master.
-Read STATUS.md first — Decisions + open threads are binding. HEAD = the 37a-3
-close commit; bun test = 167/0 (376 expects, 22 files). Live daemons (desk
-paper-mode PID 7 + tape) run against this checkout; the desk runs POST-37a-2
-code (37a-3's watcher fix not live until the user restarts — do not restart
-without asking); recipes still OFF via launcher env. Never push mid-red.
-Smoke pattern: WEB_PORT=3100 side desk with /tmp/ridsolbot.pid moved aside,
-then restored (see Open threads).
+Read STATUS.md first — Decisions + open threads are binding. HEAD = the 37b
+close commit; bun test = 172/0 (391 expects, 23 files). Live daemons: desk
+(paper-mode, PID 5420, started before 37b — restart only with user consent) +
+tape. Recipes still OFF via launcher env. Never push mid-red. Smoke pattern:
+WEB_PORT=3100 side desk with /tmp/ridsolbot.pid moved aside, then restored
+(see Open threads; 37b's smoke ran clean this way).
 
-TASK: close the `rules` half-dead contract (plan table 37b row). The engine
-is src/rules/engine.ts — evaluateRules() pure, tested in test/rule-engine.
-test.ts, ZERO production callers (re-verified at the 37a-3 close). Recipe
-schema + editor + ingredients catalog + ai.ts prompt all expose `rules`
-today. PRE-MEASURED at the 37a-3 close (read-only): strategies census = 7
-rows, 0 with non-empty rules. NOTE: the strategies table column is `status`,
-NOT `enabled` — adjust the draft's SELECT if you re-run it.
-1. Evidence: (a) re-confirm the rules census read-only over
-   .eliza/recipes.db (the pre-measurement stands unless it drifts); (b)
-   audit tradeExecutionService/PositionManagerService for primitives
-   matching the four rule actions (set_aside/transfer/resize/pause).
-   Record both counts in the ledger regardless of decision.
-2. Decision (no middle ground): ZERO rule users AND no clean primitive
-   mapping for most actions -> CUT (with census 0/7, CUT is the honest
-   default unless the primitive audit shows full 1:1 support): remove
-   rules from schema.ts, editor UI (index.html rules section),
-   ingredients.ts rule_triggers/rule_actions, ai.ts prompt + mutation
-   tools, compile.ts pass-through. Existing rows keep the key in
-   recipe_json — zod must tolerate it (strip, don't reject: .strip() or
-   keep optional-but-ignored; state which). Users MUST be able to load
-   old recipes after the cut.
-   Real users or 1:1 primitive mapping -> WIRE: call evaluateRules inside
-   the PositionManagerService per-position tick (ONE exit engine), map
-   each surviving FiringAction to an executor verb, per-position state
-   for timer triggers in the position row or journal (no new engine, no
-   new interval).
-3. Tests: fixtures/stubs only (temp db, stub positions) — never the
-   operator db write-path. CUT: schema tolerates legacy rules key; the
-   load path (db.ts hydrate/load + web routes) accepts old recipe_json
-   rows unchanged; editor no longer advertises it. WIRE: firing +
-   non-firing fixtures per action; position tick unchanged for rule-free
-   recipes.
-4. Whatever the decision, update STATUS.md plan row + ledger so `rules`
-   is never again described as half-dead.
-Close: bun test green (baseline 167/0 + your tests; report exact counts,
-mismatch vs ledger = stop and report); boot smoke (side desk start,
-/health, gamma tick, build); update STATUS.md (check 37b box, decision +
-measurements under Deviations, open threads, last-green sha + counts,
-regenerate the 37c NEXT-PROMPT as operative); commit "phase-37b: rules
-decision — wire|cut"; push; stop. Secrets never in diffs. Per DEV-PROCESS
-v1.2: this closing chat first audits 37b against the Decisions before the
-37c prompt goes operative.
+TASK: replace the LLM social-viability call inside alphaEvaluateNarrative
+(src/evaluators/AlphaNarrativeEvaluator.ts:150, llmComplete at :4) with a
+DETERMINISTIC heuristic scorer over the SAME SocialTelemetry
+(src/services/SocialEvaluatorService.ts:6 — read that interface first; it is
+the only telemetry source). Shape user-approved (see Decisions): identical
+verdict shape {decision, confidenceRatio, narrativeScore, organicityScore,
+narrativeCategory, reasoning, used_fallback} (measured 37c scout: interface
+at AlphaNarrativeEvaluator.ts:59–65; the 8C social-unknown DISSENT fallback
+verdict is ALREADY a hardcoded literal at :102–108 — keep it, it survives
+per the draft). Gamma is the ONLY money-consumer (measured 2026-12-08):
+gamma conviction 0.45*(alphaScore*alphaConf) + organicity<0.35 HARD VETO —
+gamma behavior is the acceptance criterion. NEVER touch gamma's formula
+(renormalization is 40a). LlmClient.ts + web/ai.ts stay (assistant uses
+them).
+1. Design the threshold table from the LLM prompt's own guidelines (read the
+   prompt string in AlphaNarrativeEvaluator.ts before deleting it — the
+   rubric lives there): organicity from botLikelihoodScore /
+   cashtagSpamRatio / tweetVolume1h; narrative from platforms / dexBoosted /
+   txAcceleration / buySellRatio5m. Open sub-problems from the draft: (b)
+   which DEFER/DISSENT fallbacks survive as heuristic branches (keep: 0
+   tweets must NOT read as no-chatter — the "Twitter not queried" case;
+   keep: DEFER on genuinely thin data, per the existing DEFER path at :134);
+   (c) mixed-era watchlist rows (LLM-era scores) = note in ledger, no
+   migration. Propose the table in the closing chat for user sign-off IN
+   PHASE (draft says so) — if the user is absent, ship the prompt-derived
+   defaults and record every threshold in the ledger, no magic numbers.
+2. narrativeCategory: emit from the heuristic (the categories named in the
+   prompt string) — audit consumers first: grep narrativeCategory across
+   src/ (watchlist rows / web UI / gamma) and keep values compatible.
+3. Tests (fixtures only, no network): hot-organic token -> PASS with
+   conviction that clears 0.72 when paired with a strong beta fixture;
+   bot-farm token -> organicity < 0.35 (gamma VETO path); dead-social token
+   -> DISSENT/FAIL per surviving design; twitter-not-queried (tweets=0 but
+   queries>0 distinction — read SocialTelemetry for the signal) -> must NOT
+   score as quiet-organic; deterministic = two runs same input byte-equal.
+   Fixture-drive the SHIPPED function, not a copy (DEV-PROCESS v1.2 mapper
+   rule). Existing tests that mock llmComplete for alpha — audit + adjust.
+4. Delete only what measurement proves dead: the llmComplete call + prompt
+   string in AlphaNarrativeEvaluator. Keep the used_fallback field (the :102
+   path sets it true). Do not remove imports others use.
+Close: bun test green (baseline 172/0 + yours; exact counts, mismatch = stop
+and report); boot smoke (side desk, /health, gamma tick, build); update
+STATUS.md (check 37c box, threshold table + decisions under Deviations, open
+threads, last-green sha + counts, regenerate the 38a NEXT-PROMPT as
+operative); commit "phase-37c: alpha heuristic scorer — LLM off the hot
+loop"; push; stop. Secrets never in diffs. Per DEV-PROCESS v1.2: the closing
+chat audits 37c against Decisions before the 38a prompt goes operative.
 ```

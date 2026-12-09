@@ -26,7 +26,8 @@ export interface CompiledRecipe {
   sources: string[];
   filter: FilterConfig;
   exits: ExitConfig;
-  rules: any[];
+  // 37B: `rules` field cut — schema no longer carries it; legacy blobs that
+  // still store `rules` are ignored on hydrate (extra key, harmless).
   requiredFields: string[];
   // Phase 37A-2: every gates[] entry compiled to a checkable predicate.
   // FilterConfig remains populated exactly as before (backward compat);
@@ -91,7 +92,6 @@ export function compileRecipe(recipe: Recipe): CompiledRecipe {
     sources: recipe.sources,
     filter,
     exits,
-    rules: recipe.rules || [],
     requiredFields: recipe.gates.map((g) => g.field),
     predicates: predicatesFromGates(recipe.gates ?? []),
     recipe,

@@ -35,7 +35,6 @@ Strategies are versioned recipe JSON objects with the structure:
     "clock_sec": number,
     "pool_drop_pct": number
   },
-  "rules": [any],
   "meta": { ... }
 }
 
