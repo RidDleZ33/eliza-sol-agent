@@ -8,6 +8,22 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
 `RECORDER_SCHEMA.MD`.
 
 ## Last verified green
+- **37c close (2026-12-09):** `bun test` **196 pass / 0 fail** (474 expects,
+  26 files) — re-measured live at close. Baseline (post-37b ops) was 186/0
+  (441, 25); delta = +10 tests / +33 expects / +1 file
+  (`tests/alpha-heuristic.test.ts`), fully accounted. `bun run build` 1.67 MB.
+  Boot smoke: side desk WEB_PORT=3100 (pidfile parked/restored, live desk
+  untouched): `/health` ok, `Scheduling Gamma evaluator (every 30s)`, gamma
+  tick (`queue candidates=0`), zero error lines. Live desk PID 6509 alive on
+  :3000 throughout. **37c IS LIVE (measured):** the desk runs `bun --watch`
+  on this checkout and hot-reloaded at 13:09:10 when the scorer landed —
+  last `Calling LLM` log line 12:57:16, ZERO since; post-reload alpha ticks
+  store heuristic verdicts (DISSENT batch 13:09:10, beta FAIL follow-through
+  13:10:10 healthy, WCSR social-unknown DISSENT 13:20:10). Watcher lesson
+  (locked-caution adjacent): ANY src edit on this checkout live-reloads the
+  desk — treat edits as deploys; the 37b-era “37a-3 not live until
+  restart”-style claims need a reload check (`Scheduling Gamma` line count
+  in swarm.log.1) before being written.
 - **Ops re-verify (2026-12-09, post-37b, no phase):** suite now **186 pass /
   0 fail** (441 expects, 25 files) — delta from the 37b baseline (172/0, 391
   expects, 23 files) = +8 `tests/logrotate.test.ts` +6 `tests/tape-prune.test.ts`,
@@ -16,7 +32,7 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
   `/health` ok; tape PID 51 `/dev/tape/status` ok; pidfile held. Disk: /home
   **87%, ~60 G free** after the tape retention fix (was 100%/3.6 G).
 
-- commit: the **37b close commit is HEAD** at next open (`git rev-parse
+- commit: the **37c close commit is HEAD** at next open (`git rev-parse
   HEAD` to confirm).
 - `bun test`: **172 pass / 0 fail** (391 expects, 23 files) — re-measured
   live at 37b close. Ledger baseline was 167/0 (376 expects, 22 files);
@@ -139,7 +155,7 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
 - Existing invariants stand: code owns money, one executor, one exit engine
   (`PositionManagerService`), tape append-only, ElizaOS off the hot path.
 
-## Current phase: 37c — alpha heuristic scorer — OPERATIVE (37b architect review PASS, 2026-12-09); 37b CLOSED green (CUT)
+## Current phase: 38a — strategy attribution — OPERATIVE (37c close review PASS, 2026-12-09); 37c CLOSED green (heuristic scorer)
 
 - [x] STATUS.md ledger exists (36b-1)
 - [x] docs/DEV-PROCESS.md contract committed
@@ -205,6 +221,43 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
   parses+strips (incl. old sub-shape, junk, null), compile ignores it,
   hydrateCompiled tolerates legacy blob, catalog honest. 172/0, boot smoke
   clean, 7 real rows load.
+- [x] **37c**: alpha heuristic scorer — `alphaEvaluateNarrative` is now a
+  PURE deterministic function over SocialTelemetry: llmComplete call + prompt
+  string deleted from `src/evaluators/AlphaNarrativeEvaluator.ts`
+  (LlmClient.ts + web/ai.ts untouched — assistant unaffected). Every
+  threshold derives from the deleted prompt's own COMMITTEE DECISION
+  GUIDELINES and ships in one exported block (`ALPHA_HEURISTIC`, no magic
+  numbers in bodies; full table under Deviations). 8C social-unknown DISSENT
+  kept verbatim (loop level, `used_fallback: true`); DEFER survives as two
+  heuristic branches (thin data / borderline); trade-verb DEFER retired
+  (generator cannot emit verbs; fixture asserts). narrativeCategory emitted
+  from the prompt's fixed value set (AI_AGENT|MEME|CULTURE|UTILITY|WEAK —
+  consumers = watchlist `alpha_category` column + logs only, audited).
+  Fixtures: tests/alpha-heuristic.test.ts (10) driving the SHIPPED exported
+  function; gamma's locked formula mirrored READ-ONLY in the test for the
+  acceptance assertion (0.72 BUY clears with strong beta; organicity <0.35
+  veto path; determinism = byte-equal JSON over two runs). 196/0, boot
+  smoke clean.
+
+## 37c close review (2026-12-09, in-close audit per DEV-PROCESS v1.2)
+
+- **PASS.** Diff = 2 files (`src/evaluators/AlphaNarrativeEvaluator.ts`
+  rewrite + new `tests/alpha-heuristic.test.ts`); no Decisions touched —
+  gamma formula untouched (`synthesizeCommitteeSignals` unmodified, verified
+  in diff), LlmClient/web-ai retention honored, 8C DISSENT literal kept.
+  Close claims re-verified: 196/0 (474 expects, 26 files) vs baseline 186/0
+  (441, 25) — delta +10/+33/+1 fully accounted by the new fixture file;
+  build 1.67 MB; side-desk smoke (health, gamma schedule + tick, zero
+  errors); live desk 6509 never touched. Determinism mechanism-checked:
+  scorer body reads only `token` + `telemetry` — no clock, no random, no
+  network, no module state.
+- **38a load-bearing measurements RE-TAKEN this close:** `executeBuy(`
+  production call sites = exactly **2**: `GammaConsensusEvaluator.ts:136`
+  (5-arg — the optional `strategyId` at `TradeExecutionService.ts:679` is
+  never passed ⇒ gamma BUYs persist `strategy_id = undefined` via
+  `addPosition(..., strategyId)` at :766) and
+  `src/services/ingestion/MigrationEdgeWatcher.ts:458` (already forwards
+  `strategyId` — 37a-2 path, keep green).
 
 ## 37a-2 architect review (2026-12-08, post-close; 638a127 audited)
 
@@ -429,6 +482,13 @@ same delay — both measure pool age at the same clock+delay moment.
   deterministic. Treat the button as kill-only until the 39-series fix lands;
   relaunch = the setsid line in the caution block.
 
+- **Live desk log-handle drift (observed 37c smoke, 2026-12-09):** the
+  running desk's stdout currently lands in `swarm.log.1` (5.6 MB, still
+  growing) while `swarm.log` does not exist — same mv-a-live-handle class as
+  the rotate_log defect; likely a rotation move raced with the truncate
+  fix. Next restart re-creates `swarm.log` cleanly; if drift recurs
+  post-restart, investigate the hourly rotation tick. Desk healthy
+  otherwise (/health ok, ticks in log).
 - **`web/ai.ts` `sample_tape` tool is broken at runtime (found 37b, pre-
   existing):** its dynamic import is `"../../tape/backtest.ts"` — from
   `src/web/` that resolves to `<repo>/tape/backtest.ts` (nonexistent);
@@ -495,17 +555,17 @@ same delay — both measure pool age at the same clock+delay moment.
   `dotenv.config()` does not overwrite already-set vars. A plain restart does
   NOT flip it — the change must happen at the launcher/supervisor env (or
   unset there). Pairs with 38b auto_start. 37a-3 HAS landed (the pool_age
-  misgate risk is cleared), but the desk still runs post-37a-2 code — flip
-  matching only on a restart that also picks up 37a-3; do not flip before.
-- 37c (alpha heuristic scorer, shape approved — see Decisions) open
-  sub-problems: (a) threshold table for the heuristic (organicity from
-  botLikelihoodScore/cashtagSpamRatio/tweetVolume1h; narrative from
-  platforms/dexBoosted/txAcceleration/buySellRatio5m) — propose from the
-  LLM prompt's own guidelines, then get user sign-off in-phase; (b) the
-  social-unknown DISSENT fallback (8C) and trade-verb DEFER die with the LLM
-  path — decide which survive as heuristic branches; (c) existing watchlist
-  rows carry LLM-era alpha scores — mixed-era data, note in tape analysis,
-  no migration.
+  misgate risk is cleared). CORRECTION (37c, measured): the desk is NOT
+  pinned to old code — `bun --watch` hot-reloads on every src save (see
+  Last verified green, 37c reload evidence), so the desk already runs
+  CURRENT code; the ONLY blocker to recipe matching is the launcher env
+  flag.
+- 37c CLOSED; residuals: (a) threshold table shipped prompt-derived —
+  **user sign-off still open** (table in Deviations above; tune via
+  `ALPHA_HEURISTIC` block, single edit site); (b) resolved in-phase: 8C
+  DISSENT kept verbatim; DEFER survives as thin-data + borderline branches;
+  trade-verb DEFER retired (generator can't emit verbs); (c) mixed-era
+  watchlist rows noted (see Deviations), no migration.
 - 40a pre-work discovered at 37a-0: gamma queue requires BOTH decisions
   (`WatchlistService.ts:462`) — the plan-driven queue replaces that query;
   `?? 0.5` defaults in `synthesizeCommitteeSignals` must become explicit
@@ -535,6 +595,42 @@ same delay — both measure pool age at the same clock+delay moment.
 
 ## Deviations from plan
 
+- 37c: **threshold table (all prompt-derived; no user sign-off available
+  in-session, so per the prompt: shipped defaults, every number recorded —
+  see `ALPHA_HEURISTIC` in AlphaNarrativeEvaluator.ts for the live set).**
+  Organicity = 1 − (0.7·max(bot,0) + 0.3·cashtagSpamRatio), capped 0.70 when
+  bot unknown (bot<0 = not queried; unknown ≠ organic). Bot-farm FAIL ≥ 0.60
+  (prompt “>60% bot farming”); bearish DISSENT at bot ≥ 0.90 AND accel ≥ 3.0
+  (prompt “90%+ bot farms” on “massive pump”); bullish DISSENT at tweets ≥ 15
+  ∧ organicity ≥ 0.70 ∧ accel < 0.5 (prompt “viral momentum despite low DEX
+  metrics”); PASS needs narrative ≥ 0.55 ∧ organicity ≥ 0.55 ∧ chatter ≥
+  0.30 ∧ bot < 0.40 (prompt guideline #1), confidence
+  clamp(0.70 + 0.15·narrative + 0.15·organicity, ≤ 0.95) (prompt band
+  0.7–1.0; heuristics never reach 1.0); FAIL on queried-0-tweets (quiet is
+  evidence — the dark case DISSENTs instead, prompt NOTE) or narrative <
+  0.30 (guideline #2 “low chatter/generic ticker”); DEFER only on thin data
+  (≤2 tweets + no samples + accel ≤ 1.2 + buySell∈[0.8,1.2]) or borderline
+  (conf 0.30 / 0.45 — both < 0.5 so the deferMinutes formula re-evaluates
+  ≥60–66 min). Narrative = 0.40·platforms/3 + 0.30·chatter/10 + 0.20·
+  min(accel,3)/3 + 0.10·buyPressure(1.3 full / 1.0 half) − 0.10 if
+  dexBoosted; dark Twitter enters chatter NEUTRAL at 0.50.
+- 37c: **semantic change recorded (behavior, not just mechanism):** old LLM
+  path DEFERred on its own failure/invalid output (`used_fallback: true`);
+  the deterministic scorer always produces a real verdict — fallback-DEFER
+  is gone, DEFER now means “thin/borderline evidence”. `used_fallback: true`
+  now only on the 8C social-unknown DISSENT. Mixed-era watchlist rows
+  (LLM-era alpha scores) untouched — no migration (per draft (c)); tape
+  analysis of conviction history must treat pre-37c rows as a different
+  scorer era.
+- 37c: `alphaEvaluateNarrative` exported (was module-private) so fixtures
+  drive the shipped function (DEV-PROCESS v1.2 mapper rule); still called
+  only from `evaluateAlphaNarrative` in prod. Trade-verb DEFER branch +
+  invalid-decision DEFER branch + parse-fail DEFER branch all died with the
+  LLM (single-source generator cannot produce them); the no-trade-verbs
+  invariant survives as a fixture assertion instead.
+- 37c: ledger drift fixed in this commit — STATUS.md is **LF** (measured
+  `file`, 0 CRs), not CRLF as an earlier memory claimed; DEV-PROCESS.md
+  also LF.
 - 37b: decision = CUT on the prompt's own rule (0/7 users AND no 1:1
   primitive mapping — audit: TradeExecutionService exposes only
   executeBuy/executeSell; no set_aside/transfer/pause verbs anywhere in
@@ -717,69 +813,68 @@ backtest sweep params (25R/25S machinery) over the now-deterministic path;
 UI editor exposes beta toggle, alpha toggle, weights, threshold; retire
 `/swarm/*` vocabulary (open thread).
 
-**37b** CLOSED (CUT — see Decisions + plan row; engine dormant, see open
-threads). **37c** moved to OPERATIVE at the bottom (regenerated at the 37b
-close — measured additions embedded there: verdict shape + fallback
-verdict live at AlphaNarrativeEvaluator.ts:102–108, SocialTelemetry lives
-in src/services/SocialEvaluatorService.ts:6, gamma files confirmed).
+**37b** CLOSED (CUT — see Decisions + plan row). **37c** CLOSED green —
+heuristic scorer live on the desk via `bun --watch` (see Last verified green;
+threshold sign-off still open, see Deviations). **38a** moved to OPERATIVE at
+the bottom (regenerated at the 37c close — load-bearing measurements from the
+37c close review embedded there).
 
-## NEXT-PROMPT — 37c (operative; regenerated at the 37b close)
+## NEXT-PROMPT — 38a (operative; regenerated at the 37c close)
 
 ```
 CONTEXT: eliza-sol-agent, Bun repo at /home/user/eliza-sol-agent, branch master.
-Read STATUS.md first — Decisions + open threads are binding. HEAD = the 37b
-close commit; bun test = 172/0 (391 expects, 23 files). Live daemons: desk
-(paper-mode; the dev-tab restart button killed it AGAIN ~04:0x — same
-open-thread defect; architect relaunched 04:41, PID 6509, watch-mode, running
-CURRENT post-37b code) + tape. Recipes still OFF via launcher env. Never push mid-red. Smoke pattern:
-WEB_PORT=3100 side desk with /tmp/ridsolbot.pid moved aside, then restored
-(see Open threads; 37b's smoke ran clean this way).
+Read STATUS.md first — Decisions + open threads are binding. HEAD = the 37c
+close commit; bun test = 196/0 (474 expects, 26 files). CAUTION (measured
+37c): the live desk (PID 6509, paper mode) runs `bun --watch` on THIS
+checkout — every src save hot-reloads it (verify via `Scheduling Gamma
+evaluator` line count in swarm.log.1, current log file is swarm.log.1 — see
+open thread on log-handle drift). Never push mid-red; never assume old code
+is pinned. Tape daemon independent. Recipes still OFF via launcher env.
+Smoke pattern: WEB_PORT=3100 side desk with /tmp/ridsolbot.pid moved aside,
+then restored (37c ran this clean).
 
-TASK: replace the LLM social-viability call inside alphaEvaluateNarrative
-(src/evaluators/AlphaNarrativeEvaluator.ts:150, llmComplete at :4) with a
-DETERMINISTIC heuristic scorer over the SAME SocialTelemetry
-(src/services/SocialEvaluatorService.ts:6 — read that interface first; it is
-the only telemetry source). Shape user-approved (see Decisions): identical
-verdict shape {decision, confidenceRatio, narrativeScore, organicityScore,
-narrativeCategory, reasoning, used_fallback} (measured 37c scout: interface
-at AlphaNarrativeEvaluator.ts:59–65; the 8C social-unknown DISSENT fallback
-verdict is ALREADY a hardcoded literal at :102–108 — keep it, it survives
-per the draft). Gamma is the ONLY money-consumer (measured 2026-12-08):
-gamma conviction 0.45*(alphaScore*alphaConf) + organicity<0.35 HARD VETO —
-gamma behavior is the acceptance criterion. NEVER touch gamma's formula
-(renormalization is 40a). LlmClient.ts + web/ai.ts stay (assistant uses
-them).
-1. Design the threshold table from the LLM prompt's own guidelines (read the
-   prompt string in AlphaNarrativeEvaluator.ts before deleting it — the
-   rubric lives there): organicity from botLikelihoodScore /
-   cashtagSpamRatio / tweetVolume1h; narrative from platforms / dexBoosted /
-   txAcceleration / buySellRatio5m. Open sub-problems from the draft: (b)
-   which DEFER/DISSENT fallbacks survive as heuristic branches (keep: 0
-   tweets must NOT read as no-chatter — the "Twitter not queried" case;
-   keep: DEFER on genuinely thin data, per the existing DEFER path at :134);
-   (c) mixed-era watchlist rows (LLM-era scores) = note in ledger, no
-   migration. Propose the table in the closing chat for user sign-off IN
-   PHASE (draft says so) — if the user is absent, ship the prompt-derived
-   defaults and record every threshold in the ledger, no magic numbers.
-2. narrativeCategory: emit from the heuristic (the categories named in the
-   prompt string) — audit consumers first: grep narrativeCategory across
-   src/ (watchlist rows / web UI / gamma) and keep values compatible.
-3. Tests (fixtures only, no network): hot-organic token -> PASS with
-   conviction that clears 0.72 when paired with a strong beta fixture;
-   bot-farm token -> organicity < 0.35 (gamma VETO path); dead-social token
-   -> DISSENT/FAIL per surviving design; twitter-not-queried (tweets=0 but
-   queries>0 distinction — read SocialTelemetry for the signal) -> must NOT
-   score as quiet-organic; deterministic = two runs same input byte-equal.
-   Fixture-drive the SHIPPED function, not a copy (DEV-PROCESS v1.2 mapper
-   rule). Existing tests that mock llmComplete for alpha — audit + adjust.
-4. Delete only what measurement proves dead: the llmComplete call + prompt
-   string in AlphaNarrativeEvaluator. Keep the used_fallback field (the :102
-   path sets it true). Do not remove imports others use.
-Close: bun test green (baseline 172/0 + yours; exact counts, mismatch = stop
-and report); boot smoke (side desk, /health, gamma tick, build); update
-STATUS.md (check 37c box, threshold table + decisions under Deviations, open
-threads, last-green sha + counts, regenerate the 38a NEXT-PROMPT as
-operative); commit "phase-37c: alpha heuristic scorer — LLM off the hot
-loop"; push; stop. Secrets never in diffs. Per DEV-PROCESS v1.2: the closing
-chat audits 37c against Decisions before the 38a prompt goes operative.
+TASK (plan row 38a): strategy attribution — every BUY persists a real
+strategy_id; evidence layer joins PnL per strategy. Measured at 37c close:
+executeBuy( production sites = 2. (1) GammaConsensusEvaluator.ts:136 calls
+the 5-arg form — optional strategyId (TradeExecutionService.ts:679) is never
+passed, so gamma BUYs land with strategy_id=undefined via addPosition(:766).
+(2) MigrationEdgeWatcher.ts:458 already forwards strategyId — keep green,
+and note 40a will retire that buy path (locked decision), so do not build
+new machinery on it.
+1. Gamma side: a committee BUY must carry the recipe that configured it.
+   Today committee candidates have no matched recipe (recipes gate a
+   separate watcher path) — measure first: does the watchlist row or the
+   gamma candidate carry ANY strategy provenance? If not, introduce an
+   explicit named strategy for the committee path (e.g. `committee-v1` —
+   name it in the ledger, mirror the mig-edge-v1 pattern: a real row in
+   recipes.db, NOT auto-inserted by the desk boot; a repo-shipped seed JSON
+   is fine). The value shipped into executeBuy must be non-undefined on
+   EVERY gamma BUY (fixture-proven, mapper-level per DEV-PROCESS v1.2:
+   drive the shipped call path, assert the strategyId argument reaches
+   addPosition/positions).
+2. Positions/backtest: positions.strategy_id exists (37a-0: exits already
+   read it). Audit: SELECT distinct strategy_id FROM positions (read-only
+   .eliza db — never write it from tests) to size the undefined backlog;
+   backtest result grouping by strategy (backtest.ts + the 25R/25S
+   machinery — read first); tape decisions journal (tape/decisions.ts
+   writeDecision calls in gamma) — add strategy field ONLY additively
+   (never UPDATE existing tape rows; locked invariants).
+3. If the desk writes strategy_id into BUY_INTENT/BUY_EXECUTED trade
+   journal rows, surface the join (trade-book query or /trades route) —
+   minimal, no UI redesign (39b owns UI).
+Tests: fixtures only, temp dbs — never the operator .eliza db. Required:
+shipped-path fixture proving gamma BUY -> executeBuy receives the strategy
+id (stub tradeExecutionService, capture the 6th arg — that is the shipped
+mapper here); backtest grouping fixture; tape decision additive-shape
+fixture. Existing trade-book + recipes tests stay green unmodified unless
+measurement says otherwise (record deviations).
+Close: bun test green (baseline 196/0 + yours; exact counts, mismatch = stop
+and report); boot smoke (side desk 3100, /health, gamma tick, build) +
+live-desk reload check; update STATUS.md (check 38a box, deviations, open
+threads incl. the undefined-backlog count, last-green sha + counts,
+regenerate 38b as operative — remember: if 40a lands before 38b,
+maybeBuy deletion folds into 40a; 38b stays auto_start + seed script);
+commit "phase-38a: strategy attribution — every BUY carries strategy_id";
+push; stop. Secrets never in diffs. Per DEV-PROCESS v1.2: closing chat
+audits 38a against Decisions before the 38b prompt goes operative.
 ```
