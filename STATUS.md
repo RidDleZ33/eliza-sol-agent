@@ -155,7 +155,7 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
 - Existing invariants stand: code owns money, one executor, one exit engine
   (`PositionManagerService`), tape append-only, ElizaOS off the hot path.
 
-## Current phase: 38a — strategy attribution — OPERATIVE (37c close review PASS, 2026-12-09); 37c CLOSED green (heuristic scorer)
+## Current phase: 38a — strategy attribution — OPERATIVE (37c close review PASS + post-close audit PASS with one measured consequence, 2026-12-09); 37c CLOSED green (heuristic scorer)
 
 - [x] STATUS.md ledger exists (36b-1)
 - [x] docs/DEV-PROCESS.md contract committed
@@ -258,6 +258,62 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
   `addPosition(..., strategyId)` at :766) and
   `src/services/ingestion/MigrationEdgeWatcher.ts:458` (already forwards
   `strategyId` — 37a-2 path, keep green).
+
+## 37c architect review (2026-12-09, post-close; 468a529 audited)
+
+- **PASS on mechanism + decisions.** Diff = 2 src-ish files + tests + ledger;
+  `alphaEvaluateNarrative` is pure over (token, telemetry) — no clock, random,
+  network, or module state (mechanism-checked in the diff); `synthesizeCommitteeSignals`
+  untouched (locked formula honored — renormalization stays 40a's); 8C
+  social-unknown DISSENT kept verbatim; LlmClient + `web/ai.ts` retained, so the
+  recipe assistant still has its LLM. Threshold table ships named + exported,
+  every value traced to the deleted prompt's own guidelines. Fixtures meet the
+  v1.2 wiring bar: they drive the SHIPPED scorer, and mirror gamma's locked
+  formula so "clears 0.72" is asserted, not assumed.
+- **Close claims re-verified independently:** `bun test` 196/0 (474 expects,
+  26 files) — delta +10/+33/+1 fully accounted; `bun run build` 1.67 MB; tree
+  clean, pushed; `GET /health` => ok. **"LLM off the hot loop" claim verified in
+  the live log:** last `Calling LLM` 12:57:16, reload marker 13:09:10, **0**
+  `Calling LLM` lines after 13:09:10 (59 before) while alpha ticks kept storing
+  verdicts. Scorer arithmetic cross-checked by hand against a live verdict: log
+  `narrative=0.392295887` == 0.4·(1/3 platforms) + 0.3·0.50 dark-neutral +
+  0.2·(0.13/3 accel) + 0.10 buy-pressure, exactly.
+- **MEASURED CONSEQUENCE (not a defect): while Twitter is dark, gamma BUY is
+  unreachable on conviction ALONE — reachable only via the +0.10 PA dip-boost.**
+  Deployment reality: `.env:42` carries `# TWITTER_BEARER_TOKEN=`
+  (commented), so `SocialEvaluator` logs `twitter skip: NO_BEARER` and every
+  candidate gets `twitterQueried=false` (measured 4× since 06:56). The scorer's
+  `!queried` branch therefore ALWAYS returns DISSENT at `conf 0.50` (by design:
+  honest about unknown chatter). Ceiling arithmetic: max dark-mode narrative =
+  0.4+0.3·0.5+0.2+0.1 = **0.85** ⇒ alpha term 0.85·0.50 = 0.425; best beta term
+  = 1.0·0.95 = 0.95 ⇒ max conviction `0.45·0.425 + 0.55·0.95` = **0.7137 < 0.72**
+  (`GammaConsensusEvaluator.ts:334`, hardcoded literal — no env override). Short
+  by 0.0062. The 8C fallback is lower still (narr 0.25·conf 0.35 ⇒ ceiling 0.648).
+  Measured live: 13/13 post-37c alpha verdicts are DISSENT (narr 0.25–0.58, conf
+  0.35/0.50); pre-37c the LLM stored 50 PASS at conf 0.95 *without* Twitter data.
+  So the heuristic is strictly more honest and, as a side effect, removed the
+  committee path's route to BUY confidence on scores alone.
+  SOLO-CONVICTION IS NOT THE WHOLE STORY: `finalScore` also takes a +0.10 dip-
+  entry boost (capped 0.95) when PA comes from a bars source — and bars ARE on
+  here (`.env:69 PA_GMGN_OHLCV=true`; Birdeye off at :68). With the boost,
+  0.7137+0.10 = 0.8137 clears 0.72. Precise claim: dark-Twitter BUY requires the
+  dip-boost (i.e. an in-zone pullback + buySell>1.3 + vwapRatio 0.95–1.10) — it
+  can no longer fire on momentum/strength alone. The boost has fired **0** times
+  in the visible window (0 `dip entry zone` lines), so the practical effect today
+  is the same: no BUYs. Rewriting it as plain "unreachable" would have been an
+  overclaim — this correction is the review catching its own framing.
+- **Materiality, honestly bounded:** zero `Decision: BUY` in the whole visible
+  log window (from 04:51) — so no regression is *observable*. The LLM-era PASSes
+  were being blocked downstream anyway (measured convictions 0.65×3 / 0.59 →
+  DEFER, i.e. below 0.72 even then). What changed is the shape of the reachable
+  set: dark-Twitter candidates now top out in the DEFER band (0.48–0.72) and can
+  only cross into BUY with a dip-boost entry, never on strength alone.
+- **Not scope for 38a.** Resolution is a user/deployment choice, three
+  legitimate options (see Open threads): configure a bearer (restores real
+  chatter evidence → PASS band opens); wait for 40a's per-recipe `buy_threshold`
+  (the architecturally right home — policy in the recipe, not a literal);
+  or re-tune `DARK_TWITTER_CONFIDENCE`. Do NOT quietly lower 0.72 as a patch —
+  that re-opens a locked formula's input for taste.
 
 ## 37a-2 architect review (2026-12-08, post-close; 638a127 audited)
 
@@ -439,6 +495,20 @@ same delay — both measure pool age at the same clock+delay moment.
 
 ## Open threads (parking lot — discoveries, NOT scope)
 
+- **Committee path cannot BUY on conviction alone while Twitter is dark
+  (measured at 37c review, 2026-12-09):** conviction ceiling 0.7137 < the
+  hardcoded 0.72 at
+  `GammaConsensusEvaluator.ts:334` for every dark-Twitter candidate — the desk
+  has no bearer (`.env:42` commented; `NO_BEARER` in the log). The +0.10 PA
+  dip-boost remains the only route over 0.72 (bars are live: `PA_GMGN_OHLCV=true`),
+  but it has fired 0 times in the visible window, so BUY-on-strength is gone.
+  USER DECISION NEEDED, three options: (a) set a real `TWITTER_BEARER_TOKEN` (honest fix,
+  restores chatter evidence and the PASS band); (b) let 40a's per-recipe
+  `buy_threshold` carry it (right home — threshold becomes policy, replayable);
+  (c) re-tune `DARK_TWITTER_CONFIDENCE` (0.50) — weakest option, moves an
+  honesty cap for liveness. Zero BUYs observed before OR after 37c, so nothing
+  regressed today; the ceiling is latent until PA gates pass. No code change
+  made at review.
 - **Log rotation implemented (2026-12-09, post-37b ops fix):** user diagnosed
   `swarm.sh` `rotate_log()` correctly — start-time-only, size-gated, and
   `mv`-into-a-live-`>>`-handle (writer keeps pouring into the moved inode).
@@ -819,7 +889,7 @@ threshold sign-off still open, see Deviations). **38a** moved to OPERATIVE at
 the bottom (regenerated at the 37c close — load-bearing measurements from the
 37c close review embedded there).
 
-## NEXT-PROMPT — 38a (operative; regenerated at the 37c close)
+## NEXT-PROMPT — 38a (operative; regenerated at the 37c close, context amended at the 37c architect review)
 
 ```
 CONTEXT: eliza-sol-agent, Bun repo at /home/user/eliza-sol-agent, branch master.
@@ -831,7 +901,14 @@ evaluator` line count in swarm.log.1, current log file is swarm.log.1 — see
 open thread on log-handle drift). Never push mid-red; never assume old code
 is pinned. Tape daemon independent. Recipes still OFF via launcher env.
 Smoke pattern: WEB_PORT=3100 side desk with /tmp/ridsolbot.pid moved aside,
-then restored (37c ran this clean).
+then restored (37c ran this clean). VERIFY VIA FIXTURES, NOT LIVE OBSERVATION:
+measured at the 37c review, gamma conviction cannot reach 0.72 on scores alone
+while Twitter is dark (ceiling 0.7137, no bearer on this box — the +0.10 PA dip-
+boost is the only remaining route; see Open threads), so a live gamma BUY may
+never appear in the log during this phase; assert strategy_id persistence with
+temp-db fixtures that call the shipped call site. Do NOT lower 0.72 to force
+a live BUY — that is a locked formula's input and a user decision (bearer vs 40a
+per-recipe threshold).
 
 TASK (plan row 38a): strategy attribution — every BUY persists a real
 strategy_id; evidence layer joins PnL per strategy. Measured at 37c close:
