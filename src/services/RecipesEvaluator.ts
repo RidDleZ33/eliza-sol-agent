@@ -37,6 +37,15 @@ export interface RecipeMatch {
 export class RecipesEvaluator {
   private matching: boolean = false;
   private enabledCount: number = 0;
+  // 38C (P1 fix, 38b architect review): the evaluator REMEMBERS its load
+  // scope. Before this, bootAutoStart() scoped only the boot COUNT while
+  // evaluateCandidate() re-loaded unscoped per candidate — a dark boot
+  // (zero auto_start=1) still bought through any ENABLED recipe at the
+  // flip. reloadEnabled stays the ONE visibility point (38b Deviations
+  // rationale stands); the scope is now an instance property so the count
+  // and the per-candidate load can never disagree. Default = unscoped: a
+  // bare `new RecipesEvaluator()` behaves exactly as before 38C.
+  private requireAutoStart: boolean = false;
 
   constructor() {}
 
@@ -46,6 +55,7 @@ export class RecipesEvaluator {
   // (one visibility point, see STATUS.md 38b Deviations).
   bootAutoStart() {
     this.matching = true;
+    this.requireAutoStart = true;
     this.enabledCount = this.reloadEnabled({ requireAutoStart: true }).length;
     logger.info("RECIPES", "bootAutoStart", "Recipe evaluation enabled for auto_start strategies", { count: this.enabledCount });
   }
@@ -55,6 +65,7 @@ export class RecipesEvaluator {
   // explicit on-switch.
   startMatching() {
     this.matching = true;
+    this.requireAutoStart = false;
     this.enabledCount = this.reloadEnabled().length;
     logger.info("RECIPES", "startMatching", "Recipe evaluation loop enabled", { count: this.enabledCount });
   }
@@ -70,6 +81,10 @@ export class RecipesEvaluator {
     if (was) {
       this.matching = true;
     }
+    // 38C: an explicit operator restart reloads the FULL enabled set — the
+    // remembered scope is cleared in lockstep with startMatching so the
+    // per-candidate reload agrees with this count.
+    this.requireAutoStart = false;
     this.enabledCount = this.reloadEnabled().length;
     logger.info("RECIPES", "restartMatching", "Recipe evaluation loop restarted", { count: this.enabledCount });
   }
@@ -94,7 +109,10 @@ export class RecipesEvaluator {
   evaluateCandidate(facts: CandidateFacts): RecipeMatch[] {
     if (!this.matching) return [];
 
-    const recipes = this.reloadEnabled();
+    // 38C: the per-candidate load carries the remembered scope — after
+    // bootAutoStart() a dark boot (no auto_start=1 rows) evaluates against
+    // [] instead of every enabled recipe (the P1 the 38b review measured).
+    const recipes = this.reloadEnabled({ requireAutoStart: this.requireAutoStart });
     if (recipes.length === 0) {
       logger.warn("RECIPES", "evaluateCandidate", "No enabled recipes to evaluate", { mint: facts.mint });
       return [];

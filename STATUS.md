@@ -8,6 +8,38 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
 `RECORDER_SCHEMA.MD`.
 
 ## Last verified green
+- **38c close (2026-12-10):** `bun test` **218 pass / 0 fail** (567 expects,
+  29 files) — re-measured live on the final tree (twice). Baseline (38b) was
+  212/0 (547, 28); delta = +6 tests / +20 expects / +1 file
+  (`tests/auto-start-scope-composition.test.ts`), fully accounted. `bun run
+  build` 1.67 MB (1,670,878 B — unchanged). **Anti-vacuity proof:** stashed
+  the src seam and re-ran the composition fixture against pre-38c evaluator
+  — the 3 seam-targeting tests FAILED exactly as the P1 predicted (bootAutoStart
+  candidate returned 2 rows not 1; dark-boot returned BOTH rows pass:true — the
+  measured defect reproduced; boot→restart leaked the auto0 row). The 3
+  unchanged-behavior tests (startMatching, default scope, hygiene) passed
+  against BOTH versions — correct, they assert unchanged behavior. Fixture is
+  load-bearing. **38c IS LIVE (measured on a side desk, operator recipes.db
+  never written):** side desk WEB_PORT=3100 with `RECIPES_ENABLED=1` +
+  `RECIPES_DB_PATH=/tmp/38c-smoke.sqlite` (VACUUM INTO copy of the operator
+  db, all enabled rows zeroed; pidfile parked/restored, live desk 6509 untouched
+  on :3000, /health ok throughout, Telegram 409 both-desks = benign). Boot #1
+  (all auto_start=0): `bootAutoStart {count:0}` → every candidate `skip` on the
+  insert-side filters, ZERO evaluations reached, ZERO buys — the scoped boot.
+  Flipped one enabled row auto_start=1 via `POST /strategies/:id/auto-start`
+  (route → shipped `setRecipeAutoStart` → temp db; operator db re-checked
+  unchanged before+after) → Boot #2: `bootAutoStart {count:1}` AND
+  `evaluateCandidate` evaluated ONLY the auto_start=1 row (`candidate matched
+  recipe strategyId=recipe:mig_edge_runner_delay` → 2 `[DRY_RUN] BUY` at the
+  flip). Pre-38c that second boot would have evaluated ALL enabled rows —
+  the exact P1. Side desks killed, port 3100 free, pidfile holds 6509, live
+  desk /health ok. NOTE: the side desk shares the operator `watchlist.db`, so
+  those 2 DRY paper positions (QOGE/QDOGE, CLOSED, 0.0525 SOL) landed there —
+  recorded honestly, paper-only, operator recipes.db itself untouched. Live
+  desk stayed recipes-OFF the whole session (`RECIPES_ENABLED=0` in 6509's
+  environ; boot logs `recipe system disabled`); its 03:06–03:24
+  test_holders_high/test_liq_range buys were an operator `/swarm/start` window
+  (unscoped full-enabled set — correct shipped semantics, auto_start untouched).
 - **38b close (2026-12-10):** `bun test` **212 pass / 0 fail** (547 expects,
   28 files) — re-measured live at close (twice; final tree). Baseline (38a)
   was 203/0 (501, 27); delta = +9 tests / +46 expects / +1 file
@@ -206,7 +238,7 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
 - Existing invariants stand: code owns money, one executor, one exit engine
   (`PositionManagerService`), tape append-only, ElizaOS off the hot path.
 
-## Current phase: 38c — auto_start scoping fix (architect-discovered P1) — OPERATIVE (queued at the 38b architect review 2026-12-10); 38b CLOSED green + review PASS-with-defect; 39a QUEUED (prompt amended, runs after 38c); 38a CLOSED green + review PASS (attribution live); 37c CLOSED green (heuristic scorer)
+## Current phase: 38c — auto_start scoping fix (architect-discovered P1) — CLOSED green this commit; architect review PENDING before the next NEXT-PROMPT is operative; 39a QUEUED (now OPERATIVE after the 38c review; prompt amended, keep its no_strategy-liveness note); 38b CLOSED green + review PASS-with-defect (its P1 closed by 38c); 38a CLOSED green + review PASS (attribution live); 37c CLOSED green (heuristic scorer)
 
 - [x] STATUS.md ledger exists (36b-1)
 - [x] docs/DEV-PROCESS.md contract committed
@@ -303,6 +335,20 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
   (501 expects, 27 files), boot smoke + live reload measured (sentinel
   position + 13 attributed tape rows). 40a replaces the committee anchor
   with per-recipe EvaluationPlans.
+- [x] **38c**: auto_start scope holds at the per-candidate load — the
+  evaluator REMEMBERS its load scope (`requireAutoStart` instance field):
+  `bootAutoStart()` sets true, `startMatching()`/`restartMatching()` clear it
+  (explicit operator start = full enabled set, shipped 38b semantics
+  unchanged), `evaluateCandidate()` threads `this.requireAutoStart` into
+  `reloadEnabled`. Default instance scope = unscoped (a bare
+  `new RecipesEvaluator()` behaves as pre-38c — the recipes-evaluator.test.ts
+  shape stays green). `reloadEnabled` remains the ONE visibility point (38b
+  rationale stands); the count and the per-candidate load can no longer
+  disagree. Composition fixture (`tests/auto-start-scope-composition.test.ts`,
+  6 tests) drives bootAutoStart + shipped evaluateCandidate together against a
+  temp db — the v1.2 seam the two 38b halves each missed. 218/0, build 1.67
+  MB, live side-desk proof at the flip (see Last verified green). Closes the
+  38b-review P1 open thread.
 - [x] **38b**: fallback death + auto_start — `maybeBuy` buys ONLY through a
   matching enabled recipe (matcher off / zero enabled → `reason=no_strategy`,
   fails → per-recipe reasons; `tradeSize = 0.75` const and the
@@ -578,6 +624,7 @@ same delay — both measure pool age at the same clock+delay moment.
 | 37c | Alpha heuristic scorer replaces the LLM social-viability call (user-approved shape, see Decisions) | Buy path runs with zero LLM in the hot loop |
 | 38a | (done) gamma BUYs carry the `recipe:committee_v1` anchor (draft-import seed, exits={} ⇒ zero exit-behavior change); watcher fall-through named `hardcoded:30a-fallback`; tape decisions.strategy_id additive + index; backtest results carry strategy_id; `migrationGrid.main()` import guard | Evidence layer attributes PnL per strategy (live-measured) |
 | 38b | (done) fallback death — buys only via matching enabled recipe, `reason=no_strategy` otherwise; `auto_start` column + UI toggle + boot scoping; `mig-edge-v1` seed JSON (draft import) | Web UI is the desk's brain; dark ≠ default |
+| 38c | (done, this commit) auto_start scope survives to the per-candidate load — evaluator remembers its scope; composition fixture drives bootAutoStart + shipped evaluateCandidate together; live side-desk proof at the flip | Dark boot stays dark at the recipes-on flip — the locked decision enforced at the load point that matters |
 | 39a | Web-only audit: enumerate env-only knobs (`POSITION_CHECK_INTERVAL_MS`, slippage, daily-loss…), decide config-vs-UI each | Nothing important needs .env edit + restart |
 | 39b | Close gaps: UI shows active strategy + reason for every DEFER; live matching state first-class | Full control + observability from :3000 |
 | 40a | **Unify behind gamma** (locked decision above): `EvaluationPlan` in compiler (fact gates, beta toggle default-on, alpha ingredient on/off, conviction weights, buy_threshold, size, exits); plan-driven pipeline replaces `PENDING_ALPHA`-first state machine (`PENDING_EVAL`, beta-first, alpha conditional, gamma sole arbiter with renormalized weights); `mig_edge` watcher stops buying — feeds candidates; per-recipe weights/threshold consumed | One entry door; recipe = policy, gamma = signature |
@@ -591,17 +638,40 @@ same delay — both measure pool age at the same clock+delay moment.
   maybeBuy with facts; the poll-side insert filters still starve THAT path.
   The 38b-close claim (0 occurrences) was true at close — snapshot drift, not
   a false claim. Nothing to chase: the 38b path works.
-- **DEFECT P1 (38b architect review, 2026-12-10) — auto_start scoping breaks
-  at the per-candidate load:** `evaluateCandidate` re-loads recipes via
-  `this.reloadEnabled()` with NO opts, ignoring bootAutoStart's
-  requireAutoStart scope. Measured on a temp copy of the operator db:
-  bootAutoStart → enabledCount=0 (correct) but evaluateCandidate returned 3
-  passing matches — all enabled rows regardless of auto_start=0. Latent only
-  while RECIPES_ENABLED is unset (matching=false, bootAutoStart never runs);
-  ARMS at the recipes-on flip: a "dark" boot (zero auto_start=1) would buy
-  through any ENABLED recipe, contradicting the locked decision. Fix sketch +
-  composition fixture in the 38b review section; queuing = user decision
-  (proposed 38c micro-phase before the flip).
+- **RESOLVED at 38c (2026-12-10): auto_start scope now holds at the
+  per-candidate load** (P1 from the 38b architect review). The seam fix:
+  the evaluator REMEMBERS its scope (`requireAutoStart` instance field —
+  bootAutoStart sets true, startMatching/restartMatching clear it,
+  evaluateCandidate threads it into reloadEnabled). Re-measured at the 38c
+  close on a side desk against a VACUUM INTO copy of the operator db: all
+  enabled rows auto_start=0 → bootAutoStart count 0 AND evaluateCandidate
+  evaluates NOTHING (dark boot, the 38b decision enforced); flip one row →
+  count 1 AND evaluateCandidate touches ONLY that row (candidate matched,
+  2 DRY paper buys, strategyId carried). Pre-38c the same boots returned
+  every enabled row — reproduced as the fixture's anti-vacuity proof (stash
+  the src, watch the 3 seam tests fail with the P1 signature).
+- **LIVE DRIFT vs the 38b close claim (measured at the 38c smoke,
+  2026-12-10): operator recipes.db `recipe:mig_edge_runner_delay` is now
+  enabled AND auto_start=1** (the 38b close recorded all 7 rows auto_start=0
+  — true then; `setRecipeAutoStart` never bumps updated_at, so the change is
+  untraceable: an operator UI toggle between sessions). Consequence: the
+  desk is ONE `RECIPES_ENABLED=1` relaunch away from real mig_edge buys
+  through runner_delay (its gates — entry_delay + liq/holders — measured
+  live rejecting 5/7 candidates at the smoke; 2 passed and paper-bought).
+  38c is exactly what scopes that boot. Do NOT "dark-until-flip" claim
+  "all enabled rows = 0" anymore without re-checking the db — that ledger
+  sentence is now stale; the user action list for going live shortens to
+  (RECIPES_ENABLED=1 at the launcher) ALONE unless the user wants otherwise.
+- **Side-desk smoke shares operator money state (38c discovery):
+  `RECIPES_DB_PATH` scopes recipes.db ONLY** — watchlist.db (positions),
+  the tape day files, and Telegram are SHARED by any side desk on this
+  checkout. The 38c flip-probe wrote 2 DRY paper positions (QOGE/QDOGE,
+  CLOSED, 0.0525 SOL, strategyId=recipe:mig_edge_runner_delay) into the
+  operator book — recorded honestly, paper-only. Future smokes that let
+  candidates REACH maybeBuy should either accept paper-book pollution
+  (declare it in the close) or park the watcher
+  (INGEST_MIGRATION_EDGE=false in the side env) and probe routes/logs
+  instead.
 - **`reason=no_strategy` was NOT exercised live at 38b close (0
   occurrences then):** post-fallback-death the poll-side LEGACY
   insert filters (thin_liq/fat_liq/holders, consts kept — see Deviations)
@@ -699,13 +769,26 @@ same delay — both measure pool age at the same clock+delay moment.
   deterministic. Treat the button as kill-only until the 39-series fix lands;
   relaunch = the setsid line in the caution block.
 
-- **Live desk log-handle drift (observed 37c smoke, 2026-12-09):** the
-  running desk's stdout currently lands in `swarm.log.1` (5.6 MB, still
-  growing) while `swarm.log` does not exist — same mv-a-live-handle class as
-  the rotate_log defect; likely a rotation move raced with the truncate
-  fix. Next restart re-creates `swarm.log` cleanly; if drift recurs
-  post-restart, investigate the hourly rotation tick. Desk healthy
-  otherwise (/health ok, ticks in log).
+- **Live desk log-handle drift (observed 37c smoke, 2026-12-09; re-
+  confirmed 38c, 2026-12-10):** the running desk's stdout STILL lands in
+  `swarm.log.1` (16.3 MB at 38c close, growing) while `swarm.log` does not
+  exist — the desk (PID 6509, started Dec-09 04:41:10) has NOT restarted
+  since the 37c observation, so the same mv-a-live-handle state persists.
+  ALL live-window greps (reload markers, no_strategy, buys) must read
+  swarm.log.1 — the 38c reload markers verified there. Same class as the
+  rotate_log defect; the in-desk hourly rotation ticks land in the moved
+  inode. Resolves itself at the next desk restart (fresh `>>` re-creates
+  swarm.log); if drift recurs AFTER a restart, investigate the rotation
+  tick. Desk healthy otherwise (/health ok, ticks in log).
+- **`/swarm/status` dry_run field is a FAKE signal (measured 38c smoke,
+  2026-12-10, pre-existing):** the route returns
+  `process.env.DRY_RUN === "1"` while `.env` ships `DRY_RUN=true` — so the
+  UI shows `dry_run:false` even though execution runs paper (crash-recovery
+  logs "mode DRY_RUN", every buy logs `[DRY_RUN] BUY`). Execution reads
+  the truth via ConfigService; the route reads a raw env string with the
+  wrong comparison value. One-line-fixable route bug — 39a decision-table
+  row (it is exactly the "key exists in ConfigService but route reads
+  raw env" class the 39a prompt names).
 - **`web/ai.ts` `sample_tape` tool is broken at runtime (found 37b, pre-
   existing):** its dynamic import is `"../../tape/backtest.ts"` — from
   `src/web/` that resolves to `<repo>/tape/backtest.ts` (nonexistent);
@@ -812,6 +895,28 @@ same delay — both measure pool age at the same clock+delay moment.
 
 ## Deviations from plan
 
+- 38c: **scope lives on the evaluator instance, not in call-site opts**
+  (the seam the P1 needed): a `requireAutoStart` private field set by
+  bootAutoStart() and cleared by startMatching()/restartMatching();
+  evaluateCandidate threads `this.requireAutoStart` into reloadEnabled. The
+  38b prompt's loader-visibility rationale stands — one visibility point,
+  the field just makes the per-candidate load AGREE with the boot count.
+  Default false ⇒ a bare `new RecipesEvaluator()` (every existing fixture,
+  incl. recipes-evaluator.test.ts against the real db) behaves as before.
+  Fixture wiring — two Bun 1.4.2 mock.module findings, both measured:
+  (1) `?query` does NOT propagate to a module's internal imports (an
+  import.meta.url probe: a `?q`'d holder still receives the PLAIN instance
+  of its deps) — so a fresh evaluator instance alone never reaches a fresh
+  db.ts; (2) mock.module binds consumers at LOAD time — importing plain
+  db.ts (or anything importing it, e.g. gate-predicates.test.ts's
+  RecipesEvaluator) BEFORE installing the mock permanently binds the REAL
+  (operator-db) instance for every later consumer, ?query included. The
+  working order: fresh `?query` db.ts instance first (the `?query` load
+  does not populate the plain registry), mock.module(plain → fresh
+  namespace), THEN plain-import the shipped evaluator so its internal
+  db.ts binding resolves through the overlay — the same mechanism
+  no-strategy-no-buy.test.ts relies on. afterAll re-installs the real
+  exports (?query snapshot — module eval opens no db, no side effect).
 - 38b: **auto_start scoping = loader visibility, not buy permission**
   (measurement-forced, the 38b prompt demanded the rationale): `startMatching`
   is a global singleton gate and `enabledCount` already drives watcher gating,
@@ -1314,7 +1419,7 @@ close; 38b measurements embedded there).
   the recheck path reaches maybeBuy with facts and logs no_strategy. The
   "don't chase it" framing still holds (it is the 38b path working).
 
-## NEXT-PROMPT — 38c (operative; queued at the 38b architect review 2026-12-10)
+## NEXT-PROMPT — 38c (CLOSED 2026-12-10; kept for the audit trail)
 
 ```
 CONTEXT: eliza-sol-agent, Bun repo at /home/user/eliza-sol-agent, branch master.
@@ -1379,7 +1484,88 @@ its 38b-review amendment about no_strategy liveness); commit
 Secrets never in diffs. Architect review of 38c before the next prompt runs.
 ```
 
-## NEXT-PROMPT — 39a (queued; runs after 38c; amended at the 38b architect review 2026-12-10)
+## NEXT-PROMPT — 39a (OPERATIVE after the 38c architect review; regenerated at the 38c close 2026-12-10)
+
+```
+CONTEXT: eliza-sol-agent, Bun repo at /home/user/eliza-sol-agent, branch master.
+Read STATUS.md first — Decisions + open threads are binding. HEAD = the 38c
+close commit; bun test = 218/0 (567 expects, 29 files). CAUTION (measured
+37c, reconfirmed 38b+38c): the live desk (PID 6509, paper mode) runs
+`bun --watch` on THIS checkout — every src save hot-reloads it. Live-window
+log greps MUST read swarm.log.1 (log-handle drift, open thread — swarm.log
+does not exist). Never push mid-red. Smoke pattern: WEB_PORT=3100 side desk
+with /tmp/ridsolbot.pid moved aside then restored (Telegram 409 while both
+desks poll = benign; kill the side desk and prove 3100 free before close).
+NEW 38c CAUTION: RECIPES_DB_PATH scopes recipes.db ONLY — watchlist.db,
+tape day files and Telegram are SHARED, so a side desk that reaches
+maybeBuy writes paper positions into the operator book (38c did: 2 rows,
+recorded). Park the watcher (INGEST_MIGRATION_EDGE=false) if the audit
+smoke must not touch money state. Tape daemon independent — never restart
+from tests.
+
+MEASUREMENTS FROM 38c (trust, re-verify cheaply): the auto_start scope now
+holds at BOTH load points — bootAutoStart count AND evaluateCandidate agree
+(the evaluator remembers requireAutoStart; start/restartMatching clear it —
+explicit operator start stays the full enabled set). LIVE STATE CHANGED vs
+the 38b ledger: operator recipes.db `recipe:mig_edge_runner_delay` is
+enabled + auto_start=1 (drift, see open thread — a RECIPES_ENABLED=1
+relaunch is one step from real buys through it; do not re-claim "all
+enabled rows auto_start=0" without checking). The flip smoke measured:
+dark boot (all 0) -> count 0 + zero evaluations; one row flipped -> count 1
++ ONLY that row evaluated (2 DRY buys through gates that let it pass). Bun
+mock.module wiring for db.ts-backed fixtures is now fully documented in
+Deviations (?query non-propagation + load-time binding) — reuse the
+auto-start-scope-composition.test.ts order verbatim.
+
+MEASUREMENTS FROM 38b still valid: fallback DEAD — maybeBuy buys only via a
+passing recipe; `reason=no_strategy` is live (5+ occurrences, recheckPending
+path — still don't chase it, it is the 38b path working; 38c saw it live
+again on the OFF desk). POST /strategies/:id/auto-start + GET auto_start +
+/swarm/status auto_start_count round-trip verified (38c re-probed on a temp
+db copy). ConfigService already keys MAX_TRADE_SIZE_SOL (env.ts default 0.5,
+live .env = 0.07). positions table lives in .eliza/watchlist.db with
+entered_at (TEXT, CURRENT_TIMESTAMP) — NOT created_at/buy_ts/mint (38c
+session wasted two queries on those).
+
+NEW 39a INPUT from the 38c smoke (measured, pre-existing, one-line class):
+/swarm/status returns dry_run = (process.env.DRY_RUN === "1") while .env
+ships DRY_RUN=true — the UI reports dry_run:false while execution IS paper
+(crash-recovery logs mode DRY_RUN; every buy logs [DRY_RUN] BUY). That is
+exactly the prompt's "key exists in ConfigService but the route reads raw
+process.env" FAKE-knob class — put it in the decision table (verdict
+probably (a)-broken: the route should read ConfigService; fixture required
+if fixed).
+
+TASK (plan row 39a): web-only audit of env-only runtime knobs. Enumerate by
+grep, don't trust memory: env getters in src/utils/env.ts + the ConfigService
+key union (~36/192/500) + process.env reads in src/index.ts (RECIPES_ENABLED
+is one; WEB_PORT/DRY_RUN…) + process.env reads in src/web/app.ts (the
+dry_run field above shows app.ts is in scope — grep it too). For EACH knob
+decide: (a) already UI-manageable via /settings (verify the route writes AND
+the runtime reads ConfigService, not raw process.env — a key that exists in
+ConfigService but is read from process.env at boot or per-request is a FAKE
+knob: name those loudly), (b) move to UI in 39b (list the wiring: key
+exists? UI control? hot-reload vs restart needed — measure which consumers
+read live vs cache at boot), or (c) stays env with a one-line reason
+(secrets, boot-order, safety interlocks like KILL_SWITCH). Deliverable: a
+decision table in STATUS.md under a "39a knob audit" heading — one row per
+knob: name | where defined | who reads it (file:line) | UI today? | verdict.
+NO src/ changes this phase unless a knob's UI wiring already exists and is
+broken in a one-line-fixable way (then fix + fixture). If you touch web
+code, ship a mapper-level fixture per DEV-PROCESS v1.2 (wiring field X ⇒ the
+test calls the SHIPPED route/mapper with realistic payloads).
+Close: bun test green (baseline 218/0 + yours; exact counts, mismatch =
+stale tree, stop and report); build if src touched; boot smoke ONLY if src
+touched (else live-desk curl evidence suffices); STATUS.md (check 39a box,
+table, deviations, threads, last-green sha + counts, regenerate 39b — or
+40a if the user's roadmap priority shifted — as operative); commit
+`phase-39a: env-knob audit — decision table`; push; stop. Secrets never in
+diffs (grep your diff for TOKEN|KEY|SECRET|MNEMONIC before committing).
+The architect review of 38c happens BEFORE this phase runs (completed
+phases get reviewed before the next prompt goes operative).
+```
+
+## (superseded) NEXT-PROMPT — 39a draft (amended at the 38b architect review 2026-12-10; content kept below for the audit trail)
 
 ```
 CONTEXT: eliza-sol-agent, Bun repo at /home/user/eliza-sol-agent, branch master.
