@@ -206,7 +206,7 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
 - Existing invariants stand: code owns money, one executor, one exit engine
   (`PositionManagerService`), tape append-only, ElizaOS off the hot path.
 
-## Current phase: 39a — web-only audit of env-only knobs — OPERATIVE (regenerated at the 38b close 2026-12-10); 38b CLOSED green (fallback dead + auto_start live; dark-until-flip recorded); 38a CLOSED green + review PASS (attribution live); 37c CLOSED green (heuristic scorer)
+## Current phase: 38c — auto_start scoping fix (architect-discovered P1) — OPERATIVE (queued at the 38b architect review 2026-12-10); 38b CLOSED green + review PASS-with-defect; 39a QUEUED (prompt amended, runs after 38c); 38a CLOSED green + review PASS (attribution live); 37c CLOSED green (heuristic scorer)
 
 - [x] STATUS.md ledger exists (36b-1)
 - [x] docs/DEV-PROCESS.md contract committed
@@ -585,8 +585,25 @@ same delay — both measure pool age at the same clock+delay moment.
 
 ## Open threads (parking lot — discoveries, NOT scope)
 
-- **`reason=no_strategy` is NOT yet exercised live (measured 38b close: 0
-  occurrences in swarm.log.1):** post-fallback-death the poll-side LEGACY
+- **RESOLVED at the 38b architect review (2026-12-10): `reason=no_strategy`
+  IS live now** — 5 occurrences in swarm.log.1 (first 00:34:38, latest
+  01:41:38), arriving from the recheckPending() path (:385) which reaches
+  maybeBuy with facts; the poll-side insert filters still starve THAT path.
+  The 38b-close claim (0 occurrences) was true at close — snapshot drift, not
+  a false claim. Nothing to chase: the 38b path works.
+- **DEFECT P1 (38b architect review, 2026-12-10) — auto_start scoping breaks
+  at the per-candidate load:** `evaluateCandidate` re-loads recipes via
+  `this.reloadEnabled()` with NO opts, ignoring bootAutoStart's
+  requireAutoStart scope. Measured on a temp copy of the operator db:
+  bootAutoStart → enabledCount=0 (correct) but evaluateCandidate returned 3
+  passing matches — all enabled rows regardless of auto_start=0. Latent only
+  while RECIPES_ENABLED is unset (matching=false, bootAutoStart never runs);
+  ARMS at the recipes-on flip: a "dark" boot (zero auto_start=1) would buy
+  through any ENABLED recipe, contradicting the locked decision. Fix sketch +
+  composition fixture in the 38b review section; queuing = user decision
+  (proposed 38c micro-phase before the flip).
+- **`reason=no_strategy` was NOT exercised live at 38b close (0
+  occurrences then):** post-fallback-death the poll-side LEGACY
   insert filters (thin_liq/fat_liq/holders, consts kept — see Deviations)
   reject candidates BEFORE maybeBuy, and inserts=0 in the 86-poll smoke
   window, so maybeBuy was never reached live. The path is fixture-covered
@@ -1237,7 +1254,132 @@ close; 38b measurements embedded there).
   correct going forward (both writers add it), but 39b grouping / any
   `startsWith("recipe:")` logic must treat bare ids as legacy, not foreign.
 
-## NEXT-PROMPT — 39a (operative; regenerated at the 38b close 2026-12-10)
+## 38b architect review (2026-12-10, post-close; 3f84b2d audited)
+
+- **PASS on the locked decision + mechanism.** Fallback death shipped clean:
+  maybeBuy buys ONLY through a passing recipe; both dead paths (no matches →
+  `reason=no_strategy`; matches-but-all-fail → per-recipe reasons) return
+  without buying; sentinel writer deleted, string kept in fixtures/ledger for
+  historic rows (38a fixture retargeted to assert NO buy — honest tracking, not
+  deletion). Kept-consts claim verified exactly: MIN_LIQUIDITY/MAX_LIQUIDITY/
+  MIN_HOLDERS readers are the insert-side blocks poll() :245/:249/:257 +
+  recheckPending() :344/:349/:359, NOT the buy path. maybeBuy hoist verified
+  safe: evaluateCandidate early-returns `[]` on matcher off before any db read
+  (:82) — no throw, no crash path. Conviction-scale correction re-derived from
+  shipped code: clamp(0.5,1.25,0.75) × MAX_TRADE_SIZE_SOL (.env:57 = 0.07) =
+  0.0525 — arithmetic exact; historic sentinel rows were 0.0525-SOL-sized.
+  Seed: all 5 gate fields exist in GATE_FACT_KEYS (no fail-closed `:unknown`
+  trap) and LEGACY_HANDLED skip prevents double-fire with the legacy filter;
+  fixture drives the SHIPPED compiler (v1.2-compliant). upsertRecipe verified
+  to never touch auto_start (INSERT column list + ON CONFLICT SET both exclude
+  it — edits preserve the flag).
+- **Close claims re-verified:** 212/0 (547, 28) re-run; build 1.67 MB; desk
+  live on final src (reload marker 22:49:38 == web/app.ts mtime; index.html's
+  23:00:16 mtime is HARMLESS — served per-request via Bun.file, verified live
+  /ui serves the 38b page: 302 → /ui, 129,522 bytes, 5 auto-start refs).
+  auto_start column live in operator recipes.db (cid 7, NOT NULL DEFAULT 0,
+  all 7 rows present, 3 enabled all =0). Route re-probed: POST ON→OFF on
+  recipe:mig_run_hunter round-trips through GET and the db (restored to 0).
+  /swarm/status auto_start_count=0 matches db. Sentinel dead LIVE, re-measured:
+  9 historic rows, last entered 21:46:26, ZERO new sentinel rows AND zero new
+  positions of ANY kind since the reload (5,459 unchanged) — dark-until-flip is
+  the measured live state, exactly as the close reported.
+- **DEFECT P1 (latent, arms at the flip): auto_start scoping does not hold at
+  the load point that matters.** `evaluateCandidate` re-loads via
+  `this.reloadEnabled()` — NO opts — per candidate, ignoring the boot scope.
+  Measured on a temp copy of the operator db: `bootAutoStart()` →
+  enabledCount=0 (scoping works for the count) but shipped
+  `evaluateCandidate(facts)` returned **3 matches, all pass=true** — every
+  enabled recipe regardless of auto_start=0. So a RECIPES_ENABLED=1 boot with
+  zero auto_start=1 rows does NOT "boot dark" — it buys through ANY enabled
+  recipe (test_holders_high + test_liq_range would gate the desk's flow). The
+  chosen semantics (loader visibility) is implemented only in the boot-time
+  COUNT, not in the per-candidate load. Why fixtures missed it (v1.2
+  composition gap — both halves correct, the seam never driven): :219 asserts
+  which OPTIONS the mocked loader was called with (mock returns []); :321
+  asserts the shipped LOADER filters; nothing drives bootAutoStart + shipped
+  evaluateCandidate together. Hidden live only because matching=false
+  (RECIPES_ENABLED unset → bootAutoStart never ran; /swarm/status measured
+  matching:false). FIX (small, recommended as a 38c micro-phase — 39a is
+  audit-only): remember the scope on the evaluator (bootAutoStart sets
+  requireAutoStart, start/restartMatching clear it) and pass it into
+  evaluateCandidate's reloadEnabled; composition fixture: temp db with one
+  enabled+auto_start=0 row and one enabled+auto_start=1 row → bootAutoStart →
+  shipped evaluateCandidate sees ONLY the auto_start=1 row; /swarm/start path
+  → sees both.
+- **Stale line in the 39a prompt (fixed at this review):** "reason=no_strategy
+  has 0 live occurrences" was true at close; 5 occurrences now exist (first
+  00:34:38, latest 01:41:38). Nuance for the audit: the seen ones come from the
+  recheckPending() path (:385) — poll()'s insert-side filters do eat first, but
+  the recheck path reaches maybeBuy with facts and logs no_strategy. The
+  "don't chase it" framing still holds (it is the 38b path working).
+
+## NEXT-PROMPT — 38c (operative; queued at the 38b architect review 2026-12-10)
+
+```
+CONTEXT: eliza-sol-agent, Bun repo at /home/user/eliza-sol-agent, branch master.
+Read STATUS.md first — Decisions + open threads are binding. HEAD = the 38b
+review commit; bun test = 212/0 (547 expects, 28 files). CAUTION: the live
+desk (PID 6509) runs `bun --watch` on THIS checkout — every src save
+hot-reloads it; you are EDITING THE RUNNING DESK. Never push mid-red. Smoke:
+WEB_PORT=3100 side desk, /tmp/ridsolbot.pid parked then restored; kill the
+side desk + prove 3100 free before close. Live recipes state (measured 38b
+review): matching=false (RECIPES_ENABLED unset in launcher env), all enabled
+rows auto_start=0, desk dark-by-design for mig_edge.
+
+DEFECT (P1, found at the 38b architect review 2026-12-10 — the review section
+in STATUS.md has the full evidence): auto_start scoping is implemented only in
+the BOOT COUNT, not the per-candidate load. RecipesEvaluator.evaluateCandidate
+re-loads via `this.reloadEnabled()` with NO opts — so after bootAutoStart()
+(enabledCount=0, scoped), evaluateCandidate STILL sees every enabled row:
+measured on a temp copy of the operator recipes.db → 3 matches, all pass=true.
+Consequence at the recipes-on flip: a boot with ZERO auto_start=1 rows does
+NOT boot dark — the watcher would buy through any ENABLED recipe
+(test_holders_high / test_liq_range gate live flow). Contradicts the locked
+38b decision ("if none auto-start, the desk boots dark") and the flip is a
+user action away.
+
+TASK (micro-phase, one seam):
+1. src/services/RecipesEvaluator.ts: the evaluator REMEMBERS its load scope.
+   bootAutoStart() sets requireAutoStart=true on the instance;
+   startMatching()/restartMatching() clear it (explicit operator start = full
+   enabled set, exactly the shipped 38b semantics — do NOT change those
+   methods' loader calls). evaluateCandidate passes the remembered scope to
+   reloadEnabled. Keep reloadEnabled as the ONE visibility point (38b
+   Deviations rationale stands). Default instance scope = unscoped (a bare
+   new RecipesEvaluator() behaves as before).
+2. COMPOSITION fixture (the v1.2 lesson from this defect — both existing
+   fixture halves were correct, the seam was never driven): temp db with TWO
+   enabled rows, one auto_start=1 (gates pass for your facts) and one
+   auto_start=0 (also passable); FRESH evaluator instance per scenario (do NOT
+   mock loadEnabledRecipes here — drive the shipped loader, RECIPES_DB_PATH +
+   ?query pattern from tests/no-strategy-no-buy.test.ts):
+   a. bootAutoStart() → shipped evaluateCandidate returns ONLY the
+      auto_start=1 row (assert recipeId list, not just counts);
+   b. startMatching() → returns BOTH.
+   Also assert enabledCount consistency: after bootAutoStart,
+   getEnabledCount() === number of auto_start=1 rows (the count and the
+   candidate path must never disagree again).
+3. Live smoke (cheap, no buys at stake — desk is dark anyway): side desk on
+   3100 with RECIPES_ENABLED=1 exported in the SPAWN env (launcher stays
+   untouched): boot with all auto_start=0 → log shows count=0 AND (probe) a
+   candidate evaluates to []; flip one enabled row auto_start=1 via the route,
+   restart the side desk → count=1; restore the row to 0. Prove the fix on
+   the side desk, not the fixtures alone.
+4. Retarget tests/no-strategy-no-buy.test.ts :219 ONLY if its mock-based
+   assertions conflict with the seam change (they should still pass — they
+   assert loader CALL OPTIONS, which do not change). pool-age-clock.test.ts
+   stubs isMatching/getEnabledCount — harmless, leave.
+Close: bun test green (212/0 baseline + yours; exact counts, mismatch =
+stale tree, stop and report); build 1.67 MB expected; STATUS.md (check 38c
+box, deviations if any scope drifted, mark the P1 open thread RESOLVED with
+the measurement, last-green sha + counts, regenerate 39a as operative — keep
+its 38b-review amendment about no_strategy liveness); commit
+`phase-38c: auto_start scope holds at the per-candidate load`; push; stop.
+Secrets never in diffs. Architect review of 38c before the next prompt runs.
+```
+
+## NEXT-PROMPT — 39a (queued; runs after 38c; amended at the 38b architect review 2026-12-10)
 
 ```
 CONTEXT: eliza-sol-agent, Bun repo at /home/user/eliza-sol-agent, branch master.
@@ -1253,9 +1395,12 @@ and prove 3100 is free before close). Tape daemon independent — never restart
 from tests.
 
 MEASUREMENTS FROM 38b (trust, re-verify cheaply): fallback is DEAD —
-maybeBuy buys only via passing recipe; `reason=no_strategy` has 0 live
-occurrences by construction (insert-side legacy filters eat candidates first,
-open thread — don't chase it); auto_start column live in operator recipes.db
+maybeBuy buys only via passing recipe; `reason=no_strategy` is LIVE (5
+occurrences by 2026-12-10 01:41:38, from the recheckPending path — the 38b-close
+"0 occurrences" was a true-at-close snapshot, corrected at the 38b architect
+review; still don't chase it, it's the 38b path working). NOTE: run 39a only
+after 38c (auto_start per-candidate-scope fix) closes — its P1 evidence is in
+the 38b review section; auto_start column live in operator recipes.db
 (NOT NULL DEFAULT 0, all enabled rows 0); boot path = bootAutoStart()
 (loadEnabledRecipes({requireAutoStart:true})); manual /swarm/start = full
 enabled set; POST /strategies/:id/auto-start + GET auto_start column +
