@@ -1508,8 +1508,9 @@ Secrets never in diffs. Architect review of 38c before the next prompt runs.
 
 ```
 CONTEXT: eliza-sol-agent, Bun repo at /home/user/eliza-sol-agent, branch master.
-Read STATUS.md first — Decisions + open threads are binding. HEAD = 9477ab7 +
-a ledger-only sha follow-up commit; bun test = 218/0 (567 expects, 29 files). CAUTION (measured
+Read STATUS.md first — Decisions + open threads are binding. HEAD = the
+a133be6/a6c4ef0 ledger follow-ups on top of the 9477ab7 close (all
+ledger-only, suite green at each); bun test = 218/0 (567 expects, 29 files). CAUTION (measured
 37c, reconfirmed 38b+38c): the live desk (PID 6509, paper mode) runs
 `bun --watch` on THIS checkout — every src save hot-reloads it. Live-window
 log greps MUST read swarm.log.1 (log-handle drift, open thread — swarm.log
