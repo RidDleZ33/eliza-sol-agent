@@ -11,9 +11,14 @@
 //     committee buy; operator backlog measured 1601/5447 NULL positions), and
 //     the tape writeDecision call must carry the same strategy_id.
 //  2. WATCHER path — shipped maybeBuy: recipe-match branch carries the
-//     matching recipe id; hardcoded fall-through carries the named sentinel
-//     (never undefined). PMS loadRecipeById(sentinel) -> null -> env exits,
-//     so attribution changes zero exit behavior (same argument as undefined).
+//     matching recipe id. 38A-era expectation: the hardcoded fall-through
+//     carried the named sentinel `hardcoded:30a-fallback` (never undefined).
+//     38B KILLED that fall-through (locked decision "fallback death") — the
+//     sentinel's only writer is gone; historic rows keep the string, new
+//     matcher-off candidates buy NOTHING. The test below tracks the change;
+//     the sentinel string itself is asserted DEAD (no write, no export).
+//     PMS loadRecipeById(sentinel) -> null -> env exits, so historic rows
+//     exit on env config (same behavior as undefined ever had).
 //  3. TAPE decisions — shipped insertDecisionRow on a temp db: pre-38a
 //     tables gain strategy_id via additive ALTER; existing rows never UPDATEd
 //     (append-only invariant).
@@ -183,22 +188,27 @@ describe("38a watcher: strategyId never undefined on either branch", () => {
     creator_status: "sold_out",
   };
 
-  test("hardcoded fall-through (recipes off) -> named sentinel", async () => {
-    let capturedStrategy: any = "UNSET";
+  test("38B: fall-through dead — matcher off -> NO executeBuy (was: sentinel)", async () => {
+    // 38a wrote this test expecting strategy_id == "hardcoded:30a-fallback".
+    // 38b's locked decision ("fallback death") deletes the writer: the
+    // matcher-off path now returns without buying. Kept here (rather than
+    // deleted) so the ledger's sentinel history has a test anchor.
+    let called = false;
     watchlistService.hasPosition = async () => false;
-    tradeExecutionService.executeBuy = async (_m: string, _s: string, _c: number, _t: string, _r?: string, strategyId?: string) => {
-      capturedStrategy = strategyId;
+    watchlistService.getMostRecentTradeForMint = () => null;
+    tradeExecutionService.executeBuy = async () => {
+      called = true;
       return { success: true };
     };
     recipesEvaluator.isMatching = () => false;
     recipesEvaluator.getEnabledCount = () => 0;
+    // evaluateCandidate NOT stubbed here: the shipped one must itself return
+    // [] with matching off (early gate) — no db read, no throw.
 
     const w = new MigrationEdgeWatcher();
     await (w as any).maybeBuy(FACTS.mint, FACTS.symbol, FACTS);
 
-    // The load-bearing property: never undefined. A named fallback is
-    // groupable by the evidence layer; undefined is not.
-    expect(capturedStrategy).toBe("hardcoded:30a-fallback");
+    expect(called).toBe(false); // no strategy, no buy
   });
 
   test("recipe-match branch -> matching recipe id (unchanged wiring)", async () => {

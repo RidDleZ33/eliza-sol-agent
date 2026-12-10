@@ -197,10 +197,15 @@ async function main() {
 
   // Start position manager for auto-exit rules
   // PHASE 25B: Evaluate candidates through enabled recipes when flag is set (default off)
+  // 38B: boot now scopes to auto_start=1 recipes (bootAutoStart). Locked
+  // decision: recipes are never auto-enabled on restart — if no enabled
+  // recipe carries auto_start=1 the desk boots DARK for this source
+  // (watcher buys nothing, see maybeBuy no_strategy). The UI's /swarm/start
+  // still starts the full enabled set (explicit operator override).
   const recipesEnabled = process.env.RECIPES_ENABLED === "1";
   if (recipesEnabled) {
-    recipesEvaluator.startMatching();
-    logger.info("RECIPES", "Index", "evaluating enabled recipes", { count: recipesEvaluator.getEnabledCount() });
+    recipesEvaluator.bootAutoStart();
+    logger.info("RECIPES", "Index", "evaluating auto_start recipes", { count: recipesEvaluator.getEnabledCount() });
   } else {
     logger.info("RECIPES", "Index", "recipe system disabled (RECIPES_ENABLED not set)");
   }

@@ -1323,9 +1323,16 @@
                         } else {
                             buttons = '<button class="danger" data-action="disable" data-id="' + s.id + '">Disable</button>';
                         }
+                        // 38B: auto_start = survive restart. Only meaningful on an
+                        // enabled row; disabled rows show it greyed so the state is
+                        // visible without hiding it.
+                        const auto = !!s.auto_start;
+                        buttons += '<button data-action="auto-start" data-id="' + s.id + '" data-on="' + (auto ? '1' : '0') + '"' +
+                            (s.status === 'enabled' ? '' : ' style="opacity:0.45;"') + ' title="Load this strategy automatically on next boot (requires enabled)">' +
+                            (auto ? 'Auto-start: ON' : 'Auto-start: OFF') + '</button>';
                         buttons += '<button data-action="export" data-id="' + s.id + '">Export</button>';
                         buttons += '<button data-action="edit" data-id="' + s.id + '">Edit</button>';
-                        return '<div class="strategy-item" data-id="' + s.id + '" data-status="' + s.status + '">' +
+                        return '<div class="strategy-item" data-id="' + s.id + '" data-status="' + s.status + '" data-auto-start="' + (auto ? 1 : 0) + '">' +
                             '<span><span class="strategy-name">' + (s.name || s.id) + '</span> <span class="status status-' + s.status + '">' + s.status + '</span></span>' +
                             '<span>' + buttons + '</span></div>';
                     }).join('');
@@ -1363,6 +1370,7 @@
                 else if (action === 'export') exportStrategy(id);
                 else if (action === 'enable') enableStrategy(id);
                 else if (action === 'disable') disableStrategy(id);
+                else if (action === 'auto-start') toggleAutoStart(id, btn.dataset.on !== '1');
                 return;
             }
             const item = e.target.closest('.strategy-item');
@@ -1415,6 +1423,22 @@
             const res = await fetch('/strategies/' + id + '/disable', { method: 'POST' });
             const data = await res.json();
             if (data.ok) loadStrategies();
+        }
+
+        // 38B: flips auto_start. Takes effect at next boot (bootAutoStart
+        // loads only enabled AND auto_start=1 rows) — the running matcher
+        // is untouched, same as the server-side route.
+        async function toggleAutoStart(id, on) {
+            try {
+                const res = await fetch('/strategies/' + id + '/auto-start', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ auto_start: on })
+                });
+                const data = await res.json();
+                loadStrategies();
+                if (data.ok) loadSwarmStatus();
+            } catch (e) { /* list refresh keeps the truth */ }
         }
 
         function setWindow(hours) {
@@ -1749,7 +1773,10 @@
                         '</div>' +
                         (data.matching ?
                         '<p style="margin-top:8px;font-size:0.8em;color:#888;">' + data.recipes_enabled + ' enabled strategies. Recipe matching is the entry gate — candidates must match an enabled strategy to buy.</p>' :
-                        '<p style="margin-top:8px;font-size:0.8em;color:#888;">' + data.recipes_enabled + ' enabled strategies. Recipe matching off — using hardcoded mig_edge gates.</p>');
+                        '<p style="margin-top:8px;font-size:0.8em;color:#888;">' + data.recipes_enabled + ' enabled strategies. Recipe matching off — mig_edge buys nothing (38b: no strategy, no buy; the hardcoded fallback is deleted).</p>') +
+                        (data.auto_start_count === null ? '' :
+                        '<p style="margin-top:4px;font-size:0.8em;color:' + (data.auto_start_count > 0 ? '#3dd68c' : '#ff9800') + ';">' +
+                        data.auto_start_count + ' strategies auto-start on next boot' + (data.auto_start_count === 0 ? ' — the desk would boot DARK for mig_edge.' : '.') + '</p>');
                 }
             } catch (e) {
                 document.getElementById('swarm-status').innerHTML = '<p class="error">Error: ' + e.message + '</p>';

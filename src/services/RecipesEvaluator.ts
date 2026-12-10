@@ -40,6 +40,19 @@ export class RecipesEvaluator {
 
   constructor() {}
 
+  // 38B: boot path. Only auto_start=1 enabled recipes are loaded — the
+  // locked decision is "recipes are not auto-enabled on restart; if none
+  // auto-start, the desk boots dark." Scoping lives in loadEnabledRecipes
+  // (one visibility point, see STATUS.md 38b Deviations).
+  bootAutoStart() {
+    this.matching = true;
+    this.enabledCount = this.reloadEnabled({ requireAutoStart: true }).length;
+    logger.info("RECIPES", "bootAutoStart", "Recipe evaluation enabled for auto_start strategies", { count: this.enabledCount });
+  }
+
+  // Manual/explicit start (UI /swarm/start): the full enabled set, the
+  // operator is turning matching on by hand — auto_start does not gate an
+  // explicit on-switch.
   startMatching() {
     this.matching = true;
     this.enabledCount = this.reloadEnabled().length;
@@ -69,9 +82,9 @@ export class RecipesEvaluator {
     return this.enabledCount;
   }
 
-  private reloadEnabled(): any[] {
+  private reloadEnabled(opts: { requireAutoStart?: boolean } = {}): any[] {
     try {
-      return loadEnabledRecipes();
+      return loadEnabledRecipes(opts);
     } catch (e: any) {
       logger.error("RECIPES", "loadEnabledRecipes", "Failed to load enabled recipes", { error: e.message });
       return [];

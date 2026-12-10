@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "name": "mig-edge-v1",
+  "sources": ["mig_edge"],
+  "gates": [
+    { "field": "liq_usd", "op": "gte", "value": 25000 },
+    { "field": "liq_usd", "op": "lte", "value": 100000 },
+    { "field": "holders", "op": "gte", "value": 500 },
+    { "field": "top10", "op": "present" },
+    { "field": "creator_close", "op": "present" }
+  ],
+  "exits": {},
+  "entry_delay_sec": 300,
+  "size_sol": 0.75,
+  "meta": {
+    "import": "draft",
+    "description": "38b seed mirroring the DELETED 30a hardcoded fallback (locked decision 'fallback death'): liquidity 25k-100k + 500 holders + top10/creator present = the exact legacy filter constants (MIN_LIQUIDITY/MAX_LIQUIDITY/MIN_HOLDERS, still used insert-side by the watcher); entry_delay_sec=300 replaces the hardcoded 5-min cool-off; size_sol=0.75 replicates the fallback's executeBuy conviction parameter (NOTE: that parameter scales MAX_TRADE_SIZE_SOL via clamp(0.5,1.25,conviction) — it is NOT 0.75 SOL); exits={} keeps PositionManagerService on env exits, identical to the fallback's loadRecipeById-miss behavior. Import via the draft flow (meta.import=draft), then ENABLE and flip auto_start in the UI to restore buying power across restarts. NOT auto-inserted: recipes.db is gitignored, fresh db = dark desk by design."
+  }
+}

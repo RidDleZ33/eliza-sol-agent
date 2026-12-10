@@ -11,14 +11,25 @@ import { recipesEvaluator, type CandidateFacts } from "../RecipesEvaluator.ts";
 const SOURCE = "mig_edge";
 const ENDPOINT = "https://openapi.gmgn.ai/v1/trenches";
 const COOLDOWN_MS = 5 * 60 * 1000;
-const MIN_LIQUIDITY = 25000;
 const DEFAULT_REBUY_COOLDOWN_SEC = 1800;
+// 38B: the fallback's `tradeSize = 0.75` const died with the fall-through
+// (locked decision "fallback death" — see maybeBuy). MIN_LIQUIDITY/
+// MAX_LIQUIDITY/MIN_HOLDERS SURVIVE: measured readers are the LEGACY
+// watchlist-insert filters in poll() + recheckPending(), not the buy path.
+// Removing them means removing the legacy insert filter, which gates what
+// feeds the watchlist (-> committee path) while matcher is OFF (the live
+// state). 40a deletes them when the watcher becomes a plan-driven candidate
+// emitter. Their numbers are mirrored in the mig-edge-v1 seed so the enabled
+// recipe path reproduces the old filter when recipes are turned on.
+const MIN_LIQUIDITY = 25000;
 const MAX_LIQUIDITY = 100000;
 const MIN_HOLDERS = 500;
 
-// Phase 18A/24G: Majority-migration edge with live buy.
-// Filter: top 10 and creator status present, liquidity $25k-$100k, 500+ holders.
-// Inserted into watchlist and routed to executeBuy (paper or live based on mode).
+// Phase 18A/24G: Majority-migration edge.
+// Legacy filter (insert-side only since 38b): top 10 and creator status
+// present, liquidity $25k-$100k, 500+ holders.
+// Inserted into watchlist; buys ONLY through a matching enabled recipe
+// (38b: no strategy, no buy — the 30a hardcoded fall-through is dead).
 
 interface PendingItem {
   mint: string;
@@ -412,52 +423,64 @@ export class MigrationEdgeWatcher implements IngestionWatcher {
       }
     }
 
-    // PHASE 30A: When recipes are enabled and there are enabled recipes,
-    // no recipe match means no buy (gate). Otherwise fall through to
-    // the hardcoded path so the desk does not go dark during the switch.
-    // 38A: the fall-through is a strategy too — name it instead of leaving
-    // strategy_id undefined (30a = when this path was introduced). The
-    // recipe-match branch below overwrites with the real recipe id.
-    // PositionManagerService.loadRecipeById(miss) -> env exits, so the
-    // sentinel changes exit behavior exactly like undefined did.
-    let strategyId: string | undefined = "hardcoded:30a-fallback";
-    let tradeSize = 0.75;
-    if (facts && recipesEvaluator.isMatching()) {
-      const enabledCount = recipesEvaluator.getEnabledCount();
-      if (enabledCount > 0) {
-        const candidate: CandidateFacts = {
-          mint,
-          symbol,
-          source: SOURCE,
-          liq_usd: facts.liq_usd,
-          holders: facts.holders,
-          top10_rate: facts.top10_rate,
-          creator_status: facts.creator_status,
-          nuke_ratio: facts.nuke_ratio,
-          // 37A-2: forward the pool-age fields or the WIRE-LIVE gate dies
-          // at this whitelist before evaluateCandidate ever sees them.
-          pool_created_at_ms: facts.pool_created_at_ms,
-          pool_age_sec: facts.pool_age_sec,
-          vol_1h: facts.vol_1h,
-          source_clock_ms: facts.source_clock_ms,
-        };
+    // PHASE 38B (locked decision "fallback death"): the PHASE 30A hardcoded
+    // fall-through is DEAD. It bought 0.75-SOL-labeled positions with no
+    // strategy whenever the recipe path was inactive (facts absent, matcher
+    // off, or zero enabled recipes). "No strategy, no buy" now holds on
+    // every path: log the reason and return. Consequence (measured at 38a
+    // review and recorded in STATUS.md): with recipes OFF live, this source
+    // buys NOTHING — dark-by-design until RECIPES_ENABLED=1 at the launcher
+    // AND an auto_start/enabled recipe imports (mig-edge-v1 seed).
+    // The `hardcoded:30a-fallback` sentinel's ONLY writer died here; the
+    // string stays in fixtures + ledger because historic position rows
+    // reference it (append-only attribution).
+    //
+    // The evaluateCandidate call is hoisted out of the old
+    // `facts && isMatching() && enabledCount > 0` nesting — same inputs,
+    // same result shape (evaluateCandidate gates on matching itself).
+    const candidate: CandidateFacts = {
+      mint,
+      symbol,
+      source: SOURCE,
+      liq_usd: facts?.liq_usd,
+      holders: facts?.holders,
+      top10_rate: facts?.top10_rate,
+      creator_status: facts?.creator_status,
+      nuke_ratio: facts?.nuke_ratio,
+      // 37A-2: forward the pool-age fields or the WIRE-LIVE gate dies
+      // at this whitelist before evaluateCandidate ever sees them.
+      pool_created_at_ms: facts?.pool_created_at_ms,
+      pool_age_sec: facts?.pool_age_sec,
+      vol_1h: facts?.vol_1h,
+      source_clock_ms: facts?.source_clock_ms,
+    };
 
-        const matches = recipesEvaluator.evaluateCandidate(candidate);
-        const passing = matches.filter(m => m.pass);
+    const matches = recipesEvaluator.evaluateCandidate(candidate);
+    const passing = matches.filter(m => m.pass);
 
-        if (passing.length > 0) {
-          strategyId = passing[0].recipeId;
-          if (passing[0].sizeSol !== undefined) {
-            tradeSize = passing[0].sizeSol;
-          }
-          logger.info("RECIPES", "maybeBuy", "candidate matched recipe", { mint, symbol, strategyId, size: tradeSize });
-        } else {
-          const failReasons = matches.map(m => m.reasons.join(";")).join("|");
-          logger.info("RECIPES", "maybeBuy", "no recipe match", { mint, symbol, reasons: failReasons });
-          return;
-        }
+    if (passing.length === 0) {
+      // Two dead paths collapse here: matcher off / zero enabled recipes ->
+      // matches == [] (evaluateCandidate's own gates) -> reason=no_strategy;
+      // recipes on but nothing matches -> fails carry per-recipe reasons.
+      if (matches.length === 0) {
+        logger.info("INGESTION", this.name, "skip", { mint, reason: "no_strategy" });
+      } else {
+        const failReasons = matches.map(m => m.reasons.join(";")).join("|");
+        logger.info("RECIPES", "maybeBuy", "no recipe match", { mint, symbol, reasons: failReasons });
       }
+      return;
     }
+
+    const strategyId = passing[0].recipeId;
+    // NOTE (measured 38b): executeBuy's 3rd parameter is a CONVICTION score,
+    // not a SOL amount — size = MAX_TRADE_SIZE_SOL * clamp(0.5, 1.25,
+    // conviction) (TradeExecutionService.ts:700-706). The dead fallback
+    // passed 0.75 there (=> 0.0525 SOL at .env MAX_TRADE_SIZE_SOL=0.07, NOT
+    // 0.75 SOL). A recipe's size_sol therefore scales the same conviction
+    // formula; it does not pin a SOL amount. Unchanged semantics, recorded
+    // so the seed's 0.75 is not mistaken for SOL.
+    const tradeSize = passing[0].sizeSol !== undefined ? passing[0].sizeSol : 0.75;
+    logger.info("RECIPES", "maybeBuy", "candidate matched recipe", { mint, symbol, strategyId, size: tradeSize });
 
     try {
       const result = await tradeExecutionService.executeBuy(

@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { RecipeSchema } from "../recipes/schema.ts";
-import { upsertRecipe, setRecipeStatus } from "../recipes/db.ts";
+import { upsertRecipe, setRecipeStatus, setRecipeAutoStart } from "../recipes/db.ts";
 import { recipesEvaluator } from "../services/RecipesEvaluator.ts";
 import { can } from "../entitlements/tier.ts";
 import { existsSync, readFileSync, writeFileSync } from "fs";
@@ -219,7 +219,8 @@ app.get("/strategies", (c) => {
     }
     const Database = require("better-sqlite3");
     const d = new Database(db);
-    const rows = d.prepare("SELECT id, name, status, updated_at FROM strategies ORDER BY updated_at DESC").all();
+    // 38B: auto_start rides the list so the UI can render the boot toggle.
+    const rows = d.prepare("SELECT id, name, status, auto_start, updated_at FROM strategies ORDER BY updated_at DESC").all();
     d.close();
     return c.json({ ok: true, strategies: rows });
   } catch (e: any) {
@@ -360,6 +361,26 @@ app.post("/strategies/:id/disable", (c) => {
     setRecipeStatus(id, "draft");
     recipesEvaluator.restartMatching();
     return c.json({ ok: true, id, status: "draft" });
+  } catch (e: any) {
+    return c.json({ ok: false, error: e.message }, 500);
+  }
+});
+
+// 38B: auto_start toggle — persists the strategy across restarts.
+// No restartMatching(): the flag scopes the BOOT load (bootAutoStart) only;
+// the running matcher was started explicitly and keeps enabled-set
+// semantics until restart (see STATUS.md 38b Deviations for the scoping
+// measurement). Takes effect at next boot.
+app.post("/strategies/:id/auto-start", async (c) => {
+  if (!can("manage_strategies")) {
+    return c.json({ ok: false, error: "requires manage_strategies entitlement" }, 403);
+  }
+  const id = c.req.param("id");
+  try {
+    const body = await c.req.json().catch(() => ({} as any));
+    const on = body.auto_start === undefined ? true : !!body.auto_start;
+    setRecipeAutoStart(id, on ? 1 : 0);
+    return c.json({ ok: true, id, auto_start: on });
   } catch (e: any) {
     return c.json({ ok: false, error: e.message }, 500);
   }
@@ -534,11 +555,29 @@ ensureTapeRunning();
 
 // Swarm status
 app.get("/swarm/status", (c) => {
+  // 38B: auto_start_count answers "what will this desk do on next boot?"
+  // — the honest dark-vs-live indicator now that no fallback buy exists.
+  let auto_start_count: number | null = null;
+  try {
+    const db = join(process.cwd(), ".eliza", "recipes.db");
+    if (existsSync(db)) {
+      const Database = require("better-sqlite3");
+      const d = new Database(db, { readonly: true, fileMustExist: true });
+      const row = d.prepare("SELECT COUNT(*) AS n FROM strategies WHERE status = 'enabled' AND auto_start = 1").get() as any;
+      d.close();
+      auto_start_count = row ? Number(row.n) : 0;
+    } else {
+      auto_start_count = 0;
+    }
+  } catch {
+    auto_start_count = null; // pre-38b schema or db unavailable — UI hides it
+  }
   return c.json({
     ok: true,
     process: "running",
     matching: recipesEvaluator.isMatching(),
     recipes_enabled: recipesEvaluator.getEnabledCount(),
+    auto_start_count,
     dry_run: process.env.DRY_RUN === "1",
   });
 });

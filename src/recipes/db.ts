@@ -5,7 +5,10 @@ import type { Recipe } from "./schema.ts";
 import { compileRecipe, type CompiledRecipe } from "./compile.ts";
 
 const DB_DIR = join(__dirname, "../../.eliza");
-const DB_PATH = join(DB_DIR, "recipes.db");
+// 38B: optional path override so fixtures drive the SHIPPED migration/read
+// code against a temp db (DEV-PROCESS v1.2). Production sets nothing and
+// keeps the .eliza path. Read once at import — set the env before importing.
+const DB_PATH = process.env.RECIPES_DB_PATH || join(DB_DIR, "recipes.db");
 
 let db: Database.Database | null = null;
 
@@ -24,9 +27,21 @@ function getDb(): Database.Database {
         compiled_json TEXT NOT NULL,
         status TEXT NOT NULL DEFAULT 'draft',
         created_at INTEGER NOT NULL,
-        updated_at INTEGER NOT NULL
+        updated_at INTEGER NOT NULL,
+        auto_start INTEGER NOT NULL DEFAULT 0
       )
     `);
+    // 38B additive migration for pre-existing dbs (PRAGMA-guarded, same
+    // pattern as src/tape/decisions.ts). DEFAULT 0: a pre-38b table gains
+    // the column and every existing row starts NOT auto-starting — the
+    // locked decision is "it is not auto-enabled on restart"; the desk
+    // boots dark unless the operator opts a strategy in via the UI.
+    const cols = new Set(
+      (db.prepare("PRAGMA table_info(strategies)").all() as any[]).map((c: any) => c.name)
+    );
+    if (!cols.has("auto_start")) {
+      db.exec("ALTER TABLE strategies ADD COLUMN auto_start INTEGER NOT NULL DEFAULT 0;");
+    }
   }
   return db;
 }
@@ -64,15 +79,26 @@ export function upsertRecipe(id: string, recipe: Recipe, status = "draft") {
   );
 }
 
-export function loadEnabledRecipes() {
+// 38B scoping (locked in STATUS.md 38b Deviations — measurement-forced
+// choice): `auto_start` gates WHICH enabled recipes the evaluator ever
+// sees, i.e. it scopes this loader, not a separate buy-permission check.
+// One visibility point means status flips, matching start, evaluation and
+// counts can never disagree. requireAutoStart=true is the boot path
+// (bootAutoStart + /swarm/status auto count); the manual /swarm/start path
+// uses the full enabled set (operator override).
+export function loadEnabledRecipes(opts: { requireAutoStart?: boolean } = {}) {
   const d = getDb();
+  const where = opts.requireAutoStart
+    ? "WHERE status = 'enabled' AND auto_start = 1"
+    : "WHERE status = 'enabled'";
   const rows = d.prepare(
-    `SELECT id, recipe_json, compiled_json FROM strategies WHERE status = 'enabled'`
+    `SELECT id, recipe_json, compiled_json, auto_start FROM strategies ${where}`
   ).all();
   return rows.map((row: any) => ({
     id: row.id,
     recipe: JSON.parse(row.recipe_json),
     compiled: hydrateCompiled(row),
+    autoStart: row.auto_start,
   }));
 }
 
@@ -104,6 +130,15 @@ export function hydrateCompiled(row: any): CompiledRecipe {
 export function setRecipeStatus(id: string, status: string) {
   const d = getDb();
   d.prepare("UPDATE strategies SET status = ? WHERE id = ?").run(status, id);
+}
+
+// 38B: auto_start toggle (web UI owns the flag; upsertRecipe deliberately
+// never touches the column, so edits preserve it and new rows default 0).
+// Takes effect at next boot (bootAutoStart) — the running matcher was
+// started explicitly and keeps its full-enabled-set semantics.
+export function setRecipeAutoStart(id: string, autoStart: number) {
+  const d = getDb();
+  d.prepare("UPDATE strategies SET auto_start = ? WHERE id = ?").run(autoStart ? 1 : 0, id);
 }
 
 export function loadRecipeById(id: string) {
