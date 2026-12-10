@@ -25,8 +25,12 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
   `phase-11a2-dex-pa-fallback` is 2026-09-30 (abandoned era). If a second
   agent touched 38c mid-session, its output was overwritten by my
   full-file fixture rewrites — the surviving committed state is coherent
-  AND load-bearing (fixture failed 5/6 against pre-seam code, passes 6/6
-  against the seam). No repair commit needed; nothing was mangled.
+  AND load-bearing (fixture failed 3/6 against pre-seam code — CORRECTED at
+  the 38c architect review: the "5/6" written here was a miscount; the close
+  entry's "the 3 seam-targeting tests FAILED" is right and was re-measured
+  independently in the 38c review section, and the 3 unchanged-behavior tests
+  correctly pass against BOTH evaluator versions). Passes 6/6 against the seam.
+  No repair commit needed; nothing was mangled.
 - **38c close (2026-12-10), last-green sha 9477ab7:** `bun test` **218 pass /
   0 fail** (567 expects,
   29 files) — re-measured live on the final tree (twice). Baseline (38b) was
@@ -1504,13 +1508,88 @@ its 38b-review amendment about no_strategy liveness); commit
 Secrets never in diffs. Architect review of 38c before the next prompt runs.
 ```
 
-## NEXT-PROMPT — 39a (OPERATIVE after the 38c architect review; regenerated at the 38c close 2026-12-10)
+## 38c architect review (2026-12-10, post-close; 9477ab7 + a133be6 + a6c4ef0 + 5795161 audited)
+
+- **PASS on the locked decision + the seam.** `git show 9477ab7` = 3 files, and
+  the src diff is EXACTLY the prescribed seam and nothing else: a
+  `private requireAutoStart = false` field, `bootAutoStart` sets it true,
+  `startMatching`/`restartMatching` clear it in lockstep with their counts, and
+  `evaluateCandidate` threads it into `reloadEnabled` — `reloadEnabled` stays
+  the ONE visibility point (the 38b Deviations rationale untouched). Default
+  scope is unscoped, so a bare `new RecipesEvaluator()` (and the
+  recipes-evaluator.test.ts shape) behaves exactly as before — proven by the 3
+  unchanged-behavior tests passing against BOTH evaluator versions.
+- **Anti-vacuity re-measured personally (the load-bearing fixture claim):
+  restored the pre-38c evaluator (`git checkout 3f84b2d --
+  src/services/RecipesEvaluator.ts`) and ran the composition fixture → 3 pass /
+  3 fail, the failures exactly on the seam-targeting tests (:216 names the
+  boot→restart leak). Restored HEAD → 218/0, tree clean.** The fixture is
+  genuinely load-bearing. This also resolves the ledger's internal
+  contradiction (5/6 in the audit line vs 3 in the close): the measurement says
+  3, so the audit line is now corrected above.
+- **Fixture quality: above the v1.2 bar.** Drives the shipped loader AND the
+  shipped evaluator through the seam — mock.module wraps a real db.ts instance
+  on a temp file, so only the module BINDING is mocked while the auto_start
+  filter and every gate run real shipped code; asserts recipeId LISTS (not
+  counts); asserts enabledCount/candidate agreement, the exact disagreement that
+  defined the P1; operator db never written; afterAll reinstalls the real
+  exports. Records two NEW Bun 1.4.2 findings worth keeping: `?query` does NOT
+  propagate into a module's internal relative imports, and `mock.module` does
+  NOT rebind already-loaded consumers (the first draft leaked the OPERATOR db —
+  count 1 = runner_delay — which is how the constraint was discovered).
+- **Stronger end-to-end proof than the ledger's own (new this review): probed
+  the shipped evaluator against a temp copy of the REAL operator recipes.db —
+  `bootAutoStart` → count=1 → `evaluateCandidate` returned ONLY
+  `recipe:mig_edge_runner_delay:true`; `startMatching` → count=3 → all three
+  (test_holders_high, test_liq_range, runner_delay). Boot count and
+  per-candidate load agree on production data, including the legacy bare-id
+  rows. Pre-38c that first line returned 3 matches (the P1).**
+- **Manglement re-verified independently (the user-flagged question):** reflog
+  since e24904c shows only my own chain (9477ab7 → a133be6 → a6c4ef0 → 5795161,
+  no foreign commit/reset); `stash@{0}` is **2026-09-17** on base f04a6af with
+  **zero** src/tests files (`git stash show --name-only | grep -c '^src/|^tests/'`
+  = 0 — old .eliza db binary churn); `origin/phase-11a2-dex-pa-fallback` tip is
+  **2026-09-30** (abandoned era). Port 3100 free; only tape (53) + desk (6509)
+  running; pidfile holds 6509; /health ok; secrets grep of the pushed range = 0
+  hits. The PASS-with-no-repair conclusion stands, and correctly needed no
+  ledger commit — though the phase made one anyway for the HEAD pointer, which
+  is legitimate.
+- **Numbers re-measured:** 218/0 (567 expects, 29 files), delta from 38b's 212/0
+  (547, 28) fully accounted by the one new file; build 1,670,878 B = 1.67 MB
+  (byte-exact claim confirmed); live desk `RECIPES_ENABLED=0` in the launcher
+  environ, `/swarm/status` → `matching:false, recipes_enabled:0,
+  auto_start_count:1`; ZERO new positions since the 05:51:14 reload.
+- **Confirms the LIVE DRIFT thread's stakes with a stronger probe (auto_start
+  was all-0 at the 38b review; operator `recipe:mig_edge_runner_delay` now
+  carries auto_start=1):** the drift thread already names the consequence (one
+  `RECIPES_ENABLED=1` relaunch from real buys) and this review agrees — what is
+  NEW here is that the scoped behavior was verified against the REAL operator
+  db's row set, not a zeroed VACUUM copy: boot sees exactly runner_delay,
+  operator-start sees all 3 including the legacy bare-id rows. That is the
+  closest thing to a dress rehearsal of the flip available without touching
+  money state, and it passes.
+- **Minor undercount (snapshot drift, corrected):** the close said the side desk
+  left "2 DRY paper buys"; the shared operator watchlist.db in fact carries 4
+  runner_delay rows in that window — QDOGE+QOGE @04:14:28 and QOGE+RUMORS
+  @04:52:58, all CLOSED at 0.0525 SOL. Paper-only, attribution correct, harmless
+  — the number was read after boot #1 only.
+- **Ops note for the next session:** my anti-vacuity probe temporarily reverted
+  src/RecipesEvaluator.ts on the checkout the live desk watches, so the desk
+  hot-reloaded pre-38c code for ~14 s (markers 05:50:50/05:51:03) before I
+  restored HEAD (marker 05:51:14). Zero buys in the window (recipes OFF) —
+  recorded so a future reviewer seeing those markers does not read them as
+  manglement. Probe pattern is safe while RECIPES_ENABLED=0; do NOT do it after
+  the flip.
+
+## NEXT-PROMPT — 39a (OPERATIVE; amended at the 38c architect review 2026-12-10)
 
 ```
 CONTEXT: eliza-sol-agent, Bun repo at /home/user/eliza-sol-agent, branch master.
 Read STATUS.md first — Decisions + open threads are binding. HEAD = the
-a133be6/a6c4ef0 ledger follow-ups on top of the 9477ab7 close (all
-ledger-only, suite green at each); bun test = 218/0 (567 expects, 29 files). CAUTION (measured
+38c architect-review commit (ledger-only; PASS with corrections — see the
+"38c architect review" section) on top of the 5795161/a6c4ef0/a133be6
+follow-ups on the 9477ab7 close, all ledger-only, suite green at each;
+bun test = 218/0 (567 expects, 29 files). CAUTION (measured
 37c, reconfirmed 38b+38c): the live desk (PID 6509, paper mode) runs
 `bun --watch` on THIS checkout — every src save hot-reloads it. Live-window
 log greps MUST read swarm.log.1 (log-handle drift, open thread — swarm.log
@@ -1519,9 +1598,14 @@ with /tmp/ridsolbot.pid moved aside then restored (Telegram 409 while both
 desks poll = benign; kill the side desk and prove 3100 free before close).
 NEW 38c CAUTION: RECIPES_DB_PATH scopes recipes.db ONLY — watchlist.db,
 tape day files and Telegram are SHARED, so a side desk that reaches
-maybeBuy writes paper positions into the operator book (38c did: 2 rows,
-recorded). Park the watcher (INGEST_MIGRATION_EDGE=false) if the audit
-smoke must not touch money state. Tape daemon independent — never restart
+maybeBuy writes paper positions into the operator book (38c did: 4 rows —
+QDOGE+QOGE @04:14:28, QOGE+RUMORS @04:52:58, all CLOSED at 0.0525 SOL; the
+ledger's earlier "2" was read after boot #1 only). Park the watcher
+(INGEST_MIGRATION_EDGE=false) if the audit smoke must not touch money state.
+38c-REVIEW OPS NOTE: reload markers 05:50:50 + 05:51:03 in swarm.log.1 are MY
+anti-vacuity probe briefly running pre-38c src on the watched checkout (14 s,
+zero buys, restored at 05:51:14) — not manglement; and do NOT revert src/ on
+this checkout to run fixture probes once RECIPES_ENABLED is 1. Tape daemon independent — never restart
 from tests.
 
 MEASUREMENTS FROM 38c (trust, re-verify cheaply): the auto_start scope now
@@ -1533,7 +1617,8 @@ enabled + auto_start=1 (drift, see open thread — a RECIPES_ENABLED=1
 relaunch is one step from real buys through it; do not re-claim "all
 enabled rows auto_start=0" without checking). The flip smoke measured:
 dark boot (all 0) -> count 0 + zero evaluations; one row flipped -> count 1
-+ ONLY that row evaluated (2 DRY buys through gates that let it pass). Bun
++ ONLY that row evaluated (the flip's DRY paper buys, 4 rows total, landed in
+the SHARED operator book — see the CAUTION). Bun
 mock.module wiring for db.ts-backed fixtures is now fully documented in
 Deviations (?query non-propagation + load-time binding) — reuse the
 auto-start-scope-composition.test.ts order verbatim.
