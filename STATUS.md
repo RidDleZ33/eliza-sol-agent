@@ -8,7 +8,8 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
 `RECORDER_SCHEMA.MD`.
 
 ## Last verified green
-- **38c close (2026-12-10):** `bun test` **218 pass / 0 fail** (567 expects,
+- **38c close (2026-12-10), last-green sha 9477ab7:** `bun test` **218 pass /
+  0 fail** (567 expects,
   29 files) — re-measured live on the final tree (twice). Baseline (38b) was
   212/0 (547, 28); delta = +6 tests / +20 expects / +1 file
   (`tests/auto-start-scope-composition.test.ts`), fully accounted. `bun run
@@ -1488,8 +1489,8 @@ Secrets never in diffs. Architect review of 38c before the next prompt runs.
 
 ```
 CONTEXT: eliza-sol-agent, Bun repo at /home/user/eliza-sol-agent, branch master.
-Read STATUS.md first — Decisions + open threads are binding. HEAD = the 38c
-close commit; bun test = 218/0 (567 expects, 29 files). CAUTION (measured
+Read STATUS.md first — Decisions + open threads are binding. HEAD = 9477ab7 +
+a ledger-only sha follow-up commit; bun test = 218/0 (567 expects, 29 files). CAUTION (measured
 37c, reconfirmed 38b+38c): the live desk (PID 6509, paper mode) runs
 `bun --watch` on THIS checkout — every src save hot-reloads it. Live-window
 log greps MUST read swarm.log.1 (log-handle drift, open thread — swarm.log
