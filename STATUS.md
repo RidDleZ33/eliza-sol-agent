@@ -8,6 +8,35 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
 `RECORDER_SCHEMA.MD`.
 
 ## Last verified green
+- **39a close (2026-12-10), last-green sha = this commit (rev-parse HEAD
+  is the check):** `bun test` **222 pass / 0 fail** (580 expects, 30 files)
+  — re-measured live on the final tree (twice). Baseline (38c) was 218/0
+  (567, 29); delta = +4 tests / +13 expects / +1 file
+  (`tests/web-knob-wiring.test.ts`), fully accounted. `bun run build`
+  **1,684,287 B = 1.68 MB — NEW BASELINE** (was 1,670,878; +13.4 KB = the
+  tape/backtest subgraph now bundles through ai.ts's dynamic import — the
+  sample_tape path fix pulled it in; every future phase compares against
+  1.68 MB). **Anti-vacuity:** the fixture ran RED against the pre-fix tree
+  before the fixes landed (1 pass / 3 fail: the dry_run field still
+  returned false, sample_tape still `Cannot find module`, ConfigService.set
+  still threw `ReferenceError: logger is not defined`) — all 3 shipped
+  one-line fixes are load-bearing. **Live desk (PID 6509, never restarted
+  by me — `bun --watch` hot-reloaded at 07:15:02 + 07:17:00,
+  `Scheduling Gamma` markers):** `/health` ok throughout; `GET
+  /swarm/status` flipped `{dry_run:false}` (measured pre-fix, the FAKE
+  reading) → `{dry_run:true}` post-fix = execution truth (paper);
+  `POST /ai/tools/sample_tape` pre-fix `{ok:false,errors:["Cannot find
+  module '../../tape/backtest.ts'…]"}` (reproduced live) → post-fix
+  `{ok:true,result:{ok:true,n:8,median:-0.2548,green:2,rugs:3,rug_rate:0.375}}`
+  — both web fixes observed on production, not just fixtures. Operator dbs:
+  recipes.db untouched (readonly probes only); watchlist.db gained ONE
+  honest side effect — `config_settings SLIPPAGE_BPS=50` written by the
+  shipped-setter fixture (value = shipped default; the row persists,
+  see Deviations). Desk posture re-measured: matching:false,
+  recipes_enabled:0 (RECIPES_ENABLED=0 supervisor env), auto_start_count:0
+  — **LIVE DRIFT vs the 38c entry: `recipe:mig_edge_runner_delay`
+  auto_start is back to 0** (operator UI toggle between sessions;
+  3 enabled rows, all 0 — dark again, see drift thread update).
 - **38c POST-HOC AUDIT (2026-12-10, user-flagged: suspected second agent
   mid-phase): NO MANGLEMENT.** Re-verified from the committed state: tree
   clean; `git diff e24904c..9477ab7 -- src/` = the 38c seam ONLY (field +
@@ -262,7 +291,7 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
 - Existing invariants stand: code owns money, one executor, one exit engine
   (`PositionManagerService`), tape append-only, ElizaOS off the hot path.
 
-## Current phase: 39a — web-only audit of env-only knobs — OPERATIVE (amended at the 38c architect review 2026-12-10); 38c CLOSED green + review PASS with 2 numeric corrections (5/6→3/6, 2→4 paper buys); 38b CLOSED green + review PASS-with-defect (its P1 closed by 38c); 38a CLOSED green + review PASS (attribution live); 37c CLOSED green (heuristic scorer) <!-- superseded heading 2026-12-10: 38c CLOSED green, review PENDING — see the 38c architect review section -->
+## Current phase: 39a CLOSED green (2026-12-10) — knob audit + decision table below ("39a knob audit"); 39b prompt regenerated at this close, becomes OPERATIVE after the 39a architect review (protocol: review gates the next prompt). 38c CLOSED green + review PASS (2 numeric corrections); 38b CLOSED green + review PASS-with-defect (P1 closed by 38c); 38a CLOSED green + review PASS; 37c CLOSED green
 
 - [x] STATUS.md ledger exists (36b-1)
 - [x] docs/DEV-PROCESS.md contract committed
@@ -359,6 +388,18 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
   (501 expects, 27 files), boot smoke + live reload measured (sentinel
   position + 13 attributed tape rows). 40a replaces the committee anchor
   with per-recipe EvaluationPlans.
+- [x] **39a**: web-only knob audit — full decision table below ("39a
+  knob audit"). Three shipped one-line fixes (the prompt's "wiring exists
+  + broken" class): /swarm/status `dry_run` now mirrors the executor gate
+  (`isDryRun() || configService DRY_RUN_MODE`) instead of raw
+  `DRY_RUN==="1"` (UI showed "Live" on a paper desk — measured); ai.ts
+  sample_tape import path `../../tape→../tape` + real return shape (was
+  permanently `Cannot find module` — reproduced live); ConfigService
+  `logger` binding (set() threw ReferenceError AFTER mutating cache+DB —
+  Telegram /set always "failed" while succeeding). Fixture:
+  `tests/web-knob-wiring.test.ts` (4) driving the shipped routes via
+  `app.request`. 222/0 (580, 30), build 1.68 MB NEW BASELINE, live-desk
+  evidence on both web fixes (see Last verified green).
 - [x] **38c**: auto_start scope holds at the per-candidate load — the
   evaluator REMEMBERS its load scope (`requireAutoStart` instance field):
   `bootAutoStart()` sets true, `startMatching()`/`restartMatching()` clear it
@@ -654,7 +695,125 @@ same delay — both measure pool age at the same clock+delay moment.
 | 40a | **Unify behind gamma** (locked decision above): `EvaluationPlan` in compiler (fact gates, beta toggle default-on, alpha ingredient on/off, conviction weights, buy_threshold, size, exits); plan-driven pipeline replaces `PENDING_ALPHA`-first state machine (`PENDING_EVAL`, beta-first, alpha conditional, gamma sole arbiter with renormalized weights); `mig_edge` watcher stops buying — feeds candidates; per-recipe weights/threshold consumed | One entry door; recipe = policy, gamma = signature |
 | 40b | Follow-through: conviction-weight + threshold param sweep wired into backtest over the now-replayable path; UI editor exposes alpha/beta toggles + weights (retire `/swarm/*` vocabulary) | Tunable per-recipe policy from :3000, verified by replay |
 
+## 39a knob audit (2026-12-10; every row measured against HEAD at close —
+greps + live-route probes; verdicts: **(a)** = UI-manageable today,
+**(b)** = move to UI in 39b, **(c)** = stays env with reason, **FAKE** =
+control surface exists but the engine never reads it, **DEAD** = key/input
+with ZERO readers. Structural note: env.ts `env` is a parse-time SNAPSHOT
+(36b-2 record) — writing process.env in-process changes nothing; only the
+ConfigService cache is hot)
+
+### A. Runtime knobs read via env.ts getters
+
+| knob | defined | who reads it (file:line) | UI today? | verdict |
+|---|---|---|---|---|
+| MAX_TRADE_SIZE_SOL | env.ts:23 (dflt 0.5; live .env 0.07) | TradeExecutionService:700 via ConfigService (boot-seeded); risk.ts:109 getter LIVE per checkBuyRisk; AdminBot /config shows | settings `max_trade_size_sol` input → settings.db — **ZERO readers = DEAD input** | **(b)** 39b: wire the dead input to the engine (or delete it); engine truth = env + ConfigService cache |
+| MAX_DEPLOYED_SOL | env.ts:24 | risk.ts:113 getter LIVE per checkBuyRisk | none | **(b)** |
+| MAX_DAILY_LOSS_SOL | env.ts:25 | risk.ts:117 getter LIVE | none | **(b)** |
+| KILL_SWITCH | env.ts:26 | risk.ts:121 getter LIVE per checkBuyRisk | none | **(b)** urgent — a kill switch needing .env edit + restart is anti-safety (snapshot means env can never hot-flip; needs a ConfigService-backed risk check) |
+| SLIPPAGE_BPS | env.ts:27 (dflt 50) | TradeExecutionService:105/382/716 via ConfigService — **HOT** (per-trade cache read); Telegram /set works (post-fix) | no web input | **(b)** web surface |
+| DRY_RUN / DRY_RUN_MODE | env.ts:100 isDryRun() memoized | TES:718 `isDryRun() \|\| config DRY_RUN_MODE`; PMS:60 ConfigService only | settings `dry_run` dropdown → settings.db — **ZERO readers = DEAD input**; /swarm/status field was FAKE (FIXED this phase); AdminBot /dryrun toggles ConfigService | **(b)** 39b owns single-source: while env DRY_RUN=true the tg toggle is ONE-WAY (TES ORs the memoized env truth — can never go LIVE); the dead dropdown should become that switch |
+| POSITION_CHECK_INTERVAL_MS | env.ts:85 (.env 5000) | PMS:40 via ConfigService — read ONCE at start() → **restart-required** (setter updates cache, timer never reschedules) | no web input | **(b)** wire + document restart, or configUpdated→reschedule |
+| TAKE_PROFIT_PCT / STOP_LOSS_PCT / TRAILING_STOP_PCT / EXIT_ATR_K / STALE_POSITION_MINUTES | env.ts:77–84 | PMS:189/200/197/191/93 via ConfigService — **HOT** per position check; recipe exits override per-position (PMS:95–280) | settings `default_tp_pct`/`default_stop_pct` inputs → **ZERO readers = DEAD** | **(b)** repoint the dead inputs at the ConfigService keys |
+| EXIT_CLOCK_SEC | env.ts:81 | PMS:124 getter LIVE (recipe `clock_sec` overrides) | settings `default_clock_sec` → **ZERO readers = DEAD** | **(b)** |
+| POOL_DROP_PCT | env.ts:82 | PMS:237 getter LIVE | none | **(b)** |
+| CLOCK_SEC_MIG_EDGE | env.ts:90 | PMS:132 getter LIVE | none | **(c)** niche per-source override |
+| STALL_SEC | **NOT in EnvSchema** (undeclared; env.ts:348 reads it anyway) | PMS:284 getter LIVE — measured: `.env:78 STALL_SEC=0` is NEVER read (key absent from snapshot) ⇒ getStallSec() returns the 45 fallback, stall exit ACTIVE though operator set OFF | none | **(b) + DEFECT**: one-line schema addition CHANGES live behavior (45s → 0=off) — own decision, not an audit drive-by |
+| INGESTION_INTERVAL_MS | env.ts:33 | SPLIT-BRAIN: watchers' scheduleNext via ConfigService (DexScreenerLatest:41/TopTrader:37/Trending:50/Phantom:34/BirdeyeNewListing:41) re-read per cycle = **HOT**; but index.ts:245 + AlphaNarrativeEvaluator:47 + IngestionManager:35 + Boosts:49/Profiles:45/MigrationEdge:74 use the env GETTER = boot-cold | no web input | **(b)** unify on ConfigService; today /set moves only half the cadences |
+| MIN_LIQUIDITY_USD | env.ts:60 | BetaContractEvaluator:73 getter LIVE; ConfigService entry = **FAKE** (AdminBot /config shows it, engine ignores) | no web input | **(b)** + resolve the fake (setter→getter's source, or delete entry) |
+| MAX_TRENDING_TOKENS / MAX_TOP_TRADERS | env.ts:29/30 | getters LIVE per poll (DexScreenerLatest:97/Trending:107/Boosts:77/Profiles:72/BirdeyeNewListing:28); WatchlistService:114–115 boot-cache; ConfigService entries **FAKE** | none | **(b)** |
+| WALLET_MIRROR_INTERVAL_MS | env.ts:58 | WalletMirrorService:47/50 getter LIVE per loop; ConfigService entry **FAKE** | none | **(b)** |
+| JITO_TIP_LAMPORTS / JITO_SELL / PRIORITY_FEE_MAX_LAMPORTS | env.ts:64–66 | TES:191 / TES:187 / jupiterApi getter LIVE; ConfigService JITO entry **FAKE** | none | **(c)** tx-plumbing until a bundle UI exists |
+| LOG_LEVEL + 11 LOG_LEVEL_* | ConfigService only | LoggerService:37/47 per-call getString = **HOT**; setters = AdminBot /config only | no web input | **(a)** via Telegram; web surface = 39b option |
+| MAX_CONCURRENT_POSITIONS | env.ts:67 | TES:690 + WatchlistService:1239 via ConfigService = **HOT** | no web input | **(b)** |
+| TAPE_RETAIN_DAYS / TAPE_KEEPALIVE_HOURS / TAPE_DECISIONS | env.ts:86–88 | tape/filelist.ts:5, tape/recorder.ts:16, tape/pollers/dexscreener.ts:13, tape/decisions.ts:7 — getters, LIVE but in the **tape daemon** (separate process, separate snapshot) | none | **(c)** — desk UI can't hot-set another process's snapshot |
+
+### B. ConfigService plane — structural findings
+
+- **Boot seeding is one-way:** constructor seeds the cache from env getters;
+  `config_settings` is WRITTEN by set()/setString() but NEVER read back at
+  boot (grep: only WatchlistService.ts:328 CREATE). Persisted overrides die
+  at every restart — the persistence is a lie until 39b loads it (live
+  table today: DRY_RUN_MODE=true, SLIPPAGE_BPS=50 — the latter written by
+  this phase's fixture).
+- **ORPHAN keys (zero consumers anywhere; AdminBot /config LISTS them, so
+  operators tune phantoms):** MIN_TRADER_PNL_USD (TopTraderWatcher never
+  reads), MIN_NARRATIVE_SCORE (pre-37c LLM-era), ALPHA_EVAL_INTERVAL_MS
+  (alpha loop actually uses INGESTION_INTERVAL_MS), RUGCHECK_MAX_SCORE
+  (ContractForensics hardcodes its pass logic), MAX_TOP10_CONCENTRATION_PCT
+  (top10 lives in recipe gates since 37a-2). Delete or wire — 39b decision.
+- **set() partial-mutation defect FIXED this phase** (logger binding, the
+  only ConfigService edit): cache.set + DB write landed, then the success-log
+  line threw ReferenceError — AdminBot replied ❌ while state HAD changed.
+  Measured pre-fix through the shipped service; fixture pins post-fix.
+
+### C. settings.db plane (SettingsService — the /settings route's store)
+
+| key | who reads it | UI today? | verdict |
+|---|---|---|---|
+| llm_base_url / llm_model / llm_api_key | ai.ts:167–169/247–249 LIVE per request | yes (masked GET) | **(a)** — genuinely works |
+| virtual_wallet_sol | app.ts:883 LIVE (dashboard wallet) | yes | **(a)** |
+| rebuy_cooldown_sec | MigrationEdgeWatcher:408 LIVE | yes | **(a)** until 40a (watcher buy death retires it) |
+| dry_run | **nobody** | yes — DEAD input | **(b)** 39b wires it to the single-source decision or deletes the dropdown |
+| max_trade_size_sol / default_tp_pct / default_stop_pct / default_clock_sec | **nobody** | yes — DEAD inputs | **(b)** repoint at the real engine knobs (table A) |
+| POST /settings | accepts ARBITRARY keys, no whitelist — junk accumulates | — | 39b: whitelist per the merged key set |
+
+### D. raw process.env plane (boot-order / secrets — all stay (c))
+
+| knob | reader | verdict |
+|---|---|---|
+| RECIPES_ENABLED | index.ts:205 strict `=== "1"` at boot only | **(c)** master switch (open thread). **NEW: .env carries TWO lines — :26 `=1`, :58 `=true`** (dotenv first-wins, but the supervisor env `=0` beats both — measured in desk 6509's environ). A `true` here would NEVER enable boot — silent footgun; keep exactly one line, `=1`, when flipping. |
+| WEB_PORT / WEB_HOST | index.ts:301–302, web/server.ts (bind) | **(c)** boot-order |
+| WEB_TOKEN | app.ts:68 module scope (auth middleware) | **(c)** secret + boot-order (hot-toggle needs middleware refactor — 39b option) |
+| TELEGRAM_BOT_TOKEN / TELEGRAM_ADMIN_CHAT_ID / TELEGRAM_TELEMETRY_CHAT_ID | index.ts:219–220, AdminBot ctor | **(c)** secrets |
+| TWITTER_BEARER_TOKEN, BIRDEYE_API_KEY, GMGN_API_KEY, *_PRIVATE_KEY, JITO_AUTH_KEYPAIR | various getters | **(c)** secrets (never in diffs — invariant) |
+| SOLANA_RPC_URL/RPC_URL interlock | getSolanaRpcUrl | **(c)** boot interlock |
+| INGEST_* source flags (10) | IngestionManager:38 reads process.env per flag AT REGISTER (boot); ConfigService entries = **FAKE** (nobody reads flags from cache) | **(c)** boot-order: watchers register once; hot-toggle needs lifecycle work — 39b candidate |
+| ELIZAOS_WEB_PORT / SHARED_ROOM | **zero consumers** (grep) | **DEAD** — retire from EnvSchema when convenient |
+
+### E. Dead twins recorded (not touched)
+
+- `src/utils/logger.ts` — ZERO importers; its `TELEGRAM_NOTIFICATIONS`
+  configService key is read ONLY by this dead file (live LoggerService uses
+  an instance flag). Dead surface.
+- `src/execution/risk.ts` `getEnvNum` helper — unused (its exports are live).
+
+### 39b implementation list (derived, priority order)
+
+1. Single dry-run source of truth: `dry_run` dropdown → engine gate;
+   ConfigService toggle stops being one-way (decide: retire env DRY_RUN or
+   dropdown writes what the engine reads).
+2. Repoint the 4 DEAD settings inputs (max_trade_size_sol, default_tp_pct,
+   default_stop_pct, default_clock_sec) at their real knobs; whitelist POST
+   /settings.
+3. KILL_SWITCH as a hot UI/tg control (ConfigService-backed risk check).
+4. Load persisted config_settings at boot (or stop persisting).
+5. Delete/wire the 6 orphan ConfigKeys; unify INGESTION_INTERVAL_MS reads.
+6. STALL_SEC schema declaration (behavior change — needs user sign-off);
+   dashboard DEFER-reason work per plan row.
+
 ## Open threads (parking lot — discoveries, NOT scope)
+
+- **dry_run is THREE sources wearing one hat (39a):** memoized env
+  `isDryRun()` (TES:718 ORs it over the ConfigService toggle — with env
+  DRY_RUN=true the tg /dryrun toggle is ONE-WAY, live is unreachable),
+  ConfigService `DRY_RUN_MODE` (what PMS filters on), and the DEAD
+  settings.db `dry_run` dropdown (zero readers). 39b-1 owns the
+  single-source decision — user input required (retire env vs dropdown-
+  writes-engine). KILL_SWITCH/MAX_DEPLOYED/MAX_DAILY_LOSS share the
+  snapshot problem (risk.ts reads env LIVE — hot control needs the cache;
+  39b-3).
+- **config_settings persistence is a lie until 39b-4 (39a finding B):**
+  set()/setString() write the table; boot NEVER reads it back — every
+  operator Telegram /set dies at restart. The 39a fixture's
+  SLIPPAGE_BPS=50 row is the first honest resident.
+- **sample_tape tool description drift (39b leftover):** ai.ts's tool
+  description string still promises "policies with median return and hit
+  rate"; the post-fix result shape is flat
+  `{n,median,green,rugs,rug_rate}` (runBacktest's real output, probe
+  recipe, 24h default). Harmless to the LLM today (it gets real numbers),
+  but whoever next touches ai.ts should update the description string —
+  deliberately NOT touched at 39a to keep the diff minimal.
 
 - **RESOLVED at the 38b architect review (2026-12-10): `reason=no_strategy`
   IS live now** — 5 occurrences in swarm.log.1 (first 00:34:38, latest
@@ -686,6 +845,12 @@ same delay — both measure pool age at the same clock+delay moment.
   "all enabled rows = 0" anymore without re-checking the db — that ledger
   sentence is now stale; the user action list for going live shortens to
   (RECIPES_ENABLED=1 at the launcher) ALONE unless the user wants otherwise.
+  **UPDATE at the 39a close (2026-12-10, re-measured): the operator toggled
+  it BACK — all 3 enabled rows auto_start=0 again, desk DARK (matching:
+  false, recipes_enabled:0, auto_start_count:0, verified via readonly probe
+  + live /swarm/status).** The row oscillates dark↔armed purely from UI
+  toggles between sessions; auto_start posture is VOLATILE — re-measure at
+  every smoke, never assume.
 - **Side-desk smoke shares operator money state (38c discovery):
   `RECIPES_DB_PATH` scopes recipes.db ONLY** — watchlist.db (positions),
   the tape day files, and Telegram are SHARED by any side desk on this
@@ -918,6 +1083,53 @@ same delay — both measure pool age at the same clock+delay moment.
   `WEB_PORT=3100`, health+gamma-tick check, kill, restore pidfile, `kill -0 7`.
 
 ## Deviations from plan
+
+- 39a: **audit held its scope — no refactor — but 3 wiring fixes shipped
+  under the prompt's explicit "wiring exists + broken" exception, each
+  pinned in `tests/web-knob-wiring.test.ts`; ALL 4 tests measured RED
+  against the pre-fix tree (1 pass / 3 fail) before the fixes landed, so
+  every fix is load-bearing.** (a) `src/web/app.ts` `/swarm/status`
+  `dry_run:` raw `process.env.DRY_RUN === "1"` → `isDryRun() ||
+  configService.getBoolean("DRY_RUN_MODE")` — mirrors TradeExecutionService
+  :718, the line deciding whether a buy touches the chain (+1 import line).
+  Measured live: the desk showed "Live" while paper-trading; flipped to
+  `dry_run:true` on the running desk post-reload. (b) `src/web/ai.ts`
+  sample_tape: the dynamic import `../../tape/backtest.ts` resolved
+  OUTSIDE src/ (the tool ALWAYS errored — reproduced live on :3000);
+  fixed to `../tape/`, AND the result mapping fixed —
+  `result.policies.map(...)` mapped a field `runBacktest` never returns
+  (real shape: `{strategy_id,n,median,green,rugs,rugRate}`), and the call
+  passed `window_hours` as the REQUIRED first arg (CompiledRecipe); a
+  minimal probe recipe stands in (no recipe is in the assistant's scope).
+  ~25 lines with comments — slightly beyond one line, same broken function,
+  recorded as a scope judgment. Live post-fix: `{ok:true,result:{ok:true,
+  n:8,median:-0.2548,green:2,rugs:3,rug_rate:0.375}}`. (c)
+  `src/services/ConfigService.ts` +1 import: `logger` was referenced at
+  :407/:448/:453 with NO binding — `set()` threw ReferenceError AFTER the
+  cache+DB mutation (Telegram /set always replied ❌ while state HAD
+  changed), `setString()` swallowed it silently. Bound to the LIVE
+  LoggerService; `utils/logger.ts` is NOT the intended import — zero-
+  importer dead twin (39a finding E). Cycle LoggerService→ConfigService
+  pre-exists; verified all cross-module reads here are call-time (neither
+  ctor touches the other).
+- 39a: **NEW BASELINES: build 1.68 MB (1,684,287 B; was 1,670,878 — delta
+  fully explained: the tape/backtest subgraph now bundles through ai.ts's
+  dynamic import), suite 222/0 (580, 30).** The 38c "1.67 MB byte-exact"
+  contract is superseded.
+- 39a: **fixture writes the operator db (disclosed):** the ConfigService
+  test drives the SHIPPED setter, which persists — `config_settings
+  SLIPPAGE_BPS=50` now exists in the live watchlist.db (== the shipped
+  default, behavior identical; harmless, moot once 39b-4 boots from the
+  table). The audit's one honest write; it exercised persist→log
+  end-to-end. recipes.db: readonly probes only, zero writes.
+- 39a: **ledger corrections:** (i) the drift thread's auto_start=1 posture
+  is STALE — re-measured 0 (update appended to that thread); (ii) the
+  36b-2 stall expectation relied on `.env:78 STALL_SEC=0`, but STALL_SEC
+  is NOT in EnvSchema — the line was NEVER readable; measured
+  getStallSec()=45, the stall exit has been ACTIVE the whole time (39a
+  table: schema addition = behavior change, needs sign-off);
+  (iii) index.html untouched — the 4 DEAD /settings inputs are (b) 39b
+  scope per the table; the UI correctly binds what it reads.
 
 - 38c: **scope lives on the evaluator instance, not in call-site opts**
   (the seam the P1 needed): a `requireAutoStart` private field set by
@@ -1581,7 +1793,87 @@ Secrets never in diffs. Architect review of 38c before the next prompt runs.
   manglement. Probe pattern is safe while RECIPES_ENABLED=0; do NOT do it after
   the flip.
 
-## NEXT-PROMPT — 39a (OPERATIVE; amended at the 38c architect review 2026-12-10)
+## NEXT-PROMPT — 39b (OPERATIVE after the 39a architect review; regenerated at the 39a close 2026-12-10)
+
+```
+Repo /home/user/eliza-sol-agent, branch master. Read STATUS.md top to bottom
+before editing — it is the only source of what's next. Baseline: bun test
+**222 pass / 0 fail** (580 expect() calls, 30 files, measured at the 39a
+close). build: **1.68 MB = 1,684,287 B is the CURRENT byte-exact baseline**
+(supersedes 1.67 MB — see 39a deviations). The live desk runs `bun --watch`
+on THIS checkout (PID 6509, port 3000, pidfile .eliza/desk.pid): NEVER edit
+src/ before tests are green — every save reboots the trading desk (it
+paper-trades: DRY_RUN=true in .env, but treat it as hot). After any src
+change verify /health + a fresh `Scheduling Gamma evaluator` marker in
+swarm.log.1. Secrets: never in diffs, never echoed (TELEGRAM_*,
+*PRIVATE_KEY, WEB_TOKEN, API keys). Anti-vacuity: RE-MEASURE every new test
+against a deliberately broken variant; report the broken-state count.
+Anti-manglement: check git status/reflog/stash/origin before editing; the
+operator toggles auto_start from the UI between sessions (see the drift
+thread — posture is VOLATILE; re-measure the recipes.db rows at open, never
+trust the ledger's last reading).
+
+TASK — 39b: give the operator a REAL control surface for the knobs the 39a
+decision table (STATUS.md, "39a knob audit") marked (b), in its recorded
+priority order:
+1. SINGLE DRY-RUN SOURCE: the /settings `dry_run` dropdown (currently a
+   DEAD input — zero readers) becomes the switch the engine reads. Resolve
+   the one-way-toggle defect (table row DRY_RUN: the memoized env truth ORs
+   over the ConfigService toggle, so with env DRY_RUN=true the desk can
+   never go LIVE). Decide WITH THE USER: retire env DRY_RUN/DRY_RUN_MODE to
+   a config_settings default, or have the dropdown write what the engine
+   reads — pick ONE source; /swarm/status, the dashboard wallet branch
+   (app.ts:878), TES:718, PMS:60, and the tg /dryrun toggle must all read
+   it. Fixture: drive the SHIPPED routes via app.request + pin the
+   executor's gate expression; show the toggle working BOTH directions
+   (paper→live AND live→paper) without restart.
+2. REPOINT the 4 dead /settings inputs (max_trade_size_sol, default_tp_pct,
+   default_stop_pct, default_clock_sec) onto their real ConfigService-backed
+   knobs (table A); whitelist POST /settings to the merged key set (no more
+   arbitrary-key accumulation).
+3. KILL_SWITCH hot control: ConfigService key + risk.ts checkBuyRisk reads
+   the cache (NOT the env snapshot); surface in UI + tg. Fixture: a BUY is
+   blocked WITHOUT restart after the flag flips (drive the shipped
+   checkBuyRisk or a route that calls it).
+4. config_settings boot-load: ConfigService constructor reads the table
+   AFTER env seeding (DB overrides env) — persistence becomes honest (39a
+   finding B: writes persist, boot never re-reads). Pin with a fixture that
+   sets, then re-imports fresh (read the 38c mock.module load-time-binding
+   notes before wiring), asserts survival. The 39a-written SLIPPAGE_BPS=50
+   row must keep working.
+5. Orphan ConfigKeys (MIN_TRADER_PNL_USD, MIN_NARRATIVE_SCORE,
+   ALPHA_EVAL_INTERVAL_MS, RUGCHECK_MAX_SCORE, MAX_TOP10_CONCENTRATION_PCT;
+   JITO_TIP entry): DELETE from ConfigKey unless wiring is genuinely
+   wanted — ASK the user per-key; deletion shrinks the AdminBot /config
+   phantom list.
+6. INGESTION_INTERVAL_MS unification: index.ts:245, AlphaEvaluator:47,
+   IngestionManager:35, Boosts:49/Profiles:45/MigrationEdge:74 read the
+   SAME source as the scheduleNext watchers (ConfigService). Pin the
+   read-source expression honestly (timer reschedules optional).
+NOT scope: STALL_SEC schema declaration (behavior change 45→0 — ASK first,
+it arms/disarms the stall exit); tape-process knobs (separate daemon);
+WEB_TOKEN auth refactor; 40a (watcher buys die — rebuy_cooldown_sec retires
+there anyway); never write recipes.db operator rows.
+UI: index.html /settings panel is the integration point; keep the masked-key
+GET (never leak llm_api_key). Every new input must READ BACK the engine's
+value after save — a control showing what the engine ignores is the FAKE-
+knob class 39a just eliminated.
+Definition of done: every (b) knob is UI-live (fixture via the shipped
+route/executor path, value honored WITHOUT restart) or explicitly deferred
+with a ledger line; dry-run has ONE source of truth with a two-direction
+toggle fixture; suite + build green against the CURRENT baselines (the
+ledger carries the new numbers); live desk verified healthy after the final
+src edit (health + Gamma marker). Close: STATUS.md — checkbox, deviations
+(record every scope judgment + every user decision), open threads (update
+the dry_run/rebuy threads), last-green sha + counts + NEW byte-exact size,
+then the 39c prompt (candidates: dashboard DEFER reasons; 40a prep —
+watcher-buy death list); commit `phase-39b: ...`; push; end the engraphis
+session with the handoff. If a 39a table verdict proves wrong mid-phase,
+CORRECT THE TABLE in the ledger with a dated note — the table is the
+contract now, not a chat message.
+```
+
+## NEXT-PROMPT — 39a (CLOSED 2026-12-10; kept verbatim for the architect review diff; amended at the 38c architect review)
 
 ```
 CONTEXT: eliza-sol-agent, Bun repo at /home/user/eliza-sol-agent, branch master.

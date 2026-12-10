@@ -1,4 +1,11 @@
 import { watchlistService } from "./WatchlistService.ts";
+// 39a: `logger` was referenced at :407/:448/:453 with NO binding in this
+// module (utils/logger.ts is dead/unimported). Every set()/setString() threw
+// or swallowed ReferenceError AFTER the cache+DB mutation had landed. Bound
+// to the live LoggerService (same one app.ts/index.ts use). Cycle note:
+// LoggerService -> ConfigService already exists; all cross-module reads here
+// are call-time, never eval-time, so the cycle resolves cleanly.
+import { logger } from "./LoggerService.ts";
 import { EventEmitter } from "events";
 import { z } from "zod";
 import {

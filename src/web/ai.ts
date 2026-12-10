@@ -136,17 +136,32 @@ async function executeTool(name: string, args: any) {
 
     case "sample_tape": {
       try {
-        const { runBacktest } = await import("../../tape/backtest.ts");
-        const result = await runBacktest(args.window_hours);
+        // 39a: "../../tape/backtest.ts" resolved OUTSIDE src/ (repo-root
+        // tape/, nonexistent) — the tool ALWAYS returned this error shape.
+        // runBacktest takes (CompiledRecipe, windowHours,...); no recipe is
+        // in scope for the assistant here, so pass a minimal probe recipe
+        // and return runBacktest's REAL shape ({strategy_id, n, median,
+        // green, rugs, rugRate}) — the old `result.policies.map` mapped a
+        // field the function never returned.
+        const { runBacktest } = await import("../tape/backtest.ts");
+        const probeRecipe = {
+          id: "assistant:sample-tape-probe",
+          sources: ["mig_edge"],
+          requiredFields: [],
+          filter: {},
+          predicates: [],
+          exits: {},
+          entry_delay_sec: 0,
+          size_sol: 0.75,
+        } as any;
+        const result = await runBacktest(probeRecipe, args.window_hours ?? 24);
         return {
           ok: true,
           n: result.n,
-          policies: result.policies.map((p: any) => ({
-            name: p.name,
-            n: p.n,
-            median: p.median !== null ? p.median : null,
-            hit_rate: p.hit_rate !== null ? p.hit_rate : null,
-          })),
+          median: result.median,
+          green: result.green,
+          rugs: result.rugs,
+          rug_rate: result.rugRate,
         };
       } catch (e: any) {
         return { ok: false, errors: [e.message] };

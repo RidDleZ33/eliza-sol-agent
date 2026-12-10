@@ -11,6 +11,7 @@ import { aggregateBook } from "../services/TradeBookService.ts";
 import { watchlistService } from "../services/WatchlistService.ts";
 import { getHouseSolBalance } from "../utils/wallet.ts";
 import { isDryRun } from "../utils/env.ts";
+import { configService } from "../services/ConfigService.ts";
 import { loadRecipeById } from "../recipes/db.ts";
 import { cuRouter } from "./cu.ts";
 import { referralRouter } from "./referral.ts";
@@ -578,7 +579,12 @@ app.get("/swarm/status", (c) => {
     matching: recipesEvaluator.isMatching(),
     recipes_enabled: recipesEvaluator.getEnabledCount(),
     auto_start_count,
-    dry_run: process.env.DRY_RUN === "1",
+    // 39a: execution truth is TradeExecutionService's gate (TES:718):
+    //   isDryRun() || configService.getBoolean("DRY_RUN_MODE").
+    // The old expression (process.env.DRY_RUN === "1") contradicted the
+    // shipped .env (DRY_RUN=true) — UI showed "Live" while every buy was
+    // [DRY_RUN]. Mirrors the executor instead of one raw env string.
+    dry_run: isDryRun() || configService.getBoolean("DRY_RUN_MODE"),
   });
 });
 
