@@ -8,6 +8,25 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
 `RECORDER_SCHEMA.MD`.
 
 ## Last verified green
+- **38c POST-HOC AUDIT (2026-12-10, user-flagged: suspected second agent
+  mid-phase): NO MANGLEMENT.** Re-verified from the committed state: tree
+  clean; `git diff e24904c..9477ab7 -- src/` = the 38c seam ONLY (field +
+  boot set + two clears + threaded load, nothing else); committed fixture
+  byte-identical to work; 9477ab7 STATUS.md hunks all in my edit regions;
+  a133be6 = 7-line ledger diff. Reflog since e24904c shows ONLY my two
+  commits (no foreign commit/reset); origin/master = a133be6 exactly
+  (no force-push). Re-measured on the committed tree: 218/0 (567 expects,
+  29 files), build 1.67 MB (1,670,878 B — byte-exact), live desk 6509 /health
+  ok, pidfile correct, operator-db drift row as recorded (runner_delay
+  enabled+auto=1). Secrets grep of the pushed diffs: instruction text only.
+  Two red herrings cleared: the dangling `stash@{0}` is 2026-09-17 (3
+  months old, base f04a6af from pre-history, ZERO src/tests files — old
+  .eliza db binary churn, NOT the other agent's 38c work); remote branch
+  `phase-11a2-dex-pa-fallback` is 2026-09-30 (abandoned era). If a second
+  agent touched 38c mid-session, its output was overwritten by my
+  full-file fixture rewrites — the surviving committed state is coherent
+  AND load-bearing (fixture failed 5/6 against pre-seam code, passes 6/6
+  against the seam). No repair commit needed; nothing was mangled.
 - **38c close (2026-12-10), last-green sha 9477ab7:** `bun test` **218 pass /
   0 fail** (567 expects,
   29 files) — re-measured live on the final tree (twice). Baseline (38b) was
