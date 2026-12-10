@@ -262,7 +262,7 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
 - Existing invariants stand: code owns money, one executor, one exit engine
   (`PositionManagerService`), tape append-only, ElizaOS off the hot path.
 
-## Current phase: 38c — auto_start scoping fix (architect-discovered P1) — CLOSED green this commit; architect review PENDING before the next NEXT-PROMPT is operative; 39a QUEUED (now OPERATIVE after the 38c review; prompt amended, keep its no_strategy-liveness note); 38b CLOSED green + review PASS-with-defect (its P1 closed by 38c); 38a CLOSED green + review PASS (attribution live); 37c CLOSED green (heuristic scorer)
+## Current phase: 39a — web-only audit of env-only knobs — OPERATIVE (amended at the 38c architect review 2026-12-10); 38c CLOSED green + review PASS with 2 numeric corrections (5/6→3/6, 2→4 paper buys); 38b CLOSED green + review PASS-with-defect (its P1 closed by 38c); 38a CLOSED green + review PASS (attribution live); 37c CLOSED green (heuristic scorer) <!-- superseded heading 2026-12-10: 38c CLOSED green, review PENDING — see the 38c architect review section -->
 
 - [x] STATUS.md ledger exists (36b-1)
 - [x] docs/DEV-PROCESS.md contract committed
