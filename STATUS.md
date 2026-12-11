@@ -316,12 +316,13 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
   get a labeled RESTART PENDING badge rather than a silent exception; the
   RECIPES_ENABLED boot gate becomes a UI switch with a reconciler (39d-3),
   which also deletes the two-line `=1`/`=true` footgun at the root (boot read
-  via cache = persisted UI value wins; hot flip is the reconciler's). TWO
-  sub-decisions of this one are **architect defaults, not user-locked** (asked
-  2026-12-11, prompt dismissed): dry-run keeps env `DRY_RUN` as a fail-closed
-  FIRST-RUN seed rather than retiring it, and 39d-1 ships the secret CLASS
-  while secret VALUES stay in env until /setup exists (39d-2). Both are
-  single-place-reversible; the user owes them a veto pass.
+  via cache = persisted UI value wins; hot flip is the reconciler's). Two
+  sub-decisions of this one were ASKED and **USER-LOCKED 2026-12-11**: (a)
+  dry-run precedence = env `DRY_RUN` stays as a **fail-closed FIRST-RUN seed**
+  ("Option one. Fail closed first run seed"), NOT retired and NOT an
+  always-wins ceiling; (b) secrets **stay in env until /setup exists** ("Keep
+  in env until /setup exists") — 39d-1 ships the secret CLASS + flags only,
+  39d-2 ships the write path. Do not reopen either.
 
 ## Current phase: 39d-1 — config-plane foundation + the dry-run mode pill — OPERATIVE (39d config-plane design approved by the user 2026-12-11; **39b SUPERSEDED** at that design, all 6 items carried into 39d-1/39d-2 — see plan rows). Prior: 39a CLOSED green + review PASS (2026-12-11; knob audit + 3 wiring fixes verified vs shipped code; anti-vacuity 4/4 RED re-measured in a worktree; ops facts corrected then: PID 7, live log swarm.log, worktree anti-vacuity). 39a CLOSED green + review PASS (knob audit + decision table below "39a knob audit"; 3 wiring fixes verified vs shipped code, anti-vacuity 4/4 RED re-measured in a worktree). 38c CLOSED green + review PASS (2 numeric corrections); 38b CLOSED green + review PASS-with-defect (P1 closed by 38c); 38a CLOSED green + review PASS; 37c CLOSED green 38c CLOSED green + review PASS (2 numeric corrections); 38b CLOSED green + review PASS-with-defect (P1 closed by 38c); 38a CLOSED green + review PASS; 37c CLOSED green
 
@@ -833,11 +834,12 @@ ConfigService cache is hot)
   `isDryRun()` (TES:718 ORs it over the ConfigService toggle — with env
   DRY_RUN=true the tg /dryrun toggle is ONE-WAY, live is unreachable),
   ConfigService `DRY_RUN_MODE` (what PMS filters on), and the DEAD
-  settings.db `dry_run` dropdown (zero readers). **39d-1 owns the single-source
-  decision (moved from 39b-1 at the 39d design) — user input required (retire
-  env DRY_RUN vs keep it as a fail-closed first-run seed).** KILL_SWITCH/MAX_DEPLOYED/MAX_DAILY_LOSS share the
+  settings.db `dry_run` dropdown (zero readers). **DECIDED — USER-LOCKED
+  2026-12-11: env `DRY_RUN` becomes a fail-closed FIRST-RUN seed; the
+  persisted `DRY_RUN_MODE` wins afterwards, both directions, no restart
+  (39d-1 implements).** KILL_SWITCH/MAX_DEPLOYED/MAX_DAILY_LOSS share the
   snapshot problem (risk.ts reads env LIVE — hot control needs the cache;
-  39b-3).
+  39d-1).
 - **config_settings persistence is a lie until 39b-4 (39a finding B):**
   set()/setString() write the table; boot NEVER reads it back — every
   operator Telegram /set dies at restart. The 39a fixture's
@@ -1980,12 +1982,16 @@ parts ship together because each makes the others honest:
    env secrets into the plane now is YOUR call with the tradeoff recorded —
    the /setup write path is 39d-2, so it is acceptable to ship the class +
    flags only; say which you did.
+   UPDATE (user-locked 2026-12-11): migration is NOT your call — "Keep in env
+   until /setup exists". Ship class + flags, declare the flags for the keys
+   39d-2 will migrate, move NO operator value.
 3. DRY-RUN SINGLE SOURCE + HEADER MODE PILL (the user's explicit ask: easy to
    find, with a warning going live): ONE truth for paper/live that flips BOTH
-   directions with NO restart. Recommended shape — persisted `DRY_RUN_MODE` is
-   the switch, env `DRY_RUN` becomes a fail-closed FIRST-RUN seed only (stop
-   the permanent memoized lock; keep "either flag true ⇒ paper" as a default,
-   never a permanent ceiling). Every consumer reads it: TES:718, PMS:60,
+   directions with NO restart. LOCKED shape (user 2026-12-11 — see "TWO
+   USER-LOCKED DECISIONS" below for the exact precedence table + fixtures):
+   persisted `DRY_RUN_MODE` is the switch, env `DRY_RUN` is a fail-closed
+   FIRST-RUN seed only (stop the permanent memoized lock; "either flag true ⇒
+   paper" stays as a seed-time default, never a permanent ceiling). Every consumer reads it: TES:718, PMS:60,
    /swarm/status, dashboard wallet branch (app.ts:878-895), tg /dryrun, and
    the crash-recovery mode label. UI: an always-visible PAPER/LIVE pill in the
    HEADER (not buried in /settings); clicking to LIVE opens a confirm naming
@@ -1994,21 +2000,28 @@ parts ship together because each makes the others honest:
    routes via app.request + the executor's gate expression; prove paper→live
    AND live→paper without restart; prove the confirm's fields come from the
    ENGINE (mapper-level, per DEV-PROCESS v1.2).
-TWO OPEN DECISIONS — the architect asked (2026-12-11) and the user dismissed
-the prompt, so these are ARCHITECT DEFAULTS, explicitly reversible, NOT
-user-locked. If the user later vetoes either, change one place and the ledger:
-(1) dry-run precedence = **keep env DRY_RUN as a fail-closed FIRST-RUN seed**
-    (persisted UI value wins afterwards). Chosen over full retirement because
-    it breaks no existing operator workflow and a fresh box still boots paper
-    by default; chosen over "env always wins" because that makes the switch
-    the user asked to be easy-to-find ADVISORY — the FAKE-knob class 39a just
-    deleted. Revisit if the two-flag alias ever confuses in practice.
-(2) secrets = **ship the secret class + flags in 39d-1, keep values in env,
-    give them a UI write path in 39d-2's /setup.** Chosen over immediate
-    migration because a bad key migration blinds the desk (no RPC/GMGN) and
-    forces re-entry, while the redaction class is independently testable.
-    Secrets therefore remain process.env-sourced for the duration of 39d-1.
-Record both judgments in Deviations at close.
+TWO USER-LOCKED DECISIONS (asked and ANSWERED 2026-12-11 — do not reopen):
+(1) dry-run precedence = **"Option one. Fail closed first run seed"** — env
+    `DRY_RUN` is a FIRST-RUN seed only; the persisted value wins afterwards.
+    Implement EXACTLY this precedence for the mode, and pin it with fixtures:
+      persisted DRY_RUN_MODE row present  -> it wins, BOTH directions
+      no persisted row                    -> seed from env (DRY_RUN or
+                                             DRY_RUN_MODE truthy => PAPER),
+                                             then persist the seeded choice
+      neither set / unparsable            -> PAPER (fail closed; a fresh db
+                                             can NEVER boot live)
+    Mechanically: `isDryRun()` (env.ts:95-110) must stop being a permanent
+    ceiling — its memoization may cache only until a persisted value exists.
+    Keep the "two env flags disagree => refuse live" behaviour as a SEED-time
+    warning, not a lifetime lock. Fixture must prove paper->live AND
+    live->paper with no restart, and prove a fresh-db boot is PAPER.
+(2) secrets = **"Keep in env until /setup exists"** — 39d-1 ships the secret
+    CLASS (schema flag + redaction) and declares the flags for the keys 39d-2
+    will migrate (GMGN_API_KEY, BIRDEYE_API_KEY, OPENAI_API_KEY,
+    TELEGRAM_BOT_TOKEN, SOLANA_PRIVATE_KEY) so 39d-2 only adds the write path.
+    NO real secret value is read, moved, logged or echoed in this phase; prove
+    redaction with a SYNTHETIC secret key in a temp db, never the operator's
+    tokens. Record in Deviations that values intentionally stayed in env.
 Keep all smoke PAPER — going live is the user's call, not a phase outcome.
 NOT scope: /setup wizard, llm_* absorption, dead-input repoint, orphan keys,
 INGESTION_INTERVAL_MS unification (all 39d-2); reconciler + live
