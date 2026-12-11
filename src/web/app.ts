@@ -7,6 +7,7 @@ import { existsSync, readFileSync, writeFileSync } from "fs";
 import { resetSessionPnl } from "../execution/risk.ts";
 import { join } from "path";
 import { aiRouter } from "./ai.ts";
+import { llmComplete } from "../llm/LlmClient.ts";
 import { aggregateBook } from "../services/TradeBookService.ts";
 import { watchlistService } from "../services/WatchlistService.ts";
 import { getHouseSolBalance, getHouseKeypair } from "../utils/wallet.ts";
@@ -824,32 +825,350 @@ app.get("/book", async (c) => {
 });
 
 // Settings routes
+//
+// 39d-2 (carries 39b-2 + 39b-5): this store is no longer a junk drawer.
+// - GET overlays the config PLANE for every repointed key, so the UI
+//   always shows engine values (settings.db llm_*/dry_run rows are
+//   deprecated legacy data: still returned as stored, never read by the
+//   engine; the plane value wins in the response).
+// - POST is WHITELISTED (was: arbitrary keys, no validation, junk
+//   accumulated). Unknown keys are rejected with 400 naming them, so a
+//   typo can never silently create a phantom setting again.
+// - The four DEAD inputs (39a table C) now write their real engine keys
+//   on the plane via configService.set (validated, persisted, hot).
+// - llm_api_key is the SECRET write path (user-locked: writes only on
+//   an explicit non-empty value from the wizard/panel save) → plane
+//   secret OPENAI_API_KEY; masked on every read surface.
+const SETTINGS_DB_KEYS = ["virtual_wallet_sol", "rebuy_cooldown_sec"];
+// settings.db input → engine plane key (repoint map, 39a table A/C)
+const SETTINGS_REPOINT: Record<string, string> = {
+  max_trade_size_sol: "MAX_TRADE_SIZE_SOL",
+  default_tp_pct: "TAKE_PROFIT_PCT",
+  default_stop_pct: "STOP_LOSS_PCT",
+  default_clock_sec: "EXIT_CLOCK_SEC",
+  // 39d-2: the absorbed llm store — the panel's LLM fields now write the
+  // plane (the boot migration copied any legacy rows in first).
+  llm_base_url: "LLM_BASE_URL",
+  llm_model: "LLM_MODEL",
+};
+const SETTINGS_SECRET_KEYS: Record<string, string> = {
+  llm_api_key: "OPENAI_API_KEY",
+};
+
 app.get("/settings", (c) => {
   const settings = getAllSettings();
-  // Mask the API key
-  const masked = { ...settings };
-  if (masked.llm_api_key !== null) {
-    masked.llm_api_key = "set";
+  const merged: Record<string, string | null> = { ...settings };
+  // Repointed keys: the PLANE is the truth the engine reads — overlay it.
+  for (const [input, planeKey] of Object.entries(SETTINGS_REPOINT)) {
+    try {
+      merged[input] = configService.getString(planeKey as any);
+    } catch {
+      // plane read failure: fall back to whatever the legacy store holds
+    }
   }
+  // LLM model endpoint: plane (absorbed store); llm_api_key masks to "set".
+  try {
+    merged.llm_base_url = configService.getString("LLM_BASE_URL") || merged.llm_base_url;
+    merged.llm_model = configService.getString("LLM_MODEL") || merged.llm_model;
+  } catch { /* legacy values stand */ }
+  const masked = { ...merged };
+  const secretSet = !!configService.get("OPENAI_API_KEY") || masked.llm_api_key !== null;
+  masked.llm_api_key = secretSet ? "set" : null;
+  // Deprecated row kept for transparency: the retired dry_run dropdown's
+  // last stored value (the header pill + DRY_RUN_MODE is the real switch).
   return c.json({ ok: true, settings: masked });
 });
 
 app.post("/settings", async (c) => {
-  const body = await c.req.json();
+  const body = await c.req.json().catch(() => null as any);
+  if (!body || typeof body !== "object") {
+    return c.json({ ok: false, error: "body must be a JSON object" }, 400);
+  }
   try {
+    const unknown = Object.keys(body).filter((k) =>
+      !SETTINGS_DB_KEYS.includes(k) &&
+      !SETTINGS_REPOINT[k] &&
+      !SETTINGS_SECRET_KEYS[k]
+    );
+    if (unknown.length) {
+      return c.json({
+        ok: false,
+        error: `unrecognized settings key(s): ${unknown.join(", ")} — allowed: ${[...SETTINGS_DB_KEYS, ...Object.keys(SETTINGS_REPOINT), ...Object.keys(SETTINGS_SECRET_KEYS)].join(", ")}`
+      }, 400);
+    }
+    // 1) genuinely-live settings.db keys (39a table C verdict (a))
     const pairs: Record<string, string> = {};
-    for (const [key, value] of Object.entries(body)) {
-      if (value !== undefined && value !== null) {
+    for (const key of SETTINGS_DB_KEYS) {
+      const value = body[key];
+      if (value !== undefined && value !== null && value !== "") {
         pairs[key] = typeof value === "string" ? value : JSON.stringify(value);
       }
     }
-    const ok = upsertSettings(pairs);
-    if (ok) {
-      return c.json({ ok: true });
+    if (Object.keys(pairs).length && !upsertSettings(pairs)) {
+      return c.json({ ok: false, error: "failed to save settings" }, 500);
     }
-    return c.json({ ok: false, error: "failed to save settings" }, 500);
+    // 2) repointed inputs → plane (validated by the plane's own setter).
+    //    An empty string means "leave unchanged", never "write empty".
+    const written: string[] = [];
+    for (const [input, planeKey] of Object.entries(SETTINGS_REPOINT)) {
+      const value = body[input];
+      if (value === undefined || value === null || value === "") continue;
+      try {
+        await configService.set(planeKey as any, String(value));
+        written.push(planeKey);
+      } catch (e: any) {
+        // Surface the plane's validation error rather than silently
+        // accepting a bad number into a dead store (the old behavior).
+        return c.json({ ok: false, error: `${input}: ${e.message}` }, 400);
+      }
+    }
+    // 3) secret write path — explicit non-empty value only (locked).
+    for (const [input, planeKey] of Object.entries(SETTINGS_SECRET_KEYS)) {
+      const value = body[input];
+      if (value === undefined || value === null || value === "") continue;
+      await configService.set(planeKey as any, String(value)); // redacted in log/event
+      written.push(planeKey);
+    }
+    return c.json({ ok: true, saved: [...Object.keys(pairs), ...written] });
   } catch (e: any) {
     return c.json({ ok: false, error: e.message }, 500);
+  }
+});
+
+// ---------------------------------------------------------------------
+// 39d-2: /setup wizard — "a stranger can run the whole desk from the
+// browser" (locked Decision). Summary-first: GET returns the FIVE
+// sections (Connection / Model / Wallet / Data feeds / Run mode) with
+// every value sourced from the engine (DEV-PROCESS v1.2: no hardcoded
+// strings) and every secret reduced to set/unset + masked tail. The
+// wizard's inputs POST to the SAME whitelisted surfaces as the settings
+// panel (/settings) + the mode pill route (/swarm/dryrun); there is no
+// second write path, so no divergence is possible. RESTART PENDING
+// badges: fields whose engine readers are boot-order (RPC host, feed
+// keys, INGEST_* flags, WEB_TOKEN) carry restart_required:true honestly
+// — 39d-3's reconciler removes them one by one.
+// ---------------------------------------------------------------------
+function llmPlaneSnapshot(): { base_url: string; model: string; api_key: { set: boolean; tail: string } } {
+  // Same plane reads ai.ts uses — the wizard shows what the assistant
+  // will actually call, env fallbacks included (mirrors LlmClient).
+  let base = "";
+  let model = "";
+  try {
+    base = configService.getString("LLM_BASE_URL") || process.env.OPENAI_BASE_URL || process.env.OLLAMA_BASE_URL || "http://localhost:11434/v1";
+    model = configService.getString("LLM_MODEL") || process.env.MODEL_NAME || "Qwen2.5:3b";
+  } catch {
+    base = process.env.OPENAI_BASE_URL || process.env.OLLAMA_BASE_URL || "http://localhost:11434/v1";
+    model = process.env.MODEL_NAME || "Qwen2.5:3b";
+  }
+  return { base_url: base, model, api_key: secretStatus("OPENAI_API_KEY") };
+}
+
+function secretStatus(key: any): { set: boolean; tail: string } {
+  // displayValue is the shipped masking surface: "set"/"" only. The tail
+  // is computed from the raw cached value and never reveals the whole.
+  try {
+    const raw = configService.get(key);
+    const set = !!raw;
+    const tail = set && raw.length > 4 ? `…${raw.slice(-4)}` : "";
+    return { set, tail };
+  } catch {
+    return { set: false, tail: "" };
+  }
+}
+
+app.get("/setup/summary", async (c) => {
+  // Connection
+  let rpcHost: string;
+  try {
+    rpcHost = new URL(getSolanaRpcUrl()).host;
+  } catch {
+    rpcHost = getSolanaRpcUrl() || "unset";
+  }
+  // WEB_TOKEN lives in the boot env snapshot (39a verdict D: boot-order +
+  // secret; hot-change is 39d-3) — report its status from env directly.
+  const webTokenTail = process.env.WEB_TOKEN && process.env.WEB_TOKEN.length > 4
+    ? `…${process.env.WEB_TOKEN.slice(-4)}`
+    : "";
+
+  // Wallet (read-only this phase — private key writes land 39d-3 with
+  // the live flip; pubkey derives from the house keypair env)
+  let walletAddress: string | null = null;
+  try {
+    walletAddress = getHouseKeypair()?.publicKey.toBase58() ?? null;
+  } catch { walletAddress = null; }
+
+  const dryRun = tradeExecutionService.paperMode();
+  // Balance read-only + honest: real RPC balance in LIVE; in PAPER the
+  // virtual wallet is the engine number (no RPC call, no fake).
+  let balanceSol: number | null = null;
+  if (!dryRun && walletAddress) {
+    try { balanceSol = await getHouseSolBalance(); } catch { balanceSol = null; }
+  }
+  const model = llmPlaneSnapshot();
+
+  // Data feeds: env-snapshot readers (39a verdict (c)) — status honest,
+  // restart_required true; plane saves go through /settings and take
+  // effect at next boot until 39d-3 rewires the readers.
+  // Feed key status is honest about BOTH resting places: the engine reads
+  // the env snapshot (39a verdict (c)); the wizard's writes land on the
+  // plane and apply next launch. tail shows the plane value's tail when
+  // the plane owns it, otherwise flags the .env origin without echoing it.
+  const feedKey = (planeKey: any, envName: string) => {
+    const plane = secretStatus(planeKey);
+    const envSet = !!process.env[envName];
+    return {
+      set: plane.set || envSet,
+      tail: plane.set ? plane.tail : (envSet ? "(from .env)" : ""),
+      source: plane.set ? "plane" : envSet ? "env" : "unset",
+    };
+  };
+
+  const ingFlag = (key: any) => {
+    try { return configService.getBoolean(key); } catch { return false; }
+  };
+
+  return c.json({
+    ok: true,
+    sections: {
+      connection: {
+        rpc_host: rpcHost,
+        wallet_pubkey: walletAddress,
+        web_token: { set: !!process.env.WEB_TOKEN, tail: webTokenTail, restart_required: true },
+        web_port: parseInt(process.env.WEB_PORT || "3000", 10),
+      },
+      model: {
+        base_url: model.base_url,
+        model: model.model,
+        api_key: model.api_key,
+        restart_required: false, // per-request plane reads: HOT
+      },
+      wallet: {
+        address: walletAddress,
+        balance_sol: balanceSol,
+        mode: dryRun ? "paper" : "live",
+        virtual_wallet_sol: (() => {
+          try { return parseFloat(getSetting("virtual_wallet_sol") || "10"); } catch { return 10; }
+        })(),
+        read_only: true,
+      },
+      data_feeds: {
+        gmgn_api_key: feedKey("GMGN_API_KEY", "GMGN_API_KEY"),
+        birdeye_api_key: feedKey("BIRDEYE_API_KEY", "BIRDEYE_API_KEY"),
+        // RugCheck is an endpoint URL, not a key — plane-honest value, no
+        // masking (not in the secret class).
+        rugcheck_url: (() => {
+          try { return configService.getString("RUGCHECK_API_URL"); } catch { return ""; }
+        })(),
+        restart_required: true,
+        ingests: {
+          INGEST_DEXSCREENER_LATEST: { on: ingFlag("INGEST_DEXSCREENER_LATEST"), restart_required: true },
+          INGEST_DEXSCREENER_TRENDING: { on: ingFlag("INGEST_DEXSCREENER_TRENDING"), restart_required: true },
+          INGEST_BIRDEYE_TRENDING: { on: ingFlag("INGEST_BIRDEYE_TRENDING"), restart_required: true },
+          INGEST_BIRDEYE_NEW_LISTING: { on: ingFlag("INGEST_BIRDEYE_NEW_LISTING"), restart_required: true },
+          INGEST_PHANTOM: { on: ingFlag("INGEST_PHANTOM"), restart_required: true },
+        },
+      },
+      run_mode: {
+        dry_run: dryRun,
+        kill_switch: configService.getBooleanSafe("KILL_SWITCH", false),
+        recipes_enabled: configService.getBooleanSafe("RECIPES_ENABLED", false),
+        matching: recipesEvaluator.isMatching(),
+        // auto_start_count is computed by /swarm/status (recipes.db read);
+        // the wizard polls that route for it — no duplicated db read here.
+        restart_notes: {
+          dry_run: false,
+          kill_switch: false,
+          recipes_enabled: true, // reconciler = 39d-3
+        },
+      },
+    },
+  });
+});
+
+// 39d-2: TEST CONNECTION — the user's named wizard affordance. Sends one
+// minimal chat completion through the SHIPPED llmComplete with the
+// CURRENT plane config (so it tests exactly what the assistant will
+// use); no key material crosses the wire beyond the Authorization header
+// LlmClient already sets, and the response never echoes the key.
+// 39d-2: the wizard's explicit save for data-feed secrets + ingest
+// toggles (locked rule: secret VALUES move only behind the wizard's
+// explicit save; the secret class's set path redacts log + event + GET).
+// Values landing on the plane take effect at NEXT boot (engine readers
+// are env-snapshot, 39a verdict (c)) — the response says so honestly.
+const FEED_KEYS: Record<string, string> = {
+  gmgn_api_key: "GMGN_API_KEY",
+  birdeye_api_key: "BIRDEYE_API_KEY",
+};
+// RugCheck is a URL (not in the secret class) — plain editable field.
+const FEED_URLS: Record<string, string> = {
+  rugcheck_url: "RUGCHECK_API_URL",
+};
+const FEED_FLAGS = [
+  "INGEST_DEXSCREENER_LATEST",
+  "INGEST_DEXSCREENER_TRENDING",
+  "INGEST_BIRDEYE_TRENDING",
+  "INGEST_BIRDEYE_NEW_LISTING",
+  "INGEST_PHANTOM",
+];
+app.post("/setup/feeds", async (c) => {
+  const body = await c.req.json().catch(() => null as any);
+  if (!body || typeof body !== "object") {
+    return c.json({ ok: false, error: "body must be a JSON object" }, 400);
+  }
+  const unknown = Object.keys(body).filter((k) => !FEED_KEYS[k] && !FEED_URLS[k] && !FEED_FLAGS.includes(k));
+  if (unknown.length) {
+    return c.json({ ok: false, error: `unrecognized feed key(s): ${unknown.join(", ")}` }, 400);
+  }
+  try {
+    const saved: string[] = [];
+    for (const [input, planeKey] of Object.entries(FEED_KEYS)) {
+      const value = body[input];
+      // Secrets: empty string = leave unchanged (write-only inputs; the
+      // clear path is an explicit DELETE-style action, 39d-3).
+      if (value === undefined || value === null || value === "") continue;
+      await configService.set(planeKey as any, String(value)); // redacted everywhere
+      saved.push(planeKey);
+    }
+    for (const [input, planeKey] of Object.entries(FEED_URLS)) {
+      const value = body[input];
+      if (value === undefined || value === null || value === "") continue;
+      await configService.set(planeKey as any, String(value)); // plain value, validated
+      saved.push(planeKey);
+    }
+    for (const flag of FEED_FLAGS) {
+      const value = body[flag];
+      if (value === undefined || value === null || value === "") continue;
+      const boolStr = value === true || value === "true" ? "true" : value === false || value === "false" ? "false" : null;
+      if (boolStr === null) {
+        return c.json({ ok: false, error: `${flag} must be true or false` }, 400);
+      }
+      await configService.set(flag as any, boolStr);
+      saved.push(flag);
+    }
+    return c.json({ ok: true, saved, restart_required: true });
+  } catch (e: any) {
+    return c.json({ ok: false, error: e.message }, 500);
+  }
+});
+
+app.post("/setup/model/test", async (c) => {
+  try {
+    const snapshot = llmPlaneSnapshot();
+    const res = await llmComplete("Reply with exactly: OK", { temperature: 0 });
+    // llmComplete swallows transport errors into raw:"" — treat an empty
+    // completion as a failed probe; any non-empty reply is a pass.
+    const passed = res.raw.trim() !== "" || res.parsed !== null;
+    return c.json({
+      ok: true,
+      passed,
+      model: snapshot.model,
+      base_url: snapshot.base_url,
+      latency_ms: res.latency_ms,
+      reply_preview: passed ? res.raw.slice(0, 80) : null,
+      hint: passed ? null : "empty completion — endpoint unreachable or model silent (see desk log LLM lines)",
+    });
+  } catch (e: any) {
+    return c.json({ ok: true, passed: false, error: e.message });
   }
 });
 

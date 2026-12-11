@@ -10,7 +10,23 @@ import { llmComplete } from "../llm/LlmClient.ts";
 import { RecipeSchema } from "../recipes/schema.ts";
 import { compileRecipe } from "../recipes/compile.ts";
 import { INGREDIENTS } from "../recipes/ingredients.ts";
-import { getSetting } from "../services/SettingsService.ts";
+import { configService } from "../services/ConfigService.ts";
+
+// 39d-2: llm_* absorbed into the config plane (locked Decision; the boot
+// migration copied any settings.db rows into these keys). Per-request
+// plane reads keep the hot-read semantics the legacy store had; empty
+// plane values fall through to LlmClient's env defaults exactly like the
+// old empty-string guard did.
+function llmPlaneOptions(): { base_url?: string; api_key?: string; model?: string } {
+  const opts: { base_url?: string; api_key?: string; model?: string } = {};
+  const baseUrl = configService.getString("LLM_BASE_URL");
+  const apiKey = configService.get("OPENAI_API_KEY");
+  const model = configService.getString("LLM_MODEL");
+  if (baseUrl) opts.base_url = baseUrl;
+  if (apiKey) opts.api_key = apiKey;
+  if (model) opts.model = model;
+  return opts;
+}
 
 export const aiRouter = new Hono();
 
@@ -178,14 +194,8 @@ Instruction: ${args.instruction}
 
 Suggest a complete, valid recipe JSON that implements this change. Return ONLY the JSON object.`;
 
-      // Use settings for LLM config in suggest_mutation too
-      const settingsBaseUrl = getSetting("llm_base_url");
-      const settingsApiKey = getSetting("llm_api_key");
-      const settingsModel = getSetting("llm_model");
-      const llmOpts: any = { json: true };
-      if (settingsBaseUrl) llmOpts.base_url = settingsBaseUrl;
-      if (settingsApiKey) llmOpts.api_key = settingsApiKey;
-      if (settingsModel) llmOpts.model = settingsModel;
+      // 39d-2: LLM config comes from the config plane (absorbed store).
+      const llmOpts: any = { json: true, ...llmPlaneOptions() };
 
       const llmResult = await llmComplete(prompt, llmOpts);
       if (!llmResult.parsed) {
@@ -258,15 +268,8 @@ ${JSON.stringify(recipe, null, 2)}`,
     });
   }
 
-  // Read settings for LLM config
-  const settingsBaseUrl = getSetting("llm_base_url");
-  const settingsApiKey = getSetting("llm_api_key");
-  const settingsModel = getSetting("llm_model");
-
-  const llmOptions: any = { json: false };
-  if (settingsBaseUrl) llmOptions.base_url = settingsBaseUrl;
-  if (settingsApiKey) llmOptions.api_key = settingsApiKey;
-  if (settingsModel) llmOptions.model = settingsModel;
+  // 39d-2: LLM config comes from the config plane (absorbed store).
+  const llmOptions: any = { json: false, ...llmPlaneOptions() };
 
   // Call LLM with tools
   llmOptions.tools = TOOLS;

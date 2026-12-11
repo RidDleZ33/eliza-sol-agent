@@ -2,6 +2,7 @@ import { watchlistService } from "../WatchlistService.ts";
 import { logger } from "../LoggerService.ts";
 import { IngestionWatcher } from "./IngestionWatcher.ts";
 import { getIngestionInterval, getDexscreenerChain, getMaxTrendingTokens, getDexscreenerProfilesMaxAgeH } from "../../utils/env.ts";
+import { configService } from "../ConfigService.ts";
 import { requestAlphaTick } from "../../evaluators/AlphaNarrativeEvaluator.ts";
 import { fetchWithRetry } from "../../utils/circuitBreaker.ts";
 
@@ -42,7 +43,8 @@ export class DexScreenerProfilesWatcher implements IngestionWatcher {
 
   private scheduleNext() {
     if (this.intervalId) clearInterval(this.intervalId);
-    const intervalMs = getIngestionInterval();
+    // 39d-2 (carries 39b-6): unified on the config plane (HOT per cycle).
+    const intervalMs = configService.getNumberSafe("INGESTION_INTERVAL_MS", getIngestionInterval());
     logger.debug("INGESTION", this.name, "Next poll scheduled", { intervalMs });
     this.intervalId = setInterval(() => this.poll(), intervalMs);
   }

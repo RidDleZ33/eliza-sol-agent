@@ -167,6 +167,17 @@ async function main() {
   // with a warn — a corrupt plane must not brick the desk.
   await configService.init();
 
+  // 39d-2: absorb the legacy settings.db llm_* store into the plane
+  // (user decision 2026-12-11: migrate the operator rows; idempotent,
+  // plane-wins, legacy rows stay as historic data). MUST run after init()
+  // (a plane row written by a previous run must not be clobbered) and
+  // before any ai.ts request can read the plane.
+  try {
+    await configService.migrateLlmSettings();
+  } catch (e: any) {
+    logger.warn("CONFIG", "Index", "llm_* absorb failed (non-fatal)", { error: e.message });
+  }
+
   // 39d-1 (carries 39b-1): the mode for the whole boot comes from the
   // cache — single source, both directions, persisted seed honored.
   const paperMode = configService.getBoolean("DRY_RUN_MODE");
@@ -262,7 +273,9 @@ async function main() {
   }
 
   // Phase 8D/8F: Beta first, then Alpha via requestAlphaTick (single-flight)
-  const evalInterval = getIngestionInterval();
+  // 39d-2 (carries 39b-6): beta/alpha loop cadence follows the cache too
+  // (set at boot after init(), so a persisted row already wins here).
+  const evalInterval = configService.getNumberSafe("INGESTION_INTERVAL_MS", getIngestionInterval());
   logger.info("ALPHA", "Index", `eval intervalMs=${evalInterval}`);
   setInterval(async () => {
     try {
@@ -342,3 +355,4 @@ async function main() {
 }
 
 main().catch(console.error);
+

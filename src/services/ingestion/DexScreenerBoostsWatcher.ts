@@ -46,7 +46,8 @@ export class DexScreenerBoostsWatcher implements IngestionWatcher {
 
   private scheduleNext() {
     if (this.intervalId) clearInterval(this.intervalId);
-    const intervalMs = getIngestionInterval();
+    // 39d-2 (carries 39b-6): unified on the config plane (HOT per cycle).
+    const intervalMs = configService.getNumberSafe("INGESTION_INTERVAL_MS", getIngestionInterval());
     logger.debug("INGESTION", this.name, "Next poll scheduled", { intervalMs });
     this.intervalId = setInterval(() => this.poll(), intervalMs);
   }

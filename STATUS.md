@@ -8,6 +8,33 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
 `RECORDER_SCHEMA.MD`.
 
 ## Last verified green
+- **39d-2 close (2026-12-11), last-green sha = this commit (rev-parse HEAD
+  is the check):** `bun test` **252 pass / 0 fail** (728 expects, 32 files,
+  ~3.9s) — re-measured on the FINAL tree after the last src edit. Baseline
+  (39d-1) was 234/0 (650, 31); delta = **+18 tests / +78 expects / +1 file**
+  (`tests/setup-plane-39d2.test.ts`), fully accounted. `bun run build`
+  **1,701,610 B = 1.70 MB — NEW BASELINE** (was 1,691,112; +10.5 KB = the
+  /setup routes + wizard + plane keys; every future phase compares against
+  1,701,610 B byte-exact). **Anti-vacuity (worktree per v1.2):**
+  `git worktree add --detach /tmp/av39d2c 37921aa` + new fixture →
+  **1 pass / 17 fail at the FINAL tree**; the single pre-fix pass is the
+  llm_api_key MASKING test (asserts behavior unchanged by design — same
+  38c-pattern correct-RED discipline). **Live desk:** supervisor died
+  mid-session (see Deviations — self-inflicted `sed '$ d'` on a
+  no-trailing-newline file deleted `main().catch(...)`); relaunched
+  `bun --watch src/index.ts` as **PID 13049** (the ledger's "PID 7" is
+  dead). DEPLOY-PROOF per the 39d-1 review rule: final src edit
+  15:20:50 (probe-line revert, content change — NOTE: bare `touch` does
+  NOT re-exec, a content change does, recorded under Deviations), boot
+  markers `persisted config loaded {rows:4,applied:4}` + `boot mode:
+  PAPER` + `web API listening 0.0.0.0:3000` all at **15:20:50**, then
+  `/health` ok and `/setup/summary` + `/settings` overlay +
+  `/setup/model/test` + `/setup/feeds` all answered on production.
+  **Operator dbs after the phase:** plane = DRY_RUN_MODE + LLM_BASE_URL +
+  LLM_MODEL + SLIPPAGE_BPS (the two LLM rows = the user-approved absorb,
+  written by the LIVE desk boot, not by tests); settings.db rows unchanged
+  (historic); fixtures wrote + deleted their MAX_TRADE_SIZE_SOL /
+  EXIT_CLOCK_SEC rows (measured absent at close).
 - **39d-1 close (2026-12-11), last-green sha = this commit (rev-parse HEAD
   is the check):** `bun test` **234 pass / 0 fail** (650 expects, 31 files)
   — re-measured on the final tree. Baseline (39a) was 222/0 (580, 30);
@@ -359,7 +386,7 @@ keypair in the launcher env, honest).
   in env until /setup exists") — 39d-1 ships the secret CLASS + flags only,
   39d-2 ships the write path. Do not reopen either.
 
-## Current phase: 39d-2 — /setup wizard + absorb llm_* + repoint dead inputs — **OPERATIVE** (amended at the 39d-1 architect review 2026-12-11: PASS, two ledger corrections — the close's "reload post-dates every src edit" claim was FALSE at close (self-healed; the rule is now a post-final-edit boot marker) and one reviewer-probe artifact on the DRY_RUN_MODE row was recorded; ops facts refreshed — live handle is swarm.log.1, no swarm.log; new boot-marker pair is the liveness signal). Prior: 39d-1 **CLOSED green 2026-12-11 + review PASS** (234/0, 650 expects, 31 files, build 1,691,112 B; anti-vacuity import-level RED + an independent behavioral probe both re-measured; live desk hot-reloaded + 39d-1-only surfaces observed on production). 39d-1 shipped: persisted-override boot load (`ConfigService.init()` awaited at boot — the 39a "persistence is a lie" is dead), the secret CLASS (5 flags + redaction everywhere; values stay in env), dry-run single source BOTH directions (env = fail-closed seed only; 0C ceiling dead), `POST /swarm/dryrun` + header PAPER/LIVE pill with typed-LIVE confirm (engine-sourced fields), KILL_SWITCH hot (39b-3 closed), RECIPES_ENABLED boot gate on the cache (39b-4/1/3 + 39d-1 item 1/2/3). Prior: 39a CLOSED green + review PASS (2026-12-11; knob audit + 3 wiring fixes verified vs shipped code; anti-vacuity 4/4 RED re-measured in a worktree; ops facts corrected then: PID 7, live log swarm.log, worktree anti-vacuity). 39a CLOSED green + review PASS (knob audit + decision table below "39a knob audit"; 3 wiring fixes verified vs shipped code, anti-vacuity 4/4 RED re-measured in a worktree). 38c CLOSED green + review PASS (2 numeric corrections); 38b CLOSED green + review PASS-with-defect (P1 closed by 38c); 38a CLOSED green + review PASS; 37c CLOSED green 38c CLOSED green + review PASS (2 numeric corrections); 38b CLOSED green + review PASS-with-defect (P1 closed by 38c); 38a CLOSED green + review PASS; 37c CLOSED green
+## Current phase: 39d-3 — hot-reload reconciler — **NEXT (prompt drafted below; becomes operative after the 39d-2 architect review)** — Prior: 39d-2 **CLOSED green 2026-12-11** (252/0, 728 expects, 32 files, build 1,701,610 B = NEW BASELINE; anti-vacuity 17/18 RED at 37921aa in a worktree — the lone pass is the masking-invariance test by design; four user-locked decisions shipped verbatim; live absorb of the operator's llm rows measured on production; desk relaunched as **PID 13049** after a self-inflicted supervisor death — see Deviations (e); deploy-proof = boot-marker trio at 15:20:50 = the final content edit). Prior: 39d-1 **CLOSED green 2026-12-11 + review PASS** (234/0, 650 expects, 31 files, build 1,691,112 B; anti-vacuity import-level RED + an independent behavioral probe both re-measured; live desk hot-reloaded + 39d-1-only surfaces observed on production). 39d-1 shipped: persisted-override boot load (`ConfigService.init()` awaited at boot — the 39a "persistence is a lie" is dead), the secret CLASS (5 flags + redaction everywhere; values stay in env), dry-run single source BOTH directions (env = fail-closed seed only; 0C ceiling dead), `POST /swarm/dryrun` + header PAPER/LIVE pill with typed-LIVE confirm (engine-sourced fields), KILL_SWITCH hot (39b-3 closed), RECIPES_ENABLED boot gate on the cache (39b-4/1/3 + 39d-1 item 1/2/3). Prior: 39a CLOSED green + review PASS (2026-12-11; knob audit + 3 wiring fixes verified vs shipped code; anti-vacuity 4/4 RED re-measured in a worktree; ops facts corrected then: PID 7, live log swarm.log, worktree anti-vacuity). 39a CLOSED green + review PASS (knob audit + decision table below "39a knob audit"; 3 wiring fixes verified vs shipped code, anti-vacuity 4/4 RED re-measured in a worktree). 38c CLOSED green + review PASS (2 numeric corrections); 38b CLOSED green + review PASS-with-defect (P1 closed by 38c); 38a CLOSED green + review PASS; 37c CLOSED green 38c CLOSED green + review PASS (2 numeric corrections); 38b CLOSED green + review PASS-with-defect (P1 closed by 38c); 38a CLOSED green + review PASS; 37c CLOSED green
 
 - [x] STATUS.md ledger exists (36b-1)
 - [x] docs/DEV-PROCESS.md contract committed
@@ -499,6 +526,51 @@ keypair in the launcher env, honest).
   seed-table ×1, secret-flags ×1, secret-redaction ×1, routes both
   directions ×3, kill-switch hot ×1. 234/0 (650, 31), build 1,691,112 B,
   live-desk evidence above.
+- [x] **39d-2**: /setup wizard + absorb llm_* + repoint dead inputs (four
+  user-locked decisions honored verbatim: DELETE ×5 orphans, RETIRE the
+  dry_run dropdown, MIGRATE the 2 llm rows, feeds STATUS-ONLY no copies).
+  **(1) Orphans dead:** the 5 keys left `ConfigKey` + `DEFAULT_CONFIG` +
+  the tg `/config` panel; `get()` throws for them; a legacy persisted row
+  is STALE at init (ignored + counted, boot survives). **(2) Absorb:**
+  `configService.migrateLlmSettings(legacyRead?)` runs at boot AFTER
+  `init()` (index.ts, non-fatal on error): copies `llm_base_url` /
+  `llm_model` / `llm_api_key` → `LLM_BASE_URL` / `LLM_MODEL` /
+  `OPENAI_API_KEY` (secret class), plane-wins, idempotent (second run =
+  all skipped, rows untouched), summary reports KEYS only, secret value
+  never reaches the console (fixture captures the shipped logger during
+  migrate+init+set). LIVE absorb measured on the operator desk: plane
+  gained exactly the 2 operator rows; settings.db rows kept as historic.
+  `ai.ts` now reads the plane per-request (its hot-read pattern was
+  already right; zero `getSetting` imports remain there). **(3) Repoint
+  + whitelist:** POST /settings = legacy-key list (`virtual_wallet_sol`,
+  `rebuy_cooldown_sec`) + repoint map (max_trade_size_sol→MAX_TRADE_SIZE_
+  SOL, default_tp_pct→TAKE_PROFIT_PCT, default_stop_pct→STOP_LOSS_PCT,
+  default_clock_sec→**new plane key EXIT_CLOCK_SEC**, llm_base_url→
+  LLM_BASE_URL, llm_model→LLM_MODEL, llm_api_key→secret OPENAI_API_KEY);
+  unknown keys → 400 NAMING them (pre-fix: silent junk). Engine side
+  pinned HOT where readers exist: `risk.maxTradeSizeSol()` follows the
+  cache (env fallback), EXIT_CLOCK_SEC feeds PositionManagerService via
+  `getExitClockSec` seed. **(4) Split-brain dead (39b-6):**
+  `INGESTION_INTERVAL_MS` readers — IngestionManager ctor banner, beta/
+  alpha loop (index.ts), MigrationEdgeWatcher (`getNumberSafe` + env
+  fallback), DexScreener boost/profiles intervals, AlphaNarrativeEvaluator
+  clock — all go through the cache now. **(5) /setup surfaces:**
+  `GET /setup/summary` (five engine-sourced sections; secrets are
+  `{set,tail,source}` — never raw; feeds show `plane|env|unset` honestly),
+  `POST /setup/model/test` (reuses `llmComplete` per-call overrides — the
+  39a-verified seam — endpoint-agnostic contract pinned by fixture),
+  `POST /setup/feeds` (feed keys + INGEST_* flags + `rugcheck_url`→
+  RUGCHECK_API_URL; garbage → 400). Setup TAB in the UI (nav tab + panel
+  + switchTab wiring), dry_run dropdown RETIRED from the modal, RESTART
+  PENDING badges on boot-order fields (RPC host + WEB_TOKEN are
+  read-only until 39d-3 writes them; feeds apply next launch). **(6)**
+  RUGCHECK_API_URL joined the plane as a plain URL key (see Deviations
+  (a)). Fixture `tests/setup-plane-39d2.test.ts` (18): orphans ×3,
+  absorb ×5 (precedence/idempotence/no-secrets-in-logger/fresh-box),
+  engine-hot ×3, whitelist+overlay ×4, /setup surfaces ×3. 252/0 (728,
+  32), build 1,701,610 B, anti-vacuity 17/18 RED at 37921aa (the 1 pass
+  = masking-invariance, correct), live evidence under Last verified
+  green.
 - [x] **39a**: web-only knob audit — full decision table below ("39a
   knob audit"). Three shipped one-line fixes (the prompt's "wiring exists
   + broken" class): /swarm/status `dry_run` now mirrors the executor gate
@@ -908,14 +980,41 @@ ConfigService cache is hot)
 
 ## Open threads (parking lot — discoveries, NOT scope)
 
+- **INGEST_* plane rows are write-ahead of the readers (39d-2):** the
+  wizard's feed toggles persist to the plane, but `IngestionManager`
+  still registers watchers from the **env snapshot at boot** (39a verdict
+  (c)) — so a flipped checkbox shows RESTART PENDING and only bites on
+  next launch, when `init()` applies the row before registration (the
+  boot path already honors it: `getNumberSafe` for the interval; flag
+  registration itself still reads `process.env[spec.flag]` — migrate
+  registration to the cache in 39d-3's reconciler alongside watcher
+  start/stop lifecycle).
+- **settings.db: one live KEY left, two read sites, plus the legacy
+  generic store surface (39d-2):** `virtual_wallet_sol` via `getSetting`
+  at `app.ts:1050` (the `/desk` wallet block, hardcoded fallback 10) AND
+  `app.ts:1241`; llm_* readers are gone (absorbed + repointed to the
+  plane). `SettingsService`'s `setSetting`/`getAllSettings`/
+  `upsertSettings` remain imported by app.ts for the generic `/settings`
+  GET/POST legacy rows (line 22) — those keys are 39a-verdict (a)
+  genuinely-live ones or historic. 39d-3 decides whether the wallet key
+  joins the plane (it is paper-mode-only cosmetics, arguably belongs
+  there) or the store retires fully.
+- **Model TEST probe contract pinned, Ollama truth not (39d-2):**
+  `/setup/model/test` answered the shape on production but `passed:false`
+  (endpoint unreachable from this box in-test; operator's real endpoint
+  `http://ollama:11434/v1` now lives on the plane). First operator on the
+  LAN should click TEST and report; if latency-honest errors matter,
+  surface the LlmClient error class in the response (small follow-on).
+
 - **dry_run is THREE sources wearing one hat (39a):** **RESOLVED at the
   39d-1 close (2026-12-11)** — the locked decision shipped: env is the
   fail-closed first-run seed only, the persisted `DRY_RUN_MODE` cache is
   the single source in BOTH directions with no restart (executor mapper
   `paperMode()`; every consumer + both web surfaces + tg mirror it; the
-  one-way-toggle ceiling measured in 39a is dead). REMAINING half: the
-  DEAD settings.db `dry_run` dropdown (still zero engine readers — 39d-2
-  absorbs it). KILL_SWITCH hot-control half ALSO resolved (cache ∪ env
+  one-way-toggle ceiling measured in 39a is dead). REMAINING half CLOSED
+  at the 39d-2 close: the settings.db `dry_run` dropdown is RETIRED from
+  the settings modal (user decision; header pill = single source); the
+  legacy row keeps zero writers/readers as historic data only. KILL_SWITCH hot-control half ALSO resolved (cache ∪ env
   fail-safe OR in `risk.killSwitchOn()`); MAX_DEPLOYED/MAX_DAILY_LOSS
   still read the env snapshot — audit said LIVE-cache, shipped only for
   the kill switch this phase (scope); the two caps remain a 39d-3/audit
@@ -1214,6 +1313,45 @@ ConfigService cache is hot)
 
 ## Deviations from plan
 
+- 39d-2: **scope judgments + process lessons** (all four user-locked
+  decisions honored verbatim: DELETE ×5 orphans, RETIRE the dry_run
+  dropdown, MIGRATE the 2 llm rows, feeds = STATUS ONLY no copies).
+  (a) **RugCheck joins the wizard as `RUGCHECK_API_URL`** (plain URL, NOT
+  a secret, new plane key + z.http-ish validator + FEED_URLS whitelist):
+  plan row 39d-2 names "RugCheck keys" under Data feeds, and the deleted
+  orphan was `RUGCHECK_MAX_SCORE` — a DIFFERENT key; the live reader
+  (`ContractForensicsService.ts:23`, boot-order env getter) stays exactly
+  as the 39a verdict (c) said, RESTART PENDING badge in the UI. (b) The
+  wizard's Connection fields are **read-only this phase** (RPC host,
+  WEB_TOKEN): their engines are boot-order (39a verdicts), and shipping
+  an editable field that changes nothing would recreate the 39a FAKE
+  verdict — status + honest badge instead; 39d-3 lands the writes. Model
+  fields DO write (LLM reads are per-call = hot). (c) Feed KEY writes
+  land on the PLANE (`GMGN_API_KEY`/`BIRDEYE_API_KEY` secret class) but
+  engine readers stay env this phase — the summary shows BOTH resting
+  places honestly (`source: plane|env|unset`, `(from .env)` tail) with
+  the RESTART PENDING badge; this is the locked "status only, no copies"
+  decision honored (no plane→env copy, no env→plane steal).
+  (d) `POST /settings` whitelist = plane key set (lowercase input →
+  uppercase key map in app.ts); `llm_api_key` input now writes the plane
+  SECRET `OPENAI_API_KEY` (39d-1 flags it; absorb maps the legacy name
+  there), never settings.db again. (e) **PROCESS LESSON — `sed -i '$ d'`
+  is a loaded gun on files with NO trailing newline:** my deploy-proof
+  probe (`echo >> ; sed -i '$ d'`) deleted `main().catch(console.error);`
+  from index.ts (the append concatenated onto the newline-less last line,
+  so the delete removed the STATEMENT not my probe). The desk then
+  "reloaded" into an imports-only process that exited 0 — silent dead
+  desk, no crash trace, health refused. Recovered by restoring the call
+  + relaunching the supervisor (new **PID 13049**, old PID 7 dead — the
+  ledger's ops facts now say 13049). Probe protocol going forward: probe
+  with a CONTENT edit that keeps the file syntactically complete
+  (e.g. modify a comment line), never append-to-then-delete-from a file
+  whose end-of-file newline you have not verified. (f) **`bun --watch`
+  does NOT re-exec on a bare `touch`** (metadata-only mtime bump) — only
+  on content change; the 39d-1 close's no-op-touch reload claim predates
+  this measurement. Deploy-proof therefore = make the final edit a real
+  content change where possible, else one comment-line edit, and cite
+  the boot marker pair at/after it.
 - 39d-1: **scope judgments + mechanism notes** (every locked decision
   honored verbatim; none reopened). (a) The seed mapper ships as
   `seedDryRunMode(rawA, rawB)` — PURE over raw strings — and `isDryRun()`
@@ -2374,7 +2512,81 @@ CORRECT THE TABLE in the ledger with a dated note — the table is the
 contract now, not a chat message.
 ```
 
-## NEXT-PROMPT — 39d-2 (OPERATIVE — 39d-1 architect review PASSED 2026-12-11; amended below with the review's corrected facts)
+## NEXT-PROMPT — 39d-3 (OPERATIVE — 39d-2 CLOSED 2026-12-11; goes fully operative after the 39d-2 architect review PASS; amend with the review's corrected facts before dispatch)
+
+```
+CONTEXT: eliza-sol-agent, Bun repo at /home/user/eliza-sol-agent, branch
+master. Read STATUS.md top to bottom before editing — Decisions ("Config
+is the control plane; .env is bootstrap-only" + the locked 39d
+decisions), plan row 39d-3, the 39a knob audit verdicts (c)/(d), and the
+Open threads marked 39d-3 are binding. Baseline: bun test **252 pass /
+0 fail** (728 expects, 32 files); build **1,701,610 B = 1.70 MB
+byte-exact**. Live desk: `bun --watch src/index.ts` under **PID 13049**
+(PID 7 is dead — Deviations 39d-2 (e)); live log handle swarm.log.1
+(re-check `ls -la swarm.log*` at open — drift is routine); liveness
+signal = the `persisted config loaded` + `boot mode:` + `web API
+listening` trio. DEPLOY-PROOF RULE: boot marker timestamped AFTER the
+final src edit; `bun --watch` re-execs on CONTENT change, not bare
+touch; NEVER `sed -i '$ d'` on a file whose trailing newline you have
+not verified (Deviation (e) killed the desk that way).
+
+MEASURED (trust, re-verify cheaply):
+- Plane rows at 39d-2 close: DRY_RUN_MODE, LLM_BASE_URL, LLM_MODEL,
+  SLIPPAGE_BPS. settings.db: llm_* historic, virtual_wallet_sol (ONE
+  live key, TWO readers: app.ts:1050 + app.ts:1241), rebuy_cooldown_sec.
+  recipes.db untouched (7 rows).
+- `configUpdated` events fire with DISPLAY values (39d-1 deviation (d));
+  ZERO subscribers in src today — the reconciler is its first consumer.
+- IngestionManager registers watchers ONCE from the env snapshot (ctor,
+  `process.env[spec.flag]`); the interval is already cache-backed.
+  MEASURE each watcher's start/stop contract before designing the
+  reconciler — the lifecycle contract (register → start → stop →
+  re-register) is the real work of this phase.
+- index.ts boot order: init() → migrateLlmSettings() → boot mode →
+  telegram → beta/alpha setInterval(cache INGESTION_INTERVAL_MS) → gamma
+  setInterval(30s) → ingestionManager.start() → Bun.serve.
+  RECIPES_ENABLED boot gate is cache-backed since 39d-1; the HOT flip is
+  here — and 38c's scoping semantics MUST survive it: a hot re-enable
+  scopes like BOOT (`bootAutoStart`, requireAutoStart=true), NOT the
+  full enabled set (that is `startMatching`/`restartMatching` only).
+  tests/auto-start-scope-composition.test.ts pins the semantics; extend
+  it, do not weaken it.
+- WEB_TOKEN: boot-order (39a verdict (d)). The hot-change story must be
+  LOCKOUT-SAFE: show current status (39d-2 summary already does),
+  require the new token twice, echo only the tail after save, keep .env
+  as the fallback until a plane row exists; a wrong write must not lock
+  the operator out of the only browser on the box.
+
+DO (one phase, nothing more):
+1. Reconciler: subscribers to configUpdated (or a reconciler that diffs
+   cache vs registered state) that RESCHEDULE the beta/alpha loop +
+   position-check + wallet-mirror + watcher intervals when their key
+   changes, and start/stop watchers on INGEST_* flips. Every reschedule
+   path gets a fixture driving the SHIPPED seam (fake timers fine) —
+   no assertion that merely re-reads the cache.
+2. RECIPES_ENABLED live flip: the 39d-2 Run-mode row (badge today)
+   becomes interactive; watcher registration + recipesEvaluator
+   boot/stop through shipped seams; 38c scoping survives the hot path
+   (above).
+3. Connection writes: RPC host + WEB_TOKEN editable on /setup with
+   honest engine reads — if a consumer keeps boot semantics, KEEP the
+   badge and say so; do NOT ship a FAKE verdict (39a lesson).
+4. One-click restart affordance: MEASURE /dev/restart first — if it
+   already re-execs the watcher cleanly for the single-process desk,
+   surfacing it in Setup may be all that is needed.
+5. Close per ritual: suite green vs ledger, byte-exact build,
+   anti-vacuity worktree at the pre-fix sha with the FINAL test files,
+   deploy-proof (content-change reload + marker trio after the final
+   edit), STATUS.md + commit `phase-39d-3: ...` + push + engraphis
+   handoff. Secrets never in diffs; keep smokes PAPER.
+NOT scope: settings.db retirement beyond what the reconciler forces
+(virtual_wallet_sol joins the plane ONLY if its two readers repoint in
+this phase — otherwise keep the thread); tape-process knobs (separate
+daemon, separate snapshot); MAX_DEPLOYED/MAX_DAILY_LOSS caps stay
+env-cached unless a consumer path demands otherwise (thread).
+```
+
+## NEXT-PROMPT — 39d-2 (CLOSED 2026-12-11; kept verbatim for the architect review diff)
 
 ```
 CONTEXT: eliza-sol-agent, Bun repo at /home/user/eliza-sol-agent, branch

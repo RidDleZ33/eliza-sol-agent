@@ -72,7 +72,10 @@ export class MigrationEdgeWatcher implements IngestionWatcher {
 
   private scheduleNext() {
     if (this.intervalId) clearInterval(this.intervalId);
-    const intervalMs = getIngestionInterval();
+    // 39d-2 (carries 39b-6): cadence unified on the config plane — this
+    // reschedules per cycle, so the cached value is HOT here (was the
+    // boot-cold env snapshot; /set moved only the other half of watchers).
+    const intervalMs = configService.getNumberSafe("INGESTION_INTERVAL_MS", getIngestionInterval());
     logger.debug("INGESTION", this.name, "Next poll scheduled", { intervalMs });
     this.intervalId = setInterval(() => this.poll(), intervalMs);
   }

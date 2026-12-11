@@ -500,8 +500,10 @@ export class TelegramAdminBot {
             "🔍 Ingestion Parameters\n" +
             `• Trending Tokens: ${configService.getNumber("MAX_TRENDING_TOKENS")}\n` +
             `• Top Traders: ${configService.getNumber("MAX_TOP_TRADERS")}\n` +
-            `• Poll Interval: ${configService.getNumber("INGESTION_INTERVAL_MS")}ms\n` +
-            `• Min Trader PnL: $${configService.getNumber("MIN_TRADER_PNL_USD")}`
+            // 39d-2: Min Trader PnL row removed — the key was a 39a
+            // orphan (TopTraderWatcher never read it; user decision:
+            // delete). Poll interval is genuinely hot now (39b-6 unified).
+            `• Poll Interval: ${configService.getNumber("INGESTION_INTERVAL_MS")}ms (hot)`
           );
           return;
         }
@@ -510,9 +512,11 @@ export class TelegramAdminBot {
           await ctx.answerCbQuery();
           await ctx.reply(
             "🧬 Forensics Parameters\n" +
-            `• Max Rug Score: ${configService.getNumber("RUGCHECK_MAX_SCORE")}\n` +
+            // 39d-2: Max Rug Score + Max Top10 rows removed — both were
+            // 39a orphans (ContractForensics hardcodes its pass logic;
+            // top10 lives in recipe gates since 37a-2; user decision:
+            // delete).
             `• Min Liquidity: $${configService.getNumber("MIN_LIQUIDITY_USD")}\n` +
-            `• Max Top10 Concentration: ${configService.getNumber("MAX_TOP10_CONCENTRATION_PCT")}%\n` +
             `• Mirror Interval: ${configService.getNumber("WALLET_MIRROR_INTERVAL_MS")}ms`
           );
           return;

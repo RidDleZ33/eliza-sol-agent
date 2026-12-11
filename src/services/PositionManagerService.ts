@@ -121,7 +121,10 @@ export class PositionManagerService {
     }
 
     // Determine exit clock: recipe clock_sec > per-source override > global
-    const globalClockSec = getExitClockSec();
+    // 39d-2 (carries 39b-2): the settings-panel Default Clock input was
+    // DEAD; it now writes plane EXIT_CLOCK_SEC and this per-check read
+    // follows the cache (HOT), env snapshot as fail-safe fallback.
+    const globalClockSec = configService.getNumberSafe("EXIT_CLOCK_SEC", getExitClockSec());
     let source = position.added_by_agent;
     // Position row may not carry added_by_agent; look it up from watchlist
     if (!source) {

@@ -3,6 +3,7 @@ import { socialEvaluatorService, SocialTelemetry } from "../services/SocialEvalu
 import { postWarRoomMessage } from "../services/WarRoomService.ts";
 import { logger } from "../services/LoggerService.ts";
 import { getIngestionInterval } from "../utils/env.ts";
+import { configService } from "../services/ConfigService.ts";
 
 // Phase 8D: requestAlphaTick coalesces multiple wake requests into a single tick.
 let alphaTickRunning = false;
@@ -44,7 +45,8 @@ export function requestAlphaTick() {
     alphaTickRunning = false;
     if (alphaTickPending) {
       alphaTickPending = false;
-      setTimeout(requestAlphaTick, getIngestionInterval());
+      // 39d-2 (carries 39b-6): coalesce-delay follows the cache (HOT).
+      setTimeout(requestAlphaTick, configService.getNumberSafe("INGESTION_INTERVAL_MS", getIngestionInterval()));
     }
   }).catch((e) => {
     logger.error("ALPHA", "AlphaNarrativeEvaluator", "requestAlphaTick error", { error: e });

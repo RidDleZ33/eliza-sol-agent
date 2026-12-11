@@ -1,5 +1,6 @@
 import { IngestionWatcher } from "./IngestionWatcher.ts";
 import { getIngestionInterval, getDexscreenerTrendingPeriod, isTruthyFlag } from "../../utils/env.ts";
+import { configService } from "../ConfigService.ts";
 import { logger } from "../LoggerService.ts";
 import { birdeyeNewListingSource } from "./BirdeyeNewListingWatcher.ts";
 import { dexScreenerLatestSource } from "./DexScreenerLatestWatcher.ts";
@@ -32,7 +33,9 @@ export class IngestionManager {
   private intervalMs: number;
 
   constructor() {
-    this.intervalMs = getIngestionInterval();
+    // 39d-2 (carries 39b-6): the boot banner must report the cadence the
+    // watchers will actually run (cache wins; env fallback).
+    this.intervalMs = configService.getNumberSafe("INGESTION_INTERVAL_MS", getIngestionInterval());
 
     for (const spec of SOURCE_REGISTRY) {
       const enabled = isTruthyFlag(process.env[spec.flag] ?? spec.defaults[spec.flag]);

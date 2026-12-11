@@ -23,25 +23,30 @@ import {
   getPositionCheckIntervalMs,
   getRugcheckApiUrl,
   getMinLiquidityUsd,
-  getMaxTop10ConcentrationPct,
   getWalletMirrorInterval,
   getExitAtrK,
+  getExitClockSec,
   seedDryRunMode,
   isTruthyFlag,
-  getKillSwitch
+  getKillSwitch,
+  getSolanaRpcUrl
 } from "../utils/env.ts";
 
 export type ConfigKey =
   | "MAX_TRENDING_TOKENS"
   | "MAX_TOP_TRADERS"
   | "INGESTION_INTERVAL_MS"
-  | "MIN_TRADER_PNL_USD"
-  | "MIN_NARRATIVE_SCORE"
-  | "ALPHA_EVAL_INTERVAL_MS"
-  | "RUGCHECK_MAX_SCORE"
   | "MIN_LIQUIDITY_USD"
-  | "MAX_TOP10_CONCENTRATION_PCT"
   | "WALLET_MIRROR_INTERVAL_MS"
+  // 39d-2: repointed dead-input targets + absorbed llm_* keys. The five
+  // 39a orphans (MIN_TRADER_PNL_USD, MIN_NARRATIVE_SCORE, ALPHA_EVAL_
+  // INTERVAL_MS, RUGCHECK_MAX_SCORE, MAX_TOP10_CONCENTRATION_PCT) were
+  // DELETED from the plane (user decision 2026-12-11: zero consumers;
+  // re-wire only with a consumer).
+  | "EXIT_CLOCK_SEC"
+  | "RUGCHECK_API_URL"
+  | "LLM_BASE_URL"
+  | "LLM_MODEL"
   | "MAX_TRADE_SIZE_SOL"
   | "SLIPPAGE_BPS"
   | "JITO_TIP_LAMPORTS"
@@ -150,41 +155,18 @@ const DEFAULT_CONFIG: ConfigEntry[] = [
     defaultValue: String(getIngestionInterval()),
     validate: (v) => !isNaN(parseInt(v)) && parseInt(v) > 10000
   },
+  // 39d-2: MIN_TRADER_PNL_USD / MIN_NARRATIVE_SCORE / ALPHA_EVAL_INTERVAL_MS
+  // / RUGCHECK_MAX_SCORE deleted here (39a orphans, user decision — see
+  // ConfigKey comment). Beta Forensics & Wallet Mirroring (Module 4).
+  // 39d-2: RUGCHECK_API_URL joins the plane so the /setup wizard can show
+  // + edit it (the engine reader ContractForensics stays boot-order env
+  // until 39d-3 — honest RESTART PENDING badge); plain URL, NOT a secret.
   {
-    key: "MIN_TRADER_PNL_USD",
-    value: "",
-    category: "INGESTION",
-    description: "Minimum 7-day PnL for top trader inclusion (USD)",
-    defaultValue: "1000",
-    validate: (v) => !isNaN(parseFloat(v)) && parseFloat(v) >= 0
-  },
-
-  // Alpha Social Evaluator (Module 3)
-  {
-    key: "MIN_NARRATIVE_SCORE",
-    value: "",
-    category: "EVALUATOR",
-    description: "Minimum narrative score to pass evaluation (0-1)",
-    defaultValue: "0.75",
-    validate: (v) => !isNaN(parseFloat(v)) && parseFloat(v) >= 0 && parseFloat(v) <= 1
-  },
-  {
-    key: "ALPHA_EVAL_INTERVAL_MS",
-    value: "",
-    category: "EVALUATOR",
-    description: "How often Alpha evaluates narrative signals (ms)",
-    defaultValue: "180000",
-    validate: (v) => !isNaN(parseInt(v)) && parseInt(v) > 10000
-  },
-
-  // Beta Forensics & Wallet Mirroring (Module 4)
-  {
-    key: "RUGCHECK_MAX_SCORE",
+    key: "RUGCHECK_API_URL",
     value: "",
     category: "FORENSICS",
-    description: "Maximum RugCheck score to pass evaluation",
-    defaultValue: "15",
-    validate: (v) => !isNaN(parseInt(v)) && parseInt(v) >= 0 && parseInt(v) <= 100
+    description: "RugCheck API endpoint for contract forensics",
+    defaultValue: getRugcheckApiUrl()
   },
   {
     key: "MIN_LIQUIDITY_USD",
@@ -194,14 +176,8 @@ const DEFAULT_CONFIG: ConfigEntry[] = [
     defaultValue: String(getMinLiquidityUsd()),
     validate: (v) => !isNaN(parseFloat(v)) && parseFloat(v) > 0
   },
-  {
-    key: "MAX_TOP10_CONCENTRATION_PCT",
-    value: "",
-    category: "FORENSICS",
-    description: "Maximum top 10 holder concentration (%)",
-    defaultValue: String(getMaxTop10ConcentrationPct()),
-    validate: (v) => !isNaN(parseFloat(v)) && parseFloat(v) > 0 && parseFloat(v) <= 100
-  },
+  // 39d-2: MAX_TOP10_CONCENTRATION_PCT deleted (39a orphan — top10 lives
+  // in recipe gates since 37a-2).
   {
     key: "WALLET_MIRROR_INTERVAL_MS",
     value: "",
@@ -365,6 +341,37 @@ const DEFAULT_CONFIG: ConfigEntry[] = [
     description: "How often to check position prices for exits (ms)",
     defaultValue: String(getPositionCheckIntervalMs()),
     validate: (v) => !isNaN(parseInt(v)) && parseInt(v) > 1000
+  },
+  // 39d-2: the real key behind the settings.db `default_clock_sec` dead
+  // input (39a table A EXIT_CLOCK_SEC row — engine read PMS:124 was env
+  // getter; now cache with env fallback).
+  {
+    key: "EXIT_CLOCK_SEC",
+    value: "",
+    category: "EXITS",
+    description: "Global exit clock: close positions older than this (seconds; 0 = off, recipe clock overrides)",
+    defaultValue: String(getExitClockSec()),
+    validate: (v) => !isNaN(parseInt(v)) && parseInt(v) >= 0
+  },
+
+  // 39d-2: absorbed llm_* store (locked Decision: "Config is the control
+  // plane"). Seeded from the env LLM defaults (NOT from settings.db —
+  // migrateLlmSettings() copies the operator rows once, with per-item
+  // user consent honored by the plane-wins precedence rule). LLM_BASE_URL
+  // / LLM_MODEL are read per-request by web/ai.ts → genuinely HOT.
+  {
+    key: "LLM_BASE_URL",
+    value: "",
+    category: "LLM",
+    description: "OpenAI-compatible endpoint for the recipe/backtest assistant",
+    defaultValue: process.env.OPENAI_BASE_URL || process.env.OLLAMA_BASE_URL || "http://localhost:11434/v1"
+  },
+  {
+    key: "LLM_MODEL",
+    value: "",
+    category: "LLM",
+    description: "Model name for the recipe/backtest assistant",
+    defaultValue: process.env.MODEL_NAME || process.env.LARGE_OPENAI_MODEL || "Qwen2.5:3b"
   },
 
   // Ingestion source flags (phase 6A)
@@ -679,6 +686,103 @@ export class ConfigService {
     }
   }
 
+  /**
+   * 39d-2: numeric sibling of getBooleanSafe. The repointed engine readers
+   * (risk.maxTradeSizeSol, PMS exit clock, watcher cadences) must never
+   * crash a money or poll path on a config-plane read failure — on any
+   * miss/NaN they fall back to the env snapshot, i.e. the pre-39d-2
+   * behavior, which is the correct fail-safe direction.
+   */
+  getNumberSafe(key: ConfigKey, fallback: number): number {
+    try {
+      return this.getNumber(key);
+    } catch {
+      return fallback;
+    }
+  }
+
+  /**
+   * 39d-2: absorb the legacy settings.db llm_* store into the plane
+   * (locked Decision: "Config is the control plane; .env is bootstrap-
+   * only"; user decision 2026-12-11: MIGRATE the operator rows).
+   *
+   * Idempotent + plane-wins: a mapped key migrates ONLY when the plane has
+   * no persisted row for it. After the first run the plane row exists and
+   * wins forever; settings.db keeps its rows untouched (append-only
+   * discipline — deprecate, do not delete) and becomes zero-reader for
+   * llm_* once ai.ts reads the plane.
+   *
+   * Mapping: llm_base_url → LLM_BASE_URL, llm_model → LLM_MODEL,
+   * llm_api_key → OPENAI_API_KEY (secret class — the value moves only with
+   * this explicit migration, honoring the per-item user YES; it is written
+   * via SQL directly, NEVER through a log line, and the summary reports
+   * migrated keys only). Legacy reader is injectable so fixtures never
+   * touch the operator settings.db.
+   */
+  async migrateLlmSettings(
+    getLegacy?: (key: string) => string | null
+  ): Promise<{ migrated: string[]; skipped: string[] }> {
+    const readLegacy = getLegacy ?? ((k: string) => {
+      // Lazy require: keeps the SettingsService singleton (and its
+      // better-sqlite3 handle) out of every ConfigService import graph
+      // until a boot actually migrates.
+      const { getSetting } = require("./SettingsService.ts");
+      return getSetting(k);
+    });
+    const MAP: { legacy: string; plane: ConfigKey }[] = [
+      { legacy: "llm_base_url", plane: "LLM_BASE_URL" },
+      { legacy: "llm_model", plane: "LLM_MODEL" },
+      { legacy: "llm_api_key", plane: "OPENAI_API_KEY" },
+    ];
+    const migrated: string[] = [];
+    const skipped: string[] = [];
+    let db: any = null;
+    try {
+      db = this._getDb();
+    } catch (e: any) {
+      logger.warn("CONFIG", "ConfigService", "llm absorb skipped: plane unavailable", { error: e.message });
+      return { migrated, skipped: MAP.map((m) => m.plane) };
+    }
+    for (const { legacy, plane } of MAP) {
+      let legacyVal: string | null = null;
+      try {
+        legacyVal = readLegacy(legacy);
+      } catch {
+        legacyVal = null;
+      }
+      if (legacyVal === null || legacyVal === "") {
+        skipped.push(plane);
+        continue;
+      }
+      try {
+        const row = db.prepare("SELECT value FROM config_settings WHERE key = ?").get(plane) as any;
+        if (row && row.value !== null && row.value !== "") {
+          // Plane already owns this knob — plane wins, no clobber.
+          skipped.push(plane);
+          continue;
+        }
+        const entry = DEFAULT_CONFIG.find((e) => e.key === plane);
+        db.prepare(`
+          INSERT OR REPLACE INTO config_settings (key, value, category, description, updated_at)
+          VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
+        `).run(plane, legacyVal, entry?.category ?? "LLM", entry?.description ?? `absorbed from settings.db ${legacy}`);
+        this.cache.set(plane, legacyVal);
+        migrated.push(plane);
+      } catch (e: any) {
+        logger.warn("CONFIG", "ConfigService", `llm absorb failed for ${plane}`, { error: e.message });
+        skipped.push(plane);
+      }
+    }
+    if (migrated.length) {
+      // Keys only — never values (OPENAI_API_KEY may be in the set).
+      logger.info("CONFIG", "ConfigService", "settings.db llm_* absorbed into the plane (plane wins from now on)", {
+        migrated,
+        skipped
+      });
+    }
+    return { migrated, skipped };
+  }
+
   private getSchemaFor(key: ConfigKey): z.ZodTypeAny {
     switch (key) {
       // Ingestion & Watchlist
@@ -688,22 +792,12 @@ export class ConfigService {
         return z.coerce.number().int().min(1).max(50);
       case "INGESTION_INTERVAL_MS":
         return z.coerce.number().int().min(10000);
-      case "MIN_TRADER_PNL_USD":
-        return z.coerce.number().min(0);
-
-      // Alpha Social Evaluator
-      case "MIN_NARRATIVE_SCORE":
-        return z.coerce.number().min(0).max(1);
-      case "ALPHA_EVAL_INTERVAL_MS":
-        return z.coerce.number().int().min(10000);
-
+      // 39d-2: the orphan cases (MIN_TRADER_PNL_USD / MIN_NARRATIVE_SCORE /
+      // ALPHA_EVAL_INTERVAL_MS / RUGCHECK_MAX_SCORE / MAX_TOP10_..._PCT)
+      // went away with their keys.
       // Beta Forensics & Wallet Mirroring
-      case "RUGCHECK_MAX_SCORE":
-        return z.coerce.number().int().min(0).max(100);
       case "MIN_LIQUIDITY_USD":
         return z.coerce.number().min(0);
-      case "MAX_TOP10_CONCENTRATION_PCT":
-        return z.coerce.number().min(0).max(100);
       case "WALLET_MIRROR_INTERVAL_MS":
         return z.coerce.number().int().min(10000);
 
@@ -735,6 +829,11 @@ export class ConfigService {
         return z.coerce.number().int().min(5);
       case "POSITION_CHECK_INTERVAL_MS":
         return z.coerce.number().int().min(1000);
+      case "EXIT_CLOCK_SEC":
+        return z.coerce.number().int().min(0);
+      case "RUGCHECK_API_URL":
+        // 39d-2: plain URL key — must parse as http(s), never blank.
+        return z.string().min(1).refine((v) => /^https?:\/\//.test(v), { message: "must be an http(s) URL" });
 
       // Log levels
       case "LOG_LEVEL":

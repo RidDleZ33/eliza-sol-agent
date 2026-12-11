@@ -18,6 +18,8 @@
            desk doing right now" is a first-class question (locked design).
            PAPER is a calm green; LIVE is a loud red by deliberate asymmetry. */
         .mode-pill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px; font-family: 'Courier New', monospace; font-size: 0.8em; font-weight: bold; letter-spacing: 1px; cursor: pointer; user-select: none; border: 1px solid; }
+        /* 39d-2: honest label for knobs whose engine readers are boot-order */
+        .restart-badge { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: bold; letter-spacing: 1px; background: rgba(255,167,38,0.15); border: 1px solid #ffa726; color: #ffa726; vertical-align: middle; }
         .mode-pill .dot { width: 8px; height: 8px; border-radius: 50%; }
         .mode-pill.paper { background: rgba(61,214,140,0.12); border-color: #3dd68c; color: #3dd68c; }
         .mode-pill.paper .dot { background: #3dd68c; box-shadow: 0 0 6px #3dd68c; }
@@ -225,6 +227,7 @@
                 <div class="tab" data-tab="swarm">Swarm</div>
                 <div class="tab" data-tab="book">Book</div>
                 <div class="tab" data-tab="console">Console</div>
+                <div class="tab" data-tab="setup">Setup</div>
                 <div class="tab" data-tab="dev">Dev</div>
             </div>
         </div>
@@ -559,14 +562,10 @@
                     <input type="password" id="settings-llm_api_key" placeholder="Enter or update API key">
                     <span id="settings-llm_api_key-status" style="font-size:0.8em;color:#888;"></span>
                 </div>
-                <div class="field">
-                    <label>Dry Run</label>
-                    <select id="settings-dry_run">
-                        <option value="">Use environment default</option>
-                        <option value="true">Enable dry run</option>
-                        <option value="false">Disable dry run</option>
-                    </select>
-                </div>
+                <!-- 39d-2: the dry_run dropdown is RETIRED (39a: DEAD input,
+                     zero engine readers; 39d-1: the real switch is the header
+                     PAPER/LIVE pill over the persisted DRY_RUN_MODE cache).
+                     The stored settings.db row remains as historic data. -->
                 <div class="field">
                     <label>Virtual Wallet (SOL)</label>
                     <input type="number" id="settings-virtual_wallet_sol" step="0.1" placeholder="10">
@@ -601,6 +600,50 @@
                     <input type="text" id="reset-db-input" placeholder="RESET" onkeydown="if(event.key==='Enter')doResetDb()" style="width:120px;">
                     <button class="danger" onclick="doResetDb()">Reset</button>
                     <button onclick="hideResetDbConfirm()">Cancel</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Setup Panel (39d-2): the organized place. Five sections per
+             the locked Decision: Connection / Model / Wallet (read-only) /
+             Data feeds / Run mode. Every value comes from /setup/summary
+             (engine-sourced), secrets render set/unset + tail only. -->
+        <div id="setup" class="panel">
+            <div class="card">
+                <h2>Setup</h2>
+                <p style="font-size:0.8em;color:#888;margin-bottom:12px;">One place to run the desk from the browser. Secrets are write-only: type a new value to replace, leave blank to keep. Fields marked RESTART PENDING take effect on next launch until the reconciler lands.</p>
+
+                <h3>Connection</h3>
+                <div class="field"><label>RPC host</label><input type="text" id="setup-rpc_host" readonly title="Boot-order value from .env — editing it there and relaunching is still the path (39d-3 brings the editable field)"><span class="restart-badge">RESTART PENDING</span></div>
+                <!-- WEB_TOKEN is a boot-order secret (39a verdict D): the
+                     wizard reports its status honestly; the write + hot
+                     path is 39d-3. Field read-only until then. -->
+                <div class="field"><label>Web auth token (WEB_TOKEN)</label><input type="text" id="setup-web_token" readonly placeholder=".env-managed until 39d-3"><span id="setup-web_token-status" style="font-size:0.8em;color:#888;"></span><span class="restart-badge">RESTART PENDING</span></div>
+
+                <h3>Model (recipe / strategy / backtest help)</h3>
+                <div class="field"><label>Base URL</label><input type="text" id="setup-model_base_url" placeholder="http://localhost:11434/v1"></div>
+                <div class="field"><label>Model name</label><input type="text" id="setup-model_name" placeholder="Qwen2.5:3b"></div>
+                <div class="field"><label>API key</label><input type="password" id="setup-model_api_key" placeholder="blank = keep current"><span id="setup-model_api_key-status" style="font-size:0.8em;color:#888;"></span></div>
+                <button onclick="testModelConnection()">Test Connection</button>
+                <span id="setup-model-test-msg" style="margin-left:8px;font-size:0.85em;"></span>
+
+                <h3>Wallet (read-only)</h3>
+                <div id="setup-wallet"><p class="loading">Loading...</p></div>
+
+                <h3>Data feeds</h3>
+                <div class="field"><label>GMGN API key</label><input type="password" id="setup-gmgn_api_key" placeholder="blank = keep current"><span id="setup-gmgn-status" style="font-size:0.8em;color:#888;"></span></div>
+                <div class="field"><label>Birdeye API key</label><input type="password" id="setup-birdeye_api_key" placeholder="blank = keep current"><span id="setup-birdeye-status" style="font-size:0.8em;color:#888;"></span></div>
+                <div class="field"><label>RugCheck endpoint</label><input type="text" id="setup-rugcheck_url" placeholder="https://api.rugcheck.xyz/v1/tokens"></div>
+                <div id="setup-ingests" style="font-size:0.85em;margin-bottom:8px;"></div>
+                <div><span class="restart-badge">RESTART PENDING — feeds apply at next launch</span></div>
+
+                <h3>Run mode</h3>
+                <div id="setup-runmode"><p class="loading">Loading...</p></div>
+
+                <div style="margin-top:12px;">
+                    <button class="primary" onclick="saveSetup()">Save Setup</button>
+                    <button onclick="loadSetup()">Reload</button>
+                    <span id="setup-msg" style="margin-left:8px;"></span>
                 </div>
             </div>
         </div>
@@ -801,6 +844,7 @@
             document.getElementById(tabId).classList.add('active');
             document.getElementById('avatar-menu').classList.remove('open');
             if (tabId === 'settings') loadSettings();
+            if (tabId === 'setup') loadSetup();
             if (tabId === 'desk') {
                 refreshDesk();
                 startDeskAutoRefresh();
@@ -2158,7 +2202,6 @@
                     document.getElementById('settings-llm_model').value = s.llm_model != null ? s.llm_model : '';
                     document.getElementById('settings-llm_api_key').value = '';
                     document.getElementById('settings-llm_api_key-status').textContent = s.llm_api_key === 'set' ? '(API key is set)' : '(no API key set)';
-                    document.getElementById('settings-dry_run').value = s.dry_run != null ? s.dry_run : '';
                     document.getElementById('settings-virtual_wallet_sol').value = s.virtual_wallet_sol != null ? s.virtual_wallet_sol : '';
                     document.getElementById('settings-max_trade_size_sol').value = s.max_trade_size_sol != null ? s.max_trade_size_sol : '';
                     document.getElementById('settings-default_tp_pct').value = s.default_tp_pct != null ? s.default_tp_pct : '';
@@ -2177,7 +2220,6 @@
                 const body = {
                     llm_base_url: document.getElementById('settings-llm_base_url').value,
                     llm_model: document.getElementById('settings-llm_model').value,
-                    dry_run: document.getElementById('settings-dry_run').value,
                     virtual_wallet_sol: document.getElementById('settings-virtual_wallet_sol').value,
                     max_trade_size_sol: document.getElementById('settings-max_trade_size_sol').value,
                     default_tp_pct: document.getElementById('settings-default_tp_pct').value,
@@ -2201,6 +2243,127 @@
                     loadSettings();
                 } else {
                     msg.innerHTML = '<span class="error">' + data.error + '</span>';
+                }
+            } catch (e) {
+                msg.innerHTML = '<span class="error">' + e.message + '</span>';
+            }
+        }
+
+        // ---- 39d-2: Setup wizard ----
+        let setupSummary = null;
+
+        function restartBadgeHtml(on) { return on ? ' <span class="restart-badge">RESTART PENDING</span>' : ''; }
+
+        async function loadSetup() {
+            try {
+                const res = await fetch('/setup/summary');
+                const data = await res.json();
+                if (!data.ok) throw new Error(data.error || 'summary failed');
+                setupSummary = data.sections;
+                const s = setupSummary;
+
+                // Connection
+                document.getElementById('setup-rpc_host').value = s.connection.rpc_host || '';
+                document.getElementById('setup-web_token').value = '';
+                document.getElementById('setup-web_token-status').textContent = s.connection.web_token.set ? '(token set ' + s.connection.web_token.tail + ')' : '(open on localhost — no token)';
+
+                // Model
+                document.getElementById('setup-model_base_url').value = s.model.base_url || '';
+                document.getElementById('setup-model_name').value = s.model.model || '';
+                document.getElementById('setup-model_api_key').value = '';
+                document.getElementById('setup-model_api_key-status').textContent = s.model.api_key.set ? '(key set ' + s.model.api_key.tail + ')' : '(no key — using endpoint default)';
+
+                // Wallet (read-only)
+                const w = s.wallet;
+                const bal = w.balance_sol != null ? w.balance_sol.toFixed(4) + ' SOL' : (w.mode === 'paper' ? w.virtual_wallet_sol + ' SOL (virtual)' : 'unavailable');
+                document.getElementById('setup-wallet').innerHTML =
+                    '<table><tr><td>Address</td><td>' + (w.address || '— (paper: no keypair)') + '</td></tr>' +
+                    '<tr><td>Balance</td><td>' + bal + ' (' + w.mode + ')</td></tr></table>';
+
+                // Data feeds
+                document.getElementById('setup-gmgn_api_key').value = '';
+                document.getElementById('setup-gmgn-status').textContent = s.data_feeds.gmgn_api_key.set ? '(set ' + (s.data_feeds.gmgn_api_key.tail || '') + ')' : '(unset)';
+                document.getElementById('setup-birdeye_api_key').value = '';
+                document.getElementById('setup-birdeye-status').textContent = s.data_feeds.birdeye_api_key.set ? '(set ' + (s.data_feeds.birdeye_api_key.tail || '') + ')' : '(unset)';
+                document.getElementById('setup-rugcheck_url').value = s.data_feeds.rugcheck_url || '';
+                const flags = Object.entries(s.data_feeds.ingests);
+                document.getElementById('setup-ingests').innerHTML = flags.map(([k, v]) =>
+                    '<label style="display:inline-block;margin-right:14px;"><input type="checkbox" id="setup-ing-' + k + '" ' + (v.on ? 'checked' : '') + '>' +
+                    k.replace('INGEST_', '') + restartBadgeHtml(v.restart_required) + '</label>').join('');
+
+                // Run mode (live numbers refresh on the same 5s loop as the pill)
+                renderRunMode(s.run_mode);
+            } catch (e) {
+                document.getElementById('setup-msg').innerHTML = '<span class="error">Setup load failed: ' + e.message + '</span>';
+            }
+        }
+
+        function renderRunMode(rm) {
+            document.getElementById('setup-runmode').innerHTML =
+                '<table>' +
+                '<tr><td>Execution</td><td>' + (rm.dry_run ? 'PAPER (dry run)' : '<b>LIVE</b>') + ' — use the header pill to switch (no restart)</td></tr>' +
+                '<tr><td>Kill switch</td><td>' + (rm.kill_switch ? '<b>ON — buys halted</b>' : 'off') + restartBadgeHtml(false) + '</td></tr>' +
+                '<tr><td>Recipes at boot</td><td>' + (rm.recipes_enabled ? 'load enabled + auto_start' : 'dark (env RECIPES_ENABLED off)') + restartBadgeHtml(rm.restart_notes.recipes_enabled) + '</td></tr>' +
+                '<tr><td>Matcher now</td><td>' + (rm.matching ? 'running' : 'stopped') + '</td></tr>' +
+                '</table>';
+        }
+
+        async function testModelConnection() {
+            const msg = document.getElementById('setup-model-test-msg');
+            msg.innerHTML = '<span style="color:#888;">Testing…</span>';
+            try {
+                const res = await fetch('/setup/model/test', { method: 'POST' });
+                const data = await res.json();
+                if (data.passed) {
+                    msg.innerHTML = '<span class="success-msg">✓ ' + data.model + ' replied in ' + data.latency_ms + 'ms</span>';
+                } else {
+                    msg.innerHTML = '<span class="error">✗ ' + (data.error || data.hint || 'no reply') + '</span>';
+                }
+            } catch (e) {
+                msg.innerHTML = '<span class="error">✗ ' + e.message + '</span>';
+            }
+        }
+
+        async function saveSetup() {
+            const msg = document.getElementById('setup-msg');
+            msg.innerHTML = '';
+            try {
+                // 1) Model fields ride the whitelisted /settings route
+                //    (same write path as the settings panel — no second
+                //    implementation to diverge from). Secrets: blank = keep.
+                const modelBody = {
+                    llm_base_url: document.getElementById('setup-model_base_url').value,
+                    llm_model: document.getElementById('setup-model_name').value,
+                };
+                const mk = document.getElementById('setup-model_api_key').value;
+                if (mk) modelBody.llm_api_key = mk;
+                const feedsBody = {};
+                const gk = document.getElementById('setup-gmgn_api_key').value;
+                if (gk) feedsBody.gmgn_api_key = gk;
+                const bk = document.getElementById('setup-birdeye_api_key').value;
+                if (bk) feedsBody.birdeye_api_key = bk;
+                const ru = document.getElementById('setup-rugcheck_url').value;
+                if (ru && ru !== (setupSummary && setupSummary.data_feeds.rugcheck_url)) feedsBody.rugcheck_url = ru;
+                if (setupSummary) {
+                    for (const k of Object.keys(setupSummary.data_feeds.ingests)) {
+                        const box = document.getElementById('setup-ing-' + k);
+                        if (box && box.checked !== setupSummary.data_feeds.ingests[k].on) feedsBody[k] = box.checked;
+                    }
+                }
+                const results = [];
+                const r1 = await fetch('/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(modelBody) });
+                results.push(await r1.json());
+                if (Object.keys(feedsBody).length) {
+                    const r2 = await fetch('/setup/feeds', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(feedsBody) });
+                    const d2 = await r2.json();
+                    results.push(d2);
+                }
+                const bad = results.find(r => !r.ok);
+                if (bad) {
+                    msg.innerHTML = '<span class="error">' + (bad.error || 'save failed') + '</span>';
+                } else {
+                    msg.innerHTML = '<span class="success-msg">Saved. Feeds apply next launch.</span>';
+                    loadSetup();
                 }
             } catch (e) {
                 msg.innerHTML = '<span class="error">' + e.message + '</span>';

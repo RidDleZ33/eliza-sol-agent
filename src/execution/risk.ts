@@ -109,8 +109,16 @@ function getEnvNum(name: string, fallback: number): number {
   return isNaN(n) ? fallback : n;
 }
 
+/**
+ * 39d-2 (carries 39b-2): the settings-panel Max Trade Size input was a
+ * DEAD input (settings.db row, zero engine readers — 39a table A/C). The
+ * input now writes the plane key MAX_TRADE_SIZE_SOL; this reader follows
+ * the cache (HOT — risk checks re-read per buy), with the env snapshot as
+ * the fail-safe fallback if the plane read ever fails (pre-39d-2
+ * behavior).
+ */
 export function maxTradeSizeSol(): number {
-  return getMaxTradeSizeSol();
+  return configService.getNumberSafe("MAX_TRADE_SIZE_SOL", getMaxTradeSizeSol());
 }
 
 export function maxDeployedSol(): number {
