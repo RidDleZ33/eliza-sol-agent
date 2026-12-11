@@ -1,6 +1,6 @@
-import { isDryRun } from "../utils/env.ts";
-import { env } from "../utils/env.ts";
+import { env, getKillSwitch, seedDryRunMode } from "../utils/env.ts";
 import { getHouseKeypair } from "../utils/wallet.ts";
+import { configService } from "../services/ConfigService.ts";
 
 export interface InterlockResult {
   mode: "DRY_RUN" | "LIVE";
@@ -20,12 +20,29 @@ function getRpcHost(url: string): string {
 }
 
 export function runInterlock(): InterlockResult {
-  const dryRun = isDryRun();
+  // 39d-1: the boot interlock honors the SAME single source as execution
+  // (persisted DRY_RUN_MODE cache — init() has already loaded it when this
+  // runs from index.ts). getBooleanSafe keeps the interlock fail-closed:
+  // if the cache read ever throws, the env seed expression decides, and
+  // any unparsable posture there means PAPER.
+  const dryRun = configService.getBooleanSafe(
+    "DRY_RUN_MODE",
+    seedDryRunMode(process.env.DRY_RUN, process.env.DRY_RUN_MODE)
+  );
   const mode = dryRun ? "DRY_RUN" : "LIVE";
   const rpcUrl = process.env.SOLANA_RPC_URL || env.RPC_URL;
   const rpcHost = getRpcHost(rpcUrl);
   const maxSol = parseFloat(env.MAX_TRADE_SIZE_SOL);
   const elizaBoot = process.env.ELIZA_BOOT === "1" ? 1 : 0;
+
+  // 39d-1 (carries 39b-3): an env kill switch also forces the DRY_RUN boot
+  // label — the hot cache flip halts buys at checkBuyRisk; the env posture
+  // additionally refuses a live boot outright (fail-safe OR, same direction
+  // as killSwitchOn()).
+  if (!dryRun && (configService.getBooleanSafe("KILL_SWITCH", getKillSwitch()) || getKillSwitch())) {
+    console.error("[boot] REFUSE LIVE: KILL_SWITCH is on. Flip it off from the UI/Telegram or boot paper.");
+    process.exit(1);
+  }
 
   console.log(`[boot] mode=${mode} rpc=${rpcHost} dry_run=${dryRun} max_sol=${maxSol} eliza_boot=${elizaBoot}`);
 

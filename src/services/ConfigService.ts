@@ -26,7 +26,9 @@ import {
   getMaxTop10ConcentrationPct,
   getWalletMirrorInterval,
   getExitAtrK,
-  isDryRun
+  seedDryRunMode,
+  isTruthyFlag,
+  getKillSwitch
 } from "../utils/env.ts";
 
 export type ConfigKey =
@@ -69,7 +71,19 @@ export type ConfigKey =
   | "INGEST_BIRDEYE_TRENDING"
   | "INGEST_BIRDEYE_NEW_LISTING"
   | "INGEST_BIRDEYE_TOP_TRADERS"
-  | "INGEST_PHANTOM";
+  | "INGEST_PHANTOM"
+  // 39d-1: config-plane foundation keys
+  | "RECIPES_ENABLED"
+  | "KILL_SWITCH"
+  // 39d-1: secret CLASS — declared now; values stay in env until /setup
+  // (user-locked 2026-12-11 "Keep in env until /setup exists"). 39d-2 adds
+  // the write path; the redaction machinery ships in the same slice as the
+  // persisted-override precedence so secrets are safe BEFORE they are storable.
+  | "GMGN_API_KEY"
+  | "BIRDEYE_API_KEY"
+  | "OPENAI_API_KEY"
+  | "TELEGRAM_BOT_TOKEN"
+  | "SOLANA_PRIVATE_KEY";
 
 interface ConfigEntry {
   key: ConfigKey;
@@ -78,6 +92,9 @@ interface ConfigEntry {
   description: string;
   defaultValue: string;
   validate?: (value: string) => boolean;
+  /** 39d-1 secret class: value NEVER appears in log lines, NEVER is
+   * carried on the configUpdated event, and GET surfaces "set"/"" only. */
+  secret?: boolean;
 }
 
 // Log level config entries
@@ -232,8 +249,72 @@ const DEFAULT_CONFIG: ConfigEntry[] = [
     value: "",
     category: "RISK",
     description: "If true, simulate trades without executing on-chain",
-    defaultValue: isDryRun() ? "true" : "false",
+    // 39d-1: env is the fail-closed FIRST-RUN seed only (user-locked).
+    // A persisted row loaded by init() wins afterwards, both directions.
+    defaultValue: seedDryRunMode(process.env.DRY_RUN, process.env.DRY_RUN_MODE) ? "true" : "false",
     validate: (v) => v === "true" || v === "false"
+  },
+  {
+    key: "RECIPES_ENABLED",
+    value: "",
+    category: "RUN_MODE",
+    description: "Load and evaluate enabled recipes at boot (38c scoping rules apply)",
+    // Footgun split (39d): the legacy boot gate read `process.env.RECIPES_ENABLED
+    // === "1"` while operators type `true` in .env. The seed accepts BOTH
+    // truthy spellings; the persisted UI value wins at boot; the HOT flip
+    // (start/stop watchers without restart) is 39d-3.
+    defaultValue: isTruthyFlag(process.env.RECIPES_ENABLED) || process.env.RECIPES_ENABLED === "true" ? "true" : "false",
+    validate: (v) => v === "true" || v === "false"
+  },
+  {
+    key: "KILL_SWITCH",
+    value: "",
+    category: "RUN_MODE",
+    description: "Halt all buys immediately (hot read in risk.ts; env KILL_SWITCH stays as fail-safe OR)",
+    defaultValue: getKillSwitch() ? "true" : "false",
+    validate: (v) => v === "true" || v === "false"
+  },
+  // 39d-1 secret CLASS (flags only — operator values stay in .env until
+  // /setup ships in 39d-2; defaults are EMPTY on purpose so nothing moves).
+  {
+    key: "GMGN_API_KEY",
+    value: "",
+    category: "SECRETS",
+    description: "GMGN OpenAPI key (write-only; masked on read)",
+    defaultValue: "",
+    secret: true
+  },
+  {
+    key: "BIRDEYE_API_KEY",
+    value: "",
+    category: "SECRETS",
+    description: "Birdeye API key (write-only; masked on read)",
+    defaultValue: "",
+    secret: true
+  },
+  {
+    key: "OPENAI_API_KEY",
+    value: "",
+    category: "SECRETS",
+    description: "OpenAI-compatible LLM API key (write-only; masked on read)",
+    defaultValue: "",
+    secret: true
+  },
+  {
+    key: "TELEGRAM_BOT_TOKEN",
+    value: "",
+    category: "SECRETS",
+    description: "Telegram bot token (write-only; masked on read)",
+    defaultValue: "",
+    secret: true
+  },
+  {
+    key: "SOLANA_PRIVATE_KEY",
+    value: "",
+    category: "SECRETS",
+    description: "House wallet private key (write-only; masked on read)",
+    defaultValue: "",
+    secret: true
   },
 
   // Position Manager & Exits (Module 6)
@@ -345,12 +426,19 @@ const DEFAULT_CONFIG: ConfigEntry[] = [
   }
 ];
 
-class ConfigService {
+export class ConfigService {
   private cache: Map<ConfigKey, string>;
   private emitter = new EventEmitter();
+  private _initialized = false;
+  /** 39d-1: db injection seam (the pattern the 38c architect review
+   * endorsed: constructor-level, durable, no mock.module ordering
+   * fragility). Defaults to the live watchlist db; fixtures inject a temp
+   * `config_settings` db and never touch the operator plane. */
+  private _getDb: () => any;
 
-  constructor() {
+  constructor(getDb?: () => any) {
     this.cache = new Map();
+    this._getDb = getDb ?? (() => watchlistService.getDb());
     this.loadDefaults();
   }
 
@@ -358,6 +446,102 @@ class ConfigService {
     for (const entry of DEFAULT_CONFIG) {
       this.cache.set(entry.key, entry.defaultValue);
     }
+  }
+
+  /**
+   * 39d-1: the persisted-override boot load (plan row 39d-1 item 1; kills
+   * the 39a "the persistence is a lie" finding — config_settings rows were
+   * written by set() but NEVER re-read, so every restart silently reverted
+   * to env defaults).
+   *
+   * Precedence (locked): env default (loadDefaults, seed semantics) THEN a
+   * persisted config_settings row WINS — with typed validation: a persisted
+   * row that fails its key's validator is skipped with a loud warn, never
+   * silently trusted; unknown/stale rows are counted and ignored. Idempotent.
+   *
+   * MUST be awaited in index.ts before any consumer reads the cache. Safe
+   * on a bare app import (tests): if the DB read throws, defaults stand.
+   * Reloadable: every call re-reads and re-applies persisted rows (call
+   * again only when you WANT in-process flips overwritten by the plane).
+   *
+   * Locked precedence addendum (user 2026-12-11): if NO persisted
+   * DRY_RUN_MODE row exists, the env-seeded choice is PERSISTED on first
+   * load, so the first explicit operator flip afterwards starts from a row
+   * and a fresh db can never drift into LIVE silently.
+   */
+  async init(): Promise<void> {
+    this._initialized = true;
+
+    let rows: { key: string; value: string | null }[] = [];
+    let db: any = null;
+    try {
+      db = this._getDb();
+      rows = db.prepare("SELECT key, value FROM config_settings").all() as any;
+    } catch (e: any) {
+      logger.warn("CONFIG", "ConfigService", "persisted config load failed; running on env defaults", { error: e.message });
+      return;
+    }
+
+    const byKey = new Map(DEFAULT_CONFIG.map((e) => [e.key as string, e]));
+    let applied = 0;
+    let stale = 0;
+    let rejected = 0;
+
+    for (const row of rows) {
+      const entry = byKey.get(row.key);
+      if (!entry || row.value === null) {
+        stale++;
+        continue;
+      }
+      // Typed coercion gate: same validator set() would have enforced.
+      // A corrupt/legacy row must not poison a good boot.
+      if (entry.validate && !entry.validate(row.value)) {
+        rejected++;
+        logger.warn("CONFIG", "ConfigService", `persisted row for ${row.key} failed validation; keeping env default`, {
+          persisted: entry.secret ? "[redacted]" : row.value,
+          default: entry.secret ? "[redacted]" : entry.defaultValue
+        });
+        continue;
+      }
+      this.cache.set(entry.key as ConfigKey, row.value);
+      applied++;
+    }
+
+    // Persist the env-seeded dry-run choice when the plane has no row yet
+    // ("seed from env, then persist the seeded choice" — locked table).
+    try {
+      const hasDryRunRow = rows.some((r) => r.key === "DRY_RUN_MODE" && r.value !== null);
+      if (!hasDryRunRow) {
+        db.prepare(`
+          INSERT OR REPLACE INTO config_settings (key, value, category, description, updated_at)
+          VALUES (?, ?, 'RISK', 'If true, simulate trades without executing on-chain', CURRENT_TIMESTAMP)
+        `).run("DRY_RUN_MODE", this.cache.get("DRY_RUN_MODE") ?? "true");
+        logger.info("CONFIG", "ConfigService", "no persisted DRY_RUN_MODE row; persisted the env-seeded choice", {
+          seeded: this.cache.get("DRY_RUN_MODE")
+        });
+      }
+    } catch (e: any) {
+      logger.warn("CONFIG", "ConfigService", "failed to persist seeded DRY_RUN_MODE; continuing", { error: e.message });
+    }
+
+    logger.info("CONFIG", "ConfigService", "persisted config loaded (overrides env defaults)", {
+      rows: rows.length,
+      applied,
+      stale,
+      rejected
+    });
+  }
+
+  /** Whether a key belongs to the secret class (39d-1). */
+  isSecret(key: string): boolean {
+    return DEFAULT_CONFIG.some((e) => e.key === key && e.secret === true);
+  }
+
+  /** Surface-safe view of a value for ANY log line, event payload, or GET
+   * body: secret values render "set"/"" and nothing else. */
+  displayValue(key: string, value: string): string {
+    if (!this.isSecret(key)) return value;
+    return value ? "set" : "";
   }
 
   /**
@@ -405,7 +589,7 @@ class ConfigService {
     this.cache.set(key, value);
     // Persist to DB
     try {
-      const db = watchlistService.getDb();
+      const db = this._getDb();
       db.prepare(`
         INSERT OR REPLACE INTO config_settings (key, value, category, description, updated_at)
         VALUES (?, ?, 'LOGGING', 'Log level', CURRENT_TIMESTAMP)
@@ -413,7 +597,8 @@ class ConfigService {
     } catch (e) {
       logger.error("CONFIG", "ConfigService", `Failed to persist config ${key}`, { error: e.message });
     }
-    this.emitter.emit("configUpdated", { key, value });
+    // 39d-1 secret class: the event never carries a secret value.
+    this.emitter.emit("configUpdated", { key, value: this.displayValue(key, value) });
   }
 
   /**
@@ -446,7 +631,7 @@ class ConfigService {
 
     // Persist to DB
     try {
-      const db = watchlistService.getDb();
+      const db = this._getDb();
       db.prepare(`
         INSERT OR REPLACE INTO config_settings (key, value, category, description, updated_at)
         VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
@@ -455,9 +640,13 @@ class ConfigService {
       logger.error("CONFIG", "ConfigService", `Failed to persist config ${key}`, { error: e.message });
     }
 
-    // Emit change event
-    this.emitter.emit("configUpdated", { key, value: strValue });
-    logger.info("CONFIG", "ConfigService", `Updated ${key} = ${strValue}`);
+    // Emit change event + success log — 39d-1 secret class: a secret value
+    // goes to NEITHER (the `Updated K = V` line was the measured leak vector
+    // for operator log-paste/screenshots; the row in the DB is the value's
+    // only resting place, per the locked Decisions entry).
+    const display = this.displayValue(key, strValue);
+    this.emitter.emit("configUpdated", { key, value: display });
+    logger.info("CONFIG", "ConfigService", `Updated ${key} = ${display}`);
   }
 
   /**
@@ -473,6 +662,21 @@ class ConfigService {
    */
   on(key: "configUpdated", callback: (event: { key: ConfigKey, value: string }) => void) {
     this.emitter.on(key, callback);
+  }
+
+  /**
+   * 39d-1 hot read for the run-mode switches (KILL_SWITCH first; risk.ts).
+   * getBoolean THROWS on an unknown key, which is the wrong failure mode
+   * for a kill switch: a config-plane read failure must never open the
+   * gate. On any read failure here we fall back to the env getter, so the
+   * env KILL_SWITCH=1 posture keeps halting even if the cache breaks.
+   */
+  getBooleanSafe(key: ConfigKey, fallback: boolean): boolean {
+    try {
+      return this.getBoolean(key);
+    } catch {
+      return fallback;
+    }
   }
 
   private getSchemaFor(key: ConfigKey): z.ZodTypeAny {
@@ -514,6 +718,9 @@ class ConfigService {
         return z.coerce.number().int().min(1).max(20);
       case "DRY_RUN_MODE":
         return z.enum(["true", "false"]);
+      case "RECIPES_ENABLED":
+      case "KILL_SWITCH":
+        return z.enum(["true", "false"]);
 
       // Position Manager & Exits
       case "TAKE_PROFIT_PCT":
@@ -542,17 +749,22 @@ class ConfigService {
     return z.string();
   }
 
-  getAll(): Map<string, { key: ConfigKey, value: string, description: string }[]> {
-    const grouped = new Map<string, { key: ConfigKey, value: string, description: string }[]>();
+  getAll(): Map<string, { key: ConfigKey, value: string, description: string, secret?: boolean }[]> {
+    const grouped = new Map<string, { key: ConfigKey, value: string, description: string, secret?: boolean }[]>();
 
     for (const entry of DEFAULT_CONFIG) {
       if (!grouped.has(entry.category)) {
         grouped.set(entry.category, []);
       }
+      const raw = this.cache.get(entry.key) || entry.defaultValue;
       grouped.get(entry.category)!.push({
         key: entry.key,
-        value: this.cache.get(entry.key) || entry.defaultValue,
-        description: entry.description
+        // 39d-1: GET-mask — secret values surface "set"/"" here too; the
+        // Telegram /config dashboard (getAll's only consumer) copies these
+        // values straight into chat.
+        value: this.displayValue(entry.key, raw),
+        description: entry.description,
+        ...(entry.secret ? { secret: true } : {})
       });
     }
 
@@ -560,5 +772,9 @@ class ConfigService {
   }
 }
 
+// 39d-1: class is exported (see `export class` above) — fixtures build
+// FRESH instances with an injected temp db to pin boot precedence + the
+// secret class without mutating the operator plane (38c lesson:
+// constructor-level seam beats mock.module ordering fragility).
 export const configService = new ConfigService();
 export default configService;

@@ -9,8 +9,11 @@ import { join } from "path";
 import { aiRouter } from "./ai.ts";
 import { aggregateBook } from "../services/TradeBookService.ts";
 import { watchlistService } from "../services/WatchlistService.ts";
-import { getHouseSolBalance } from "../utils/wallet.ts";
-import { isDryRun } from "../utils/env.ts";
+import { getHouseSolBalance, getHouseKeypair } from "../utils/wallet.ts";
+import { tradeExecutionService } from "../services/TradeExecutionService.ts";
+// 39d-1: isDryRun() no longer read here — the desk/status routes mirror
+// tradeExecutionService.paperMode() (persisted cache is the single source).
+import { getMaxTradeSizeSol, getSolanaRpcUrl } from "../utils/env.ts";
 import { configService } from "../services/ConfigService.ts";
 import { loadRecipeById } from "../recipes/db.ts";
 import { cuRouter } from "./cu.ts";
@@ -579,13 +582,40 @@ app.get("/swarm/status", (c) => {
     matching: recipesEvaluator.isMatching(),
     recipes_enabled: recipesEvaluator.getEnabledCount(),
     auto_start_count,
-    // 39a: execution truth is TradeExecutionService's gate (TES:718):
-    //   isDryRun() || configService.getBoolean("DRY_RUN_MODE").
-    // The old expression (process.env.DRY_RUN === "1") contradicted the
-    // shipped .env (DRY_RUN=true) — UI showed "Live" while every buy was
-    // [DRY_RUN]. Mirrors the executor instead of one raw env string.
-    dry_run: isDryRun() || configService.getBoolean("DRY_RUN_MODE"),
+    // 39d-1: execution truth is the single source — TradeExecutionService.
+    // paperMode() (persisted DRY_RUN_MODE cache; env is the first-run seed
+    // only). 39a's OR-ceiling expression is dead; this mirrors the executor
+    // by delegating to its OWN mapper, not by re-deriving the expression.
+    dry_run: tradeExecutionService.paperMode(),
   });
+});
+
+// 39d-1: the dry-run switch, flipped where it is shown. Backs the header
+// mode pill; /settings and tg use the same cache write underneath, so all
+// three surfaces stay in agreement. Going LIVE is an explicit, UI-confirmed
+// operator action (typing "LIVE") — this route trusts the caller got there
+// honestly and keeps a server-side log line for the audit trail.
+app.post("/swarm/dryrun", async (c) => {
+  try {
+    const body = await c.req.json().catch(() => null as any);
+    // Explicit boolean only: a missing/garbage field must never silently
+    // flip a live desk to paper (or paper to live) through a malformed call.
+    const paperBool = body && (body.paper === true || body.paper === false);
+    const paperStr = body && (body.paper === "true" || body.paper === "false")
+      ? body.paper === "true"
+      : null;
+    const paper = paperBool ? (body.paper === true) : paperStr;
+    if (paper === null) {
+      return c.json({ ok: false, error: 'body.paper must be true or false' }, 400);
+    }
+    await configService.set("DRY_RUN_MODE", paper ? "true" : "false");
+    logger.info("RUN_MODE", "app", `dry_run flipped via web UI`, {
+      dry_run: tradeExecutionService.paperMode()
+    });
+    return c.json({ ok: true, dry_run: tradeExecutionService.paperMode() });
+  } catch (e: any) {
+    return c.json({ ok: false, error: e.message }, 500);
+  }
 });
 
 app.post("/swarm/start", (c) => {
@@ -859,7 +889,10 @@ app.get("/ingredients", (c) => {
 // Live desk dashboard
 app.get("/desk", async (c) => {
   try {
-    const dryRun = isDryRun();
+    // 39d-1: the desk view (wallet branch below + mode) follows the
+    // executor's single source, so the pill and the wallet strip can never
+    // disagree with what buys actually do.
+    const dryRun = tradeExecutionService.paperMode();
 
     // Compute all-time realized PnL from closed trips (for virtual wallet)
     const now = new Date();
@@ -902,6 +935,17 @@ app.get("/desk", async (c) => {
       } catch (e) {
         walletSol = null;
       }
+    }
+
+    // 39d-1: fields the header pill's LIVE-confirm must show values FROM
+    // THE ENGINE (DEV-PROCESS v1.2): size, network host, wallet address —
+    // never hardcoded strings. Wallet pubkey resolves from the house
+    // keypair when one exists; paper mode shows "— (paper)".
+    let walletAddress: string | null = null;
+    try {
+      walletAddress = getHouseKeypair()?.publicKey.toBase58() ?? null;
+    } catch (e) {
+      walletAddress = null;
     }
 
     // Open positions
@@ -1068,7 +1112,17 @@ app.get("/desk", async (c) => {
         sol: walletSol,
         deployed_sol: deployedSol,
         free_sol: freeSol,
-        mode: walletMode
+        mode: walletMode,
+        // 39d-1: header mode pill + LIVE-confirm inputs, all engine-sourced
+        address: walletAddress,
+        max_trade_size_sol: getMaxTradeSizeSol(),
+        rpc_host: (() => {
+          try {
+            return new URL(getSolanaRpcUrl()).host;
+          } catch {
+            return getSolanaRpcUrl();
+          }
+        })()
       },
       session: {
         realized_sol: realizedToday,

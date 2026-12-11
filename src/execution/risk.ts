@@ -4,7 +4,10 @@
 import { logger } from "../services/LoggerService.ts";
 import { telegramAdminBot } from "../services/TelegramAdminBot.ts";
 import { watchlistService } from "../services/WatchlistService.ts";
-import { getMaxTradeSizeSol, getMaxDeployedSol, getMaxDailyLossSol, getKillSwitch, isDryRun } from "../utils/env.ts";
+// 39d-1: isDryRun() dropped — mode comes from the persisted cache (single
+// source); getKillSwitch() stays as the fail-safe OR behind the cache.
+import { getMaxTradeSizeSol, getMaxDeployedSol, getMaxDailyLossSol, getKillSwitch } from "../utils/env.ts";
+import { configService } from "../services/ConfigService.ts";
 
 // ---- Circuit breaker (simple state machine) ----
 type BreakerState = "closed" | "open" | "half-open";
@@ -90,7 +93,8 @@ export function resetSessionPnl(): void {
 }
 
 export async function getOpenPositionSol(): Promise<number> {
-  const positions = await watchlistService.getActivePositions(isDryRun());
+  // 39d-1: deployed-SOL tally follows the persisted cache (single source).
+  const positions = await watchlistService.getActivePositions(configService.getBoolean("DRY_RUN_MODE"));
   let total = 0.0;
   for (const p of positions) {
     total += (p as any).amount_sol ?? 0.0;
@@ -117,8 +121,18 @@ export function maxDailyLossSol(): number {
   return getMaxDailyLossSol();
 }
 
+/**
+ * 39d-1 (carries 39b-3): the kill switch is HOT. risk.ts previously read
+ * only the parse-time env snapshot, so tripping it meant editing .env and
+ * RESTARTING the desk — anti-safety for an emergency stop (39a verdict).
+ * Now: the ConfigService cache wins (a UI/Telegram flip halts buys on the
+ * next checkBuyRisk with no restart), and env KILL_SWITCH=1 remains a
+ * fail-safe OR — if the cache read ever fails, the env posture still
+ * halts. Never the other way around.
+ */
 export function killSwitchOn(): boolean {
-  return getKillSwitch();
+  const cacheOn = configService.getBooleanSafe("KILL_SWITCH", getKillSwitch());
+  return cacheOn || getKillSwitch();
 }
 
 export interface RiskCheckResult {

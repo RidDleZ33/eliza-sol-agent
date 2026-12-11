@@ -41,6 +41,7 @@ import { describe, test, expect } from "bun:test";
 import { app } from "../src/web/app.ts";
 import { configService } from "../src/services/ConfigService.ts";
 import { isDryRun } from "../src/utils/env.ts";
+import { tradeExecutionService } from "../src/services/TradeExecutionService.ts";
 
 describe("39a: /swarm/status dry_run reports execution truth", () => {
   test("shipped route returns dry_run=true while the env says paper", async () => {
@@ -58,10 +59,14 @@ describe("39a: /swarm/status dry_run reports execution truth", () => {
     expect(body.dry_run).toBe(true);
   });
 
-  test("dry_run agrees with the executor's combined gate (env OR config)", async () => {
-    // Mirrors TradeExecutionService.executeBuy :718 read-only:
-    //   dryRun = isDryRun() || configService.getBoolean("DRY_RUN_MODE")
-    const executorTruth = isDryRun() || configService.getBoolean("DRY_RUN_MODE");
+  test("dry_run agrees with the executor's gate (39d-1 single source)", async () => {
+    // 39a wrote this as `isDryRun() || getBoolean("DRY_RUN_MODE")` — the
+    // 0C combined gate. 39d-1 killed the env ceiling (user-locked: env is
+    // the first-run seed only), so the executor truth is now the shipped
+    // mapper itself; the route must mirror IT, not re-derive the old OR
+    // (which stayed green under a paper row but would go red the first
+    // time an honest operator flips the desk live).
+    const executorTruth = tradeExecutionService.paperMode();
     const res = await app.request("/swarm/status");
     const body: any = await res.json();
     expect(body.dry_run).toBe(executorTruth);

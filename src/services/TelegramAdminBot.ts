@@ -6,7 +6,7 @@ import { watchlistService } from "./WatchlistService.ts";
 import { aggregateBook } from "./TradeBookService.ts";
 import { resetSessionPnl } from "../execution/risk.ts";
 import { TelegramDashboardFormatter } from "../utils/TelegramDashboardFormatter.ts";
-import { isDryRun } from "../utils/env.ts";
+// 39d-1: isDryRun() dropped — every mode read here is the persisted cache.
 import { getHouseSolBalance } from "../utils/wallet.ts";
 import { tier, can } from "../entitlements/tier.ts";
 
@@ -114,10 +114,14 @@ export class TelegramAdminBot {
       }
       const key = args[0].toUpperCase() as ConfigKey;
       const value = args[1];
+      // 39d-1 secret class: the /set echo + its log line must not carry a
+      // secret value either (the class promise covers EVERY surface, and tg
+      // chat screenshots are the leak vector the design measured).
+      const display = configService.displayValue(key, value ?? "");
       try {
         await configService.set(key, value);
-        logger.info("CONFIG", "TelegramAdminBot", "Config updated via Telegram", { key, value });
-        await ctx.reply(`✅ Updated ${key} = ${value}`);
+        logger.info("CONFIG", "TelegramAdminBot", "Config updated via Telegram", { key, value: display });
+        await ctx.reply(`✅ Updated ${key} = ${display}`);
       } catch (e) {
         logger.error("CONFIG", "TelegramAdminBot", "Failed to update config", { key, error: e.message });
         await ctx.reply(`❌ Failed: ${e.message}`);
@@ -709,8 +713,9 @@ export class TelegramAdminBot {
       const formattedHtml = TelegramDashboardFormatter.formatDashboard(metrics);
 
       // Phase 24F: prepend house balance line when live
+      // 39d-1: mode reads the persisted cache (single source), not env.
       let prefix = "";
-      if (!isDryRun()) {
+      if (!configService.getBoolean("DRY_RUN_MODE")) {
         const balance = await getHouseSolBalance();
         if (balance === null) {
           prefix = "💼 Wallet: check failed\n";
@@ -957,9 +962,9 @@ export class TelegramAdminBot {
   private async showPnl(ctx: any) {
     try {
       const { getSessionPnl } = await import("../execution/risk.ts");
-      const { isDryRun } = await import("../utils/env.ts");
       const pnl = getSessionPnl();
-      const mode = isDryRun() ? "DRY_RUN" : "LIVE";
+      // 39d-1: persisted cache is the mode (single source).
+      const mode = configService.getBoolean("DRY_RUN_MODE") ? "DRY_RUN" : "LIVE";
       const positions = watchlistService.getActivePositionsCount();
 
       const pnlEmoji = pnl >= 0 ? "📈" : "📉";

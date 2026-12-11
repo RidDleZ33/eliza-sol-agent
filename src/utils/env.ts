@@ -85,34 +85,74 @@ export function isTruthyFlag(val: string | undefined): boolean {
 }
 
 /**
- * Unified dry-run check (phase 0C).
- *
- * Rules:
- *   - Either DRY_RUN or DRY_RUN_MODE set true/1 → dry-run
- *   - Both set and disagree → dry-run + loud error (fail closed)
- *   - Neither or both explicitly false → live
+ * 39d-1: RECIPES_ENABLED seed. The measured footgun: launcher .env lines
+ * spell truth as `true` while the legacy boot gate demanded exactly `"1"`,
+ * so the desk silently booted DARK. The seed accepts BOTH spellings (plus
+ * `1` via isTruthyFlag); the persisted UI value wins at boot via
+ * ConfigService.init(); the hot flip is 39d-3's reconciler. Pure so
+ * fixtures can pin the spellings without touching process.env.
+ * (isTruthyFlag already accepts both "true" and "1" — that IS the split
+ * fixed here; the legacy gate was `raw === "1"` only.)
  */
-let _dryRunComputed = false;
-let _dryRunValue = false;
+export function seedRecipesEnabled(raw: string | undefined): boolean {
+  return isTruthyFlag(raw);
+}
 
-export function isDryRun(): boolean {
-  if (_dryRunComputed) return _dryRunValue;
-  _dryRunComputed = true;
+/**
+ * 39d-1: dry-run SEED mapper (locked precedence table, user 2026-12-11).
+ *
+ * This is the FIRST-RUN seed only — after ConfigService.init() loads a
+ * persisted `DRY_RUN_MODE` row, the cache is the single truth and this
+ * function is no longer consulted on the hot path. It replaced the phase-0C
+ * memoized `isDryRun()` ceiling (which made the UI/tg live toggle one-way:
+ * env DRY_RUN=true force-dry-ran forever, both directions unreachable).
+ *
+ * Locked rules (do not reopen):
+ *   - either flag truthy                    -> PAPER (fail closed)
+ *   - both present and both explicitly falsy -> LIVE
+ *   - either missing / unparsable            -> PAPER (a fresh boot can
+ *     NEVER come up live by accident)
+ *   - both present and disagree              -> PAPER + loud seed-time
+ *     warning (kept from 0C; the warning is no longer a lifetime lock)
+ *
+ * Pure over the raw string pair so fixtures can pin all four cases without
+ * touching the process.env snapshot.
+ */
+export function seedDryRunMode(
+  rawDryRun: string | undefined,
+  rawDryRunMode: string | undefined
+): boolean {
+  if (rawDryRun === undefined || rawDryRunMode === undefined) return true;
 
-  const dryRun = isTruthyFlag(env.DRY_RUN);
-  const dryRunMode = isTruthyFlag(env.DRY_RUN_MODE);
+  const truthy = (v: string) => v === "true" || v === "1";
+  const falsy = (v: string) => v === "false" || v === "0";
 
-  if (dryRun || dryRunMode) {
-    _dryRunValue = true;
-    if (env.DRY_RUN !== undefined && env.DRY_RUN_MODE !== undefined && dryRun !== dryRunMode) {
-      console.error("[risk] DRY_RUN and DRY_RUN_MODE disagree; refusing live. Forcing dry-run.");
+  // Anything we cannot parse cleanly -> PAPER.
+  if (!(truthy(rawDryRun) || falsy(rawDryRun))) return true;
+  if (!(truthy(rawDryRunMode) || falsy(rawDryRunMode))) return true;
+
+  if (truthy(rawDryRun) || truthy(rawDryRunMode)) {
+    if (truthy(rawDryRun) !== truthy(rawDryRunMode)) {
+      console.error(
+        "[risk] seed warning: DRY_RUN and DRY_RUN_MODE disagree; seeding PAPER (persisted DRY_RUN_MODE wins afterwards)."
+      );
     }
     return true;
   }
 
-  // Both explicitly false? Live.
-  _dryRunValue = false;
+  // Both explicitly false -> LIVE seed.
   return false;
+}
+
+/**
+ * Legacy env-only check (phase 0C). As of 39d-1 this is the seed-time
+ * expression ONLY: every hot-path consumer (TES, PMS, CrashRecovery, app,
+ * tg, MEW, interlock, risk) reads the ConfigService cache, so this can no
+ * longer act as a ceiling. Non-memoized: it is a pure read of the parse-time
+ * snapshot, cheap and honest.
+ */
+export function isDryRun(): boolean {
+  return seedDryRunMode(process.env.DRY_RUN, process.env.DRY_RUN_MODE);
 }
 
 export function getMaxTradeSizeSol(): number {

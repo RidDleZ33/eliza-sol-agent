@@ -10,7 +10,7 @@ import {
 } from "@solana/web3.js";
 import { watchlistService } from "./WatchlistService.ts";
 import { priceActionService } from "./PriceActionService.ts";
-import { isDryRun, getSolanaRpcUrl, getJitoSell, getJitoTipLamports } from "../utils/env.ts";
+import { getSolanaRpcUrl, getJitoSell, getJitoTipLamports } from "../utils/env.ts";
 import { getHouseKeypair } from "../utils/wallet.ts";
 import { configService } from "./ConfigService.ts";
 import { logger } from "./LoggerService.ts";
@@ -45,6 +45,17 @@ export class TradeExecutionService {
 
   private getConnection(): Connection {
     return new Connection(getSolanaRpcUrl(), "confirmed");
+  }
+
+  /**
+   * 39d-1: THE paper/live gate expression, in one place. Persisted
+   * DRY_RUN_MODE cache is the single source (env seeded it at first boot;
+   * it is no longer an OR ceiling — the 39a table measured the one-way
+   * toggle that ceiling produced). Fixtures assert the shipped routes
+   * agree with exactly this expression.
+   */
+  paperMode(): boolean {
+    return configService.getBoolean("DRY_RUN_MODE");
   }
 
   /**
@@ -686,13 +697,13 @@ export class TradeExecutionService {
     });
 
     try {
-      const positionsCount = watchlistService.getActivePositionsCount(isDryRun());
+      const positionsCount = watchlistService.getActivePositionsCount(this.paperMode());
       const maxPositions = configService.getNumber("MAX_CONCURRENT_POSITIONS");
       if (positionsCount >= maxPositions) {
         return { success: false, error: `Max position limit reached (${positionsCount}/${maxPositions})` };
       }
 
-      if (await watchlistService.hasPosition(mintAddress, isDryRun())) {
+      if (await watchlistService.hasPosition(mintAddress, this.paperMode())) {
         return { success: false, error: `Already in open position for ${symbol}` };
       }
 
@@ -714,8 +725,12 @@ export class TradeExecutionService {
       }
 
       const slippageBps = configService.getNumber("SLIPPAGE_BPS");
-      // Phase 0F: env DRY_RUN=true must prevent live even if ConfigService is toggled
-      const dryRun = isDryRun() || configService.getBoolean("DRY_RUN_MODE");
+      // 39d-1: single source — the persisted DRY_RUN_MODE cache is the mode.
+      // (Phase 0F's "env DRY_RUN=true prevents live even when ConfigService
+      // is toggled" ceiling is DEAD: env is the fail-closed first-run seed
+      // only, user-locked 2026-12-11; that ceiling was the measured one-way
+      // toggle bug — the UI could never go live.)
+      const dryRun = this.paperMode();
 
       if (dryRun) {
         // DRY-RUN: quote only. Never build swap tx, never send.
@@ -834,8 +849,9 @@ export class TradeExecutionService {
     logger.info("EXECUTION", "TradeExecution", "Executing sell order", { symbol, reason });
 
     try {
-      // Phase 0F: env DRY_RUN=true must prevent live even if ConfigService is toggled
-      const dryRun = isDryRun() || configService.getBoolean("DRY_RUN_MODE");
+      // 39d-1: single source (see paperMode()); the Phase-0F env ceiling is
+      // dead — env DRY_RUN seeds the first run only.
+      const dryRun = this.paperMode();
 
       if (dryRun) {
         logger.info("EXECUTION", "TradeExecution", "[DRY_RUN] SELL starting", { symbol, reason });

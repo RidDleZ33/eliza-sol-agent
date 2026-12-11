@@ -3,7 +3,8 @@ import { configService } from "../ConfigService.ts";
 import { logger } from "../LoggerService.ts";
 import { getSetting } from "../SettingsService.ts";
 import { IngestionWatcher } from "./IngestionWatcher.ts";
-import { isDryRun } from "../../utils/env.ts";
+// 39d-1: isDryRun() dropped — the buy-path mode check reads the persisted
+// DRY_RUN_MODE cache (single source), like every other consumer.
 import { getIngestionInterval, getGmgnApiKey } from "../../utils/env.ts";
 import { tradeExecutionService } from "../TradeExecutionService.ts";
 import { recipesEvaluator, type CandidateFacts } from "../RecipesEvaluator.ts";
@@ -400,7 +401,9 @@ export class MigrationEdgeWatcher implements IngestionWatcher {
     const recipePath = recipesEvaluator.isMatching() && recipesEvaluator.getEnabledCount() > 0;
     if (recipePath) {
       // Gate 1: open position
-      if (await watchlistService.hasPosition(mint, isDryRun())) {
+      // 39d-1: mode comes from the persisted cache (single source), so the
+      // duplicate-position check matches what execution actually does.
+      if (await watchlistService.hasPosition(mint, configService.getBoolean("DRY_RUN_MODE"))) {
         logger.info("INGESTION", this.name, "skip", { mint, reason: "open" });
         return;
       }

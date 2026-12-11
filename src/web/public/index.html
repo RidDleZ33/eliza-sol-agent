@@ -13,6 +13,26 @@
         /* Header */
         .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid #23272e; position: sticky; top: 0; background: #0b0d10; z-index: 100; }
         .header-left { display: flex; align-items: center; gap: 16px; }
+
+        /* 39d-1: always-visible run-mode pill in the header — "what is this
+           desk doing right now" is a first-class question (locked design).
+           PAPER is a calm green; LIVE is a loud red by deliberate asymmetry. */
+        .mode-pill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px; font-family: 'Courier New', monospace; font-size: 0.8em; font-weight: bold; letter-spacing: 1px; cursor: pointer; user-select: none; border: 1px solid; }
+        .mode-pill .dot { width: 8px; height: 8px; border-radius: 50%; }
+        .mode-pill.paper { background: rgba(61,214,140,0.12); border-color: #3dd68c; color: #3dd68c; }
+        .mode-pill.paper .dot { background: #3dd68c; box-shadow: 0 0 6px #3dd68c; }
+        .mode-pill.live { background: rgba(255,82,82,0.15); border-color: #ff5252; color: #ff5252; animation: livepulse 1.2s ease-in-out infinite; }
+        .mode-pill.live .dot { background: #ff5252; box-shadow: 0 0 8px #ff5252; }
+        @keyframes livepulse { 0%,100% { opacity: 1; } 50% { opacity: 0.65; } }
+        .live-confirm-box { background: #14171c; border: 1px solid #ff5252; border-radius: 8px; padding: 24px; max-width: 440px; margin: 15vh auto 0; }
+        .live-confirm-box h3 { margin: 0 0 12px; color: #ff5252; font-size: 1em; text-transform: uppercase; letter-spacing: 1px; }
+        .live-confirm-box table { width: 100%; border-collapse: collapse; margin-bottom: 16px; font-size: 0.85em; }
+        .live-confirm-box td { padding: 6px 4px; border-bottom: 1px solid #23272e; }
+        .live-confirm-box td:first-child { color: #888; }
+        .live-confirm-box td:last-child { text-align: right; color: #e0e0e0; font-family: 'Courier New', monospace; word-break: break-all; }
+        .live-confirm-box input { width: 100%; box-sizing: border-box; padding: 10px; background: #0b0d10; border: 1px solid #23272e; border-radius: 4px; color: #e0e0e0; font-family: 'Courier New', monospace; font-size: 1em; margin-bottom: 16px; }
+        .live-confirm-box .btn-live { background: #ff5252; color: #0b0d10; border: none; font-weight: bold; }
+        .live-confirm-box .btn-live:disabled { opacity: 0.4; cursor: not-allowed; }
         .logo { font-family: 'Courier New', monospace; font-size: 0.42em; line-height: 1.05; color: #00ff41; margin: 0; text-shadow: 0 0 4px #00ff41; white-space: pre; }
         .wordmark { display: none; font-family: 'Courier New', monospace; font-size: 1.2em; font-weight: bold; color: #3dd68c; letter-spacing: 2px; }
 
@@ -184,6 +204,11 @@
 ██║  ██║██║██████╔╝███████║╚██████╔╝███████╗██████╔╝╚██████╔╝   ██║
 ╚═╝  ╚═╝╚═╝╚═════╝ ╚══════╝ ╚═════╝ ╚══════╝╚═════╝  ╚═════╝    ╚═╝</pre>
                 <span class="wordmark">R1D$0L</span>
+            </div>
+            <!-- 39d-1: run-mode pill. Click PAPER -> immediate; click LIVE ->
+                 typed-LIVE confirm naming size / network / mode / wallet. -->
+            <div class="mode-pill paper" id="mode-pill" onclick="onModePillClick()" title="Run mode — click to switch">
+                <span class="dot"></span><span id="mode-pill-label">PAPER</span>
             </div>
             <div class="avatar" onclick="toggleAvatarMenu()">O
                 <div class="avatar-menu" id="avatar-menu">
@@ -581,6 +606,26 @@
         </div>
 
         <!-- Import Modal -->
+        <!-- 39d-1: paper->live confirmation. Every field is filled from the
+             ENGINE (/desk wallet payload), never hardcoded. -->
+        <div id="live-confirm-modal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.8); z-index:210;" onclick="if (event.target === this) closeLiveConfirm()">
+            <div class="live-confirm-box">
+                <h3>Going LIVE</h3>
+                <p style="margin:0 0 12px; font-size:0.85em; color:#e0e0e0;">Real transactions on Solana. Confirm you know what this desk will do with your money:</p>
+                <table>
+                    <tr><td>Mode after switch</td><td id="lc-mode">LIVE</td></tr>
+                    <tr><td>Max trade size</td><td id="lc-size">—</td></tr>
+                    <tr><td>Network (RPC host)</td><td id="lc-rpc">—</td></tr>
+                    <tr><td>Wallet address</td><td id="lc-wallet">—</td></tr>
+                </table>
+                <label style="font-size:0.8em; color:#888;">Type <b>LIVE</b> to confirm:</label>
+                <input type="text" id="lc-input" autocomplete="off" placeholder="LIVE" oninput="document.getElementById('lc-go').disabled = this.value.trim() !== 'LIVE'">
+                <div>
+                    <button class="btn-live" id="lc-go" disabled onclick="confirmGoLive()">GO LIVE</button>
+                    <button onclick="closeLiveConfirm()">Cancel</button>
+                </div>
+            </div>
+        </div>
         <div id="import-modal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.7); z-index:200;">
             <div style="background:#14171c; border:1px solid #23272e; border-radius:6px; padding:20px; margin:50px auto; max-width:600px;">
                 <h2>Import Strategy</h2>
@@ -644,6 +689,95 @@
 
         function toggleAvatarMenu() {
             document.getElementById('avatar-menu').classList.toggle('open');
+        }
+
+        // ---- 39d-1: header run-mode pill ----
+        // State mirrors /swarm/status dry_run (which mirrors the executor's
+        // paperMode()). Desk payload (engine values for the LIVE confirm) is
+        // refreshed each time the confirm opens, so size/network/wallet are
+        // never stale strings.
+        let modePillPaper = true;
+
+        function renderModePill() {
+            const pill = document.getElementById('mode-pill');
+            pill.className = 'mode-pill ' + (modePillPaper ? 'paper' : 'live');
+            document.getElementById('mode-pill-label').textContent = modePillPaper ? 'PAPER' : 'LIVE';
+            pill.title = modePillPaper
+                ? 'Paper trading — simulated fills, no transactions. Click to switch.'
+                : 'LIVE trading — real transactions on Solana! Click to switch.';
+        }
+
+        async function refreshModePill() {
+            try {
+                const res = await fetch('/swarm/status');
+                const data = await res.json();
+                if (data.ok) {
+                    modePillPaper = !!data.dry_run;
+                    renderModePill();
+                }
+            } catch (e) { /* keep last state; next tick retries */ }
+        }
+
+        function onModePillClick() {
+            if (modePillPaper) {
+                openLiveConfirm();   // paper -> live: explicit, typed confirm
+            } else {
+                setDryRun(true);     // live -> paper: immediate, safe direction
+            }
+        }
+
+        async function openLiveConfirm() {
+            try {
+                const res = await fetch('/desk');
+                const data = await res.json();
+                const w = (data && data.wallet) || {};
+                // Engine-sourced fields only (v1.2 mapper rule on the server;
+                // here we only render what /desk returned).
+                document.getElementById('lc-size').textContent =
+                    (w.max_trade_size_sol != null ? w.max_trade_size_sol : '?') + ' SOL';
+                document.getElementById('lc-rpc').textContent = w.rpc_host || '?';
+                document.getElementById('lc-wallet').textContent = w.address || '(no keypair)';
+                document.getElementById('lc-mode').textContent = 'LIVE';
+            } catch (e) {
+                document.getElementById('lc-size').textContent = '?';
+                document.getElementById('lc-rpc').textContent = '?';
+                document.getElementById('lc-wallet').textContent = '?';
+            }
+            const input = document.getElementById('lc-input');
+            input.value = '';
+            document.getElementById('lc-go').disabled = true;
+            document.getElementById('live-confirm-modal').style.display = 'block';
+            input.focus();
+        }
+
+        function closeLiveConfirm() {
+            document.getElementById('live-confirm-modal').style.display = 'none';
+        }
+
+        function confirmGoLive() {
+            if (document.getElementById('lc-input').value.trim() !== 'LIVE') return;
+            closeLiveConfirm();
+            setDryRun(false);
+        }
+
+        async function setDryRun(paper) {
+            try {
+                const res = await fetch('/swarm/dryrun', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ paper: paper })
+                });
+                const data = await res.json();
+                if (data.ok) {
+                    modePillPaper = !!data.dry_run;
+                    renderModePill();
+                    refreshDesk();
+                } else {
+                    alert('Mode switch failed: ' + (data.error || 'unknown'));
+                }
+            } catch (e) {
+                alert('Mode switch failed: ' + e.message);
+            }
         }
 
         document.addEventListener('click', (e) => {
@@ -2598,6 +2732,8 @@
 
         strategiesInterval = setInterval(loadStrategies, 10000);
         swarmInterval = setInterval(loadSwarmStatus, 5000);
+        refreshModePill();
+        setInterval(refreshModePill, 5000);
         consoleInterval = setInterval(loadConsole, 2000);
         setInterval(loadDevProcesses, 5000);
         setInterval(loadTapeStatus, 10000);

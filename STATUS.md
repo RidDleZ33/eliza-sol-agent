@@ -8,6 +8,41 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
 `RECORDER_SCHEMA.MD`.
 
 ## Last verified green
+- **39d-1 close (2026-12-11), last-green sha = this commit (rev-parse HEAD
+  is the check):** `bun test` **234 pass / 0 fail** (650 expects, 31 files)
+  — re-measured on the final tree. Baseline (39a) was 222/0 (580, 30);
+  delta = **+12 tests / +70 expects / +1 file**
+  (`tests/config-plane-39d1.test.ts`), fully accounted. `bun run build`
+  **1,691,112 B = 1.69 MB — NEW BASELINE** (was 1,684,287; +6.8 KB = the
+  config-plane additions; every future phase compares against 1.69 MB /
+  1,691,112 B byte-exact). **Anti-vacuity (worktree per v1.2):**
+  `git worktree add --detach /tmp/x39d1 4f153ab` + new fixture → **0 pass /
+  1 fail / 1 error at the FINAL tree** — Bun hard-fails the file at import
+  (`SyntaxError: Export named 'ConfigService' not found`), a STRONGER load-
+  bearing signal than assertion-RED: none of the 12 tests can even load
+  against pre-fix code. **Behavioral** RED re-measured on the old tree too:
+  flipping `DRY_RUN_MODE=false` through the shipped setter left the OLD
+  executor gate evaluating paper (`isDryRun() || … = true`, dead one-way
+  toggle) while the new tree flips live — the ceiling fix is load-bearing.
+  **Live desk (PID 7, `bun --watch`, never restarted by me):** hot-reloaded
+  onto the new code — verified by the NEW boot markers in the live handle
+  (`swarm.log.1` — drift AGAIN, see the thread) at 05:41:20/05:41:34:
+  `persisted config loaded (overrides env defaults) {rows:2,applied:2,
+stale:0,rejected:0}` + `boot mode: PAPER (DRY_RUN)` + `recipe system
+disabled (RECIPES_ENABLED false at boot)` (the cache read, not the env
+string) + `Scheduling Gamma`. The 05:41:34 reload post-dates EVERY src
+edit (`stat` on all changed src files ≤ 05:41:34). **39d-1-only surfaces
+observed on production (:3000):** `POST /swarm/dryrun {paper:true}` →
+`{ok:true,dry_run:true}` (route did not exist pre-39d-1); garbage payload
+→ 400; `GET /desk` wallet block now carries `address:null, max_trade_size_
+sol:0.07, rpc_host:"solana-mainnet.g.alchemy.com"`; `/ui` serves the pill
+(11 matches); `/swarm/status` still `{dry_run:true, matching:false,
+recipes_enabled:0, auto_start_count:0}` — desk DARK/paper, unchanged.
+Operator plane: `recipes.db` untouched; `watchlist.config_settings`
+final rows `DRY_RUN_MODE=true, SLIPPAGE_BPS=50` (fixture wrote
+`KILL_SWITCH` then DELETED it; `RECIPES_ENABLED` row was NOT created —
+the boot persist is DRY_RUN_MODE only; `address:null` in /desk = no house
+keypair in the launcher env, honest).
 - **39a close (2026-12-10), last-green sha = this commit (rev-parse HEAD
   is the check):** `bun test` **222 pass / 0 fail** (580 expects, 30 files)
   — re-measured live on the final tree (twice). Baseline (38c) was 218/0
@@ -324,7 +359,7 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
   in env until /setup exists") — 39d-1 ships the secret CLASS + flags only,
   39d-2 ships the write path. Do not reopen either.
 
-## Current phase: 39d-1 — config-plane foundation + the dry-run mode pill — OPERATIVE (39d config-plane design approved by the user 2026-12-11; **39b SUPERSEDED** at that design, all 6 items carried into 39d-1/39d-2 — see plan rows). Prior: 39a CLOSED green + review PASS (2026-12-11; knob audit + 3 wiring fixes verified vs shipped code; anti-vacuity 4/4 RED re-measured in a worktree; ops facts corrected then: PID 7, live log swarm.log, worktree anti-vacuity). 39a CLOSED green + review PASS (knob audit + decision table below "39a knob audit"; 3 wiring fixes verified vs shipped code, anti-vacuity 4/4 RED re-measured in a worktree). 38c CLOSED green + review PASS (2 numeric corrections); 38b CLOSED green + review PASS-with-defect (P1 closed by 38c); 38a CLOSED green + review PASS; 37c CLOSED green 38c CLOSED green + review PASS (2 numeric corrections); 38b CLOSED green + review PASS-with-defect (P1 closed by 38c); 38a CLOSED green + review PASS; 37c CLOSED green
+## Current phase: 39d-1 — config-plane foundation + the dry-run mode pill — **CLOSED green 2026-12-11** (234/0, 650 expects, 31 files, build 1,691,112 B; anti-vacuity import-level RED re-measured in a worktree; live desk hot-reloaded + 39d-1-only surfaces observed on production). Awaiting architect review; until that review PASSes the 39d-2 NEXT-PROMPT below is NOT operative. 39d-1 shipped: persisted-override boot load (`ConfigService.init()` awaited at boot — the 39a "persistence is a lie" is dead), the secret CLASS (5 flags + redaction everywhere; values stay in env), dry-run single source BOTH directions (env = fail-closed seed only; 0C ceiling dead), `POST /swarm/dryrun` + header PAPER/LIVE pill with typed-LIVE confirm (engine-sourced fields), KILL_SWITCH hot (39b-3 closed), RECIPES_ENABLED boot gate on the cache (39b-4/1/3 + 39d-1 item 1/2/3). Prior: 39a CLOSED green + review PASS (2026-12-11; knob audit + 3 wiring fixes verified vs shipped code; anti-vacuity 4/4 RED re-measured in a worktree; ops facts corrected then: PID 7, live log swarm.log, worktree anti-vacuity). 39a CLOSED green + review PASS (knob audit + decision table below "39a knob audit"; 3 wiring fixes verified vs shipped code, anti-vacuity 4/4 RED re-measured in a worktree). 38c CLOSED green + review PASS (2 numeric corrections); 38b CLOSED green + review PASS-with-defect (P1 closed by 38c); 38a CLOSED green + review PASS; 37c CLOSED green 38c CLOSED green + review PASS (2 numeric corrections); 38b CLOSED green + review PASS-with-defect (P1 closed by 38c); 38a CLOSED green + review PASS; 37c CLOSED green
 
 - [x] STATUS.md ledger exists (36b-1)
 - [x] docs/DEV-PROCESS.md contract committed
@@ -421,6 +456,49 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
   (501 expects, 27 files), boot smoke + live reload measured (sentinel
   position + 13 attributed tape rows). 40a replaces the committee anchor
   with per-recipe EvaluationPlans.
+- [x] **39d-1**: config-plane foundation + mode pill (39d design,
+  user-locked decisions honored verbatim). **(1) Persisted-override boot
+  load:** `ConfigService.init()` (NEW) re-reads `config_settings` AFTER
+  env seeding — a persisted row WINS; rows failing their key's validator
+  are rejected to env default with a loud warn; unknown rows counted stale
+  and ignored; a FRESH plane seeds `DRY_RUN_MODE` from env **and persists
+  the seeded choice** (locked precedence addendum); awaited at the top of
+  `index.ts` main() before every consumer (interlock, crash recovery,
+  TES, PMS, web). Mechanism: **constructor db-injection seam**
+  (`new ConfigService(() => db)`) — the pattern the 38c review endorsed;
+  precedence fixtures run on temp dbs, operator plane untouched.
+  **(2) Secret class:** 5 ConfigKeys declared (`GMGN_API_KEY,
+  BIRDEYE_API_KEY, OPENAI_API_KEY, TELEGRAM_BOT_TOKEN,
+  SOLANA_PRIVATE_KEY`), all `secret:true`, defaults EMPTY — NO operator
+  value moved (user-locked "keep in env until /setup"); redaction holds on
+  EVERY surface: success log, `configUpdated` event payload (pre-fix
+  shape carried the raw value), `getAll()` GET-mask ("set" + secret flag),
+  tg `/set` echo. A synthetic secret proved absent from captured console
+  output + events in the fixture. **(3) Dry-run single source:** the
+  phase-0C memoized ceiling is DEAD — `isDryRun()` is now the pure
+  first-run seed (`seedDryRunMode`: either-truthy → PAPER; both-explicit-
+  false → LIVE; missing/unparsable → PAPER; disagree → PAPER + seed-time
+  warn, kept from 0C, no longer a lifetime lock). The executor owns one
+  mapper — `tradeExecutionService.paperMode()` = cache read — used by
+  executeBuy/executeSell/position filters; app `/swarm/status` + `/desk`
+  mirror THAT mapper; tg (`/dryrun`, `/pnl`, balance prefix), PMS, MEW,
+  CrashRecovery, interlock all read the cache. Both directions flip with
+  NO restart through the shipped route; the 39a mirror fixture updated to
+  the new truth (see Deviations). **(4) `POST /swarm/dryrun`** (explicit
+  boolean only; garbage → 400) + **header mode pill** (`index.html`):
+  PAPER green dot / LIVE red pulsing (deliberate asymmetry), LIVE→PAPER
+  immediate, PAPER→LIVE opens a modal typed-LIVE confirm whose fields
+  (max size / RPC host / wallet address) come from the ENGINE via `/desk`
+  (`address`, `max_trade_size_sol`, `rpc_host` — new wallet fields).
+  **Carries:** 39b-3 KILL_SWITCH hot (`risk.killSwitchOn()` = cache ∪ env
+  fail-safe OR, no restart; interlock additionally REFUSES live boot while
+  on — parked-thread decision honored); 39b-4 boot-load half of finding B
+  (above). Boot gate: `index.ts` RECIPES_ENABLED now reads the cache
+  (seed accepts `1`/`true` — `seedRecipesEnabled`; live-hot flip stays
+  39d-3). Fixture `tests/config-plane-39d1.test.ts` (12): precedence ×5,
+  seed-table ×1, secret-flags ×1, secret-redaction ×1, routes both
+  directions ×3, kill-switch hot ×1. 234/0 (650, 31), build 1,691,112 B,
+  live-desk evidence above.
 - [x] **39a**: web-only knob audit — full decision table below ("39a
   knob audit"). Three shipped one-line fixes (the prompt's "wiring exists
   + broken" class): /swarm/status `dry_run` now mirrors the executor gate
@@ -830,20 +908,27 @@ ConfigService cache is hot)
 
 ## Open threads (parking lot — discoveries, NOT scope)
 
-- **dry_run is THREE sources wearing one hat (39a):** memoized env
-  `isDryRun()` (TES:718 ORs it over the ConfigService toggle — with env
-  DRY_RUN=true the tg /dryrun toggle is ONE-WAY, live is unreachable),
-  ConfigService `DRY_RUN_MODE` (what PMS filters on), and the DEAD
-  settings.db `dry_run` dropdown (zero readers). **DECIDED — USER-LOCKED
-  2026-12-11: env `DRY_RUN` becomes a fail-closed FIRST-RUN seed; the
-  persisted `DRY_RUN_MODE` wins afterwards, both directions, no restart
-  (39d-1 implements).** KILL_SWITCH/MAX_DEPLOYED/MAX_DAILY_LOSS share the
-  snapshot problem (risk.ts reads env LIVE — hot control needs the cache;
-  39d-1).
+- **dry_run is THREE sources wearing one hat (39a):** **RESOLVED at the
+  39d-1 close (2026-12-11)** — the locked decision shipped: env is the
+  fail-closed first-run seed only, the persisted `DRY_RUN_MODE` cache is
+  the single source in BOTH directions with no restart (executor mapper
+  `paperMode()`; every consumer + both web surfaces + tg mirror it; the
+  one-way-toggle ceiling measured in 39a is dead). REMAINING half: the
+  DEAD settings.db `dry_run` dropdown (still zero engine readers — 39d-2
+  absorbs it). KILL_SWITCH hot-control half ALSO resolved (cache ∪ env
+  fail-safe OR in `risk.killSwitchOn()`); MAX_DEPLOYED/MAX_DAILY_LOSS
+  still read the env snapshot — audit said LIVE-cache, shipped only for
+  the kill switch this phase (scope); the two caps remain a 39d-3/audit
+  candidate.
 - **config_settings persistence is a lie until 39b-4 (39a finding B):**
-  set()/setString() write the table; boot NEVER reads it back — every
-  operator Telegram /set dies at restart. The 39a fixture's
-  SLIPPAGE_BPS=50 row is the first honest resident.
+  **CLOSED at the 39d-1 close** — `ConfigService.init()` re-reads the
+  table at boot with typed validation (persisted row WINS over env;
+  invalid row → env default + warn; unknown → stale counter). Measured
+  live: `{rows:2, applied:2, stale:0, rejected:0}` on the production desk.
+  Caveat kept for 39d-3: values are honored AT BOOT, but in-process
+  consumers that cached timers/registrations still need the reconciler to
+  react to mid-run changes (KILL_SWITCH + DRY_RUN are genuinely hot now —
+  they re-read per call).
 - **sample_tape tool description drift (39b leftover):** ai.ts's tool
   description string still promises "policies with median return and hit
   rate"; the post-fix result shape is flat
@@ -1006,6 +1091,14 @@ ConfigService cache is hot)
   inode. Resolves itself at the next desk restart (fresh `>>` re-creates
   swarm.log); if drift recurs AFTER a restart, investigate the rotation
   tick. Desk healthy otherwise (/health ok, ticks in log).
+  **UPDATE at the 39d-1 close (2026-12-11):** drift persists and the
+  handle flipped again since 38c — at close `ls -la swarm.log*` shows
+  `swarm.log.1` (3.87 MB, freshest mtime) as the LIVE file and NO
+  `swarm.log`; PID 7 has not restarted (watch reloads ≠ restart, so the
+  rotation-renamed inode stays the live handle). Working rule for every
+  phase: **enumerate `swarm.log*` by mtime and grep the freshest** —
+  never trust a fixed name across sessions. All 39d-1 live markers were
+  verified in `swarm.log.1`.
 - **`/swarm/status` dry_run field is a FAKE signal (measured 38c smoke,
   2026-12-10, pre-existing):** the route returns
   `process.env.DRY_RUN === "1"` while `.env` ships `DRY_RUN=true` — so the
@@ -1121,6 +1214,52 @@ ConfigService cache is hot)
 
 ## Deviations from plan
 
+- 39d-1: **scope judgments + mechanism notes** (every locked decision
+  honored verbatim; none reopened). (a) The seed mapper ships as
+  `seedDryRunMode(rawA, rawB)` — PURE over raw strings — and `isDryRun()`
+  was KEPT as a thin non-memoized legacy wrapper (env.ts): the prompt
+  allowed "its memoization may cache only until a persisted value
+  exists"; I deleted the memoization instead — the ceiling was the bug,
+  and a pure wrapper keeps any straggler import honest. Fixtures pin the
+  table without touching process.env. (b) `tradeExecutionService.paperMode()`
+  is the single gate mapper (public on purpose: routes + fixtures mirror
+  THE executor's expression rather than re-deriving it — 39a lesson); its
+  import into app.ts adds no cycle (TES never imports web). (c) Secret
+  class ships WITHOUT a write path (user-locked): the 5 flags have EMPTY
+  defaults so nothing moved from env; redaction covers set()-success-log,
+  `configUpdated` payload, `getAll()` (GET-mask "set" + `secret:true`
+  marker) and the tg `/set` echo; `setString` (log-level bypass) emits a
+  redacted event too. (d) `configUpdated` payload shape changed from raw
+  value to display value — zero subscribers existed in src/tests at close
+  (audited), so the contract change is safe; 39d-3's reconciler gets the
+  redacted stream by construction. (e) KILL_SWITCH env remains a
+  fail-safe OR *ahead* of the cache (`cacheOn || envOn`): you cannot
+  disarm an env-set kill switch from the UI — deliberate, the env posture
+  is operator-sovereign until 39d-3 says otherwise. MAX_DEPLOYED/MAX_DAILY_
+  LOSS NOT moved to the cache this phase (audit said LIVE-cache, but the
+  39d-1 prompt scopes kill-switch; caps stay env — logged for 39d-3).
+  (f) Interlock additionally REFUSES a LIVE boot while the kill switch is
+  on (new refuse rule, ordered before the keypair checks; park-thread
+  decision shipped — a kill-switch boot cannot accidentally trade). The
+  tg `/dryrun` toggle keeps its no-confirmation behavior (the typed-LIVE
+  confirm lives on the header pill where LIVE state is persistently
+  visible; the prompt only demanded the pill confirm). (g) The 39a
+  mirror fixture (`web-knob-wiring` dry_run test) was UPDATED to compare
+  against `paperMode()` — code-wins ledger rule: its old `isDryRun() ||
+  …` expression encoded the dead 0C ceiling and would have gone red the
+  first time the desk legitimately went live; the other 39a assertions
+  untouched. (h) Live-desk evidence came from 39d-1-ONLY surfaces (the
+  new route, the new /desk wallet fields, the pill in served HTML) — the
+  `Scheduling Gamma` marker alone cannot distinguish reloads of new vs
+  old code, so the route probe is the stronger proof; the fresh boot
+  markers + gamma ticking are recorded in Last verified green. (i) The
+  fixture's plane writes were restored exactly: `KILL_SWITCH` row deleted
+  (plane had none), `DRY_RUN_MODE` restored to its pre-test cached value
+  via the shipped setter (row back to `true`); `/swarm/dryrun
+  {paper:true}` on the live desk is an idempotent write of the value it
+  already had. (j) `getHouseKeypair()` warns "No private key set" on bare
+  /desk requests in test/launcher envs — pre-existing warn behavior, now
+  visible in the /desk path too; harmless, recorded.
 - 39a: **audit held its scope — no refactor — but 3 wiring fixes shipped
   under the prompt's explicit "wiring exists + broken" exception, each
   pinned in `tests/web-knob-wiring.test.ts`; ALL 4 tests measured RED
@@ -1898,7 +2037,7 @@ Secrets never in diffs. Architect review of 38c before the next prompt runs.
   full-corpus read) — fine at assistant call-rates, worth a rate-limit if the
   assistant ever gets chatty.
 
-## NEXT-PROMPT — 39d-1 (OPERATIVE; regenerated at the 39d config-plane design, user-approved 2026-12-11)
+## NEXT-PROMPT — 39d-1 (CLOSED 2026-12-11; kept verbatim for the architect review diff)
 
 ```
 CONTEXT: eliza-sol-agent, Bun repo at /home/user/eliza-sol-agent, branch
@@ -2129,6 +2268,78 @@ watcher-buy death list); commit `phase-39b: ...`; push; end the engraphis
 session with the handoff. If a 39a table verdict proves wrong mid-phase,
 CORRECT THE TABLE in the ledger with a dated note — the table is the
 contract now, not a chat message.
+```
+
+## NEXT-PROMPT — 39d-2 (OPERATIVE pending the 39d-1 architect review; regenerate after that review passes — seed it with the 39d-1 findings below)
+
+```
+CONTEXT: eliza-sol-agent, Bun repo at /home/user/eliza-sol-agent, branch
+master. Read STATUS.md top to bottom before editing — Decisions ("Config is
+the control plane; .env is bootstrap-only" + the two user-locked 39d
+decisions), the 39a knob audit table sections B/C/D, and plan row 39d-2 are
+binding. Baseline: bun test **234 pass / 0 fail** (650 expects, 31 files);
+build **1,691,112 B = 1.69 MB byte-exact NEW BASELINE**. The desk runs
+`bun --watch` on THIS checkout — every src save reboots it (paper, but
+treat it as hot). AT OPEN always re-measure live state: `cat
+/tmp/ridsolbot.pid` (last seen PID 7), `ls -la swarm.log*` (live handle was
+`swarm.log.1` at the 39d-1 close — drift is the norm, find the freshest
+mtime), `/health`, `/swarm/status` (expect dry_run:true, matching:false,
+recipes_enabled:0, auto_start_count:0 unless the operator toggled).
+Secrets never in diffs, never echoed. Never push mid-red. ANTI-VACUITY =
+throwaway worktree of the pre-fix sha (symlink node_modules, copy .env +
+the new test), report the broken-state count at the FINAL tree.
+
+MEASURED AT THE 39d-1 CLOSE (trust, re-verify cheaply):
+- ConfigService now: constructor db-injection seam (`new
+  ConfigService(() => db)`); `init()` = persisted-override boot load,
+  awaited in index.ts main() BEFORE every consumer; secret class live
+  (isSecret/displayValue; redaction on log + event + getAll + tg /set);
+  new keys RECIPES_ENABLED, KILL_SWITCH + the 5 secret flags (defaults
+  EMPTY, values still in env). init() persists the seeded DRY_RUN_MODE
+  when the plane has no row (DRY_RUN_MODE ONLY — RECIPES_ENABLED is not
+  persisted at boot; 39d-2/39d-3 may change that deliberately).
+- dry-run single source: `tradeExecutionService.paperMode()` is THE gate
+  expression (executeBuy/executeSell/position filters); /swarm/status +
+  /desk + tg + PMS + MEW + CrashRecovery + interlock all read the cache.
+  `seedDryRunMode(rawA, rawB)` is the pure env seed mapper. New route
+  `POST /swarm/dryrun {paper:true|false}` (garbage → 400). Header pill
+  lives in index.html (`mode-pill`, `live-confirm-modal`, `refreshModePill`
+  on the 5s loop) — its confirm fields come from /desk wallet fields
+  (`address`, `max_trade_size_sol`, `rpc_host`).
+- killSwitchOn() = cache ∪ env fail-safe OR (HOT); interlock refuses LIVE
+  boot while on. The plane currently has NO KILL_SWITCH row (the fixture
+  deletes its own) — do not be surprised.
+- Bun module facts that bit 38c and stayed true: mock.module is
+  order-sensitive; prefer constructor seams. HTML/TS here are LF (tool
+  renderings show \r\n; do not target CRLF).
+
+SCOPE (plan row 39d-2, the "organized place"): the **/setup wizard** —
+Connection (RPC / wallet pubkey / WEB_TOKEN status), Model (base URL, name,
+key, TEST CONNECTION probe), Wallet (pubkey + address + balance,
+read-only), Data feeds (GMGN/Birdeye/RugCheck keys + INGEST_* toggles),
+Run mode. **Absorb `llm_*` out of settings.db** via an idempotent boot
+migration into ConfigService (its per-request hot-read is the template),
+then deprecate that store's llm keys; **repoint the 4 DEAD /settings
+inputs** (max_trade_size_sol, default_tp_pct, default_stop_pct,
+default_clock_sec — all measured zero engine-readers) onto their real
+ConfigService keys + whitelist POST /settings (carries 39b-2); orphan-key
+decisions asked PER-KEY with the user (carries 39b-5 — ask, do not guess);
+`INGESTION_INTERVAL_MS` split-brain unified (carries 39b-6). Secrets: the
+39d-2 write path may now land ON TOP of the shipped class (set path +
+masked GET already exist) — but ONLY behind the wizard's explicit save, and
+never move an operator value without the user's per-secret YES.
+NOT scope: reconciler + live RECIPES_ENABLED flip + WEB_TOKEN hot-change
+(39d-3); tape-process knobs; never write recipes.db operator rows.
+Definition of done: fixtures green via SHIPPED paths, each re-measured RED
+in a worktree of the pre-fix sha (report the count at the final tree);
+suite + build green with EXACT new counts + byte-exact size; live desk
+verified healthy after the final src edit (/health + fresh `Scheduling
+Gamma` marker in whichever log file is LIVE at that moment); record and
+restore every config_settings row fixtures write. Close: STATUS.md — check
+39d-2, deviations (every wizard-surface + migration judgment + every
+user answer), threads updated, last-green sha + counts + NEW byte-exact
+size, then regenerate **39d-3** as the operative prompt. Commit
+`phase-39d-2: ...`; push; end the engraphis session with the handoff.
 ```
 
 ## NEXT-PROMPT — 39a (CLOSED 2026-12-10; kept verbatim for the architect review diff; amended at the 38c architect review)

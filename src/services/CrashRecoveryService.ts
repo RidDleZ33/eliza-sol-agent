@@ -1,6 +1,7 @@
 import { watchlistService } from "./WatchlistService.ts";
 import { getHouseKeypair } from "../utils/wallet.ts";
-import { getSolanaRpcUrl, isDryRun } from "../utils/env.ts";
+import { getSolanaRpcUrl } from "../utils/env.ts";
+import { configService } from "./ConfigService.ts";
 import { logger } from "./LoggerService.ts";
 
 
@@ -14,7 +15,10 @@ export class CrashRecoveryService {
       log("[CrashRecovery] Reconciling positions...");
 
       // Determine current mode
-      const isDryRunMode = isDryRun();
+      // 39d-1: recovery labels the mode from the SAME single source as
+      // execution (persisted cache) — the env snapshot could mislabel a
+      // boot whose persisted seed differs (e.g. live seed, persisted paper).
+      const isDryRunMode = configService.getBoolean("DRY_RUN_MODE");
       const recoveryMode = isDryRunMode ? "DRY_RUN" : "LIVE";
       log(`[CrashRecovery] Recovery mode: ${recoveryMode}`);
 

@@ -5,7 +5,9 @@ import { existsSync, mkdirSync } from "fs";
 import {
   getMaxTrendingTokens,
   getMaxTopTraders,
-  isDryRun,
+  // 39d-1: isDryRun() function import dropped — the one mode read
+  // (getDashboardMetrics) uses the persisted cache; the getOpenPositions /
+  // hasPosition parameter named isDryRun is just a boolean arg.
 } from "../utils/env.ts";
 import { logger } from "./LoggerService.ts";
 import { configService } from "./ConfigService.ts";
@@ -1138,7 +1140,8 @@ class WatchlistService {
    * Generates comprehensive metrics for Telegram Admin Dashboard
    */
   async getDashboardMetrics(): Promise<DashboardMetrics> {
-    const openPositions = await this.getOpenPositions(isDryRun());
+    // 39d-1: metrics follow the persisted cache (single source).
+    const openPositions = await this.getOpenPositions(configService.getBoolean("DRY_RUN_MODE"));
     const recentJournal = this.db.prepare("SELECT * FROM trade_journal ORDER BY created_at DESC LIMIT 5").all() as any[];
 
     // Pipeline counts

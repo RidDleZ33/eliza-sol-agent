@@ -7,7 +7,8 @@ import { recipesEvaluator } from "./services/RecipesEvaluator.ts";
 import { evaluateGammaConsensus } from "./evaluators/GammaConsensusEvaluator.ts";
 import { crashRecoveryService } from "./services/CrashRecoveryService.ts";
 import { positionManagerService } from "./services/PositionManagerService.ts";
-import { env, ingestFlag, getDexscreenerTrendingPeriod, getBirdeyeApiKey, getIngestionInterval, isDryRun, getMaxTradeSizeSol } from "./utils/env.ts";
+import { env, ingestFlag, getDexscreenerTrendingPeriod, getBirdeyeApiKey, getIngestionInterval, getMaxTradeSizeSol } from "./utils/env.ts";
+import { configService } from "./services/ConfigService.ts";
 import { ingestionManager } from "./services/ingestion/IngestionManager.ts";
 import { telegramAdminBot } from "./services/TelegramAdminBot.ts";
 import { watchlistService } from "./services/WatchlistService.ts";
@@ -158,6 +159,20 @@ const stubRuntime = {
 
 async function main() {
   logger.info("CONFIG", "Index", "Initializing AI Committee (Phase 0E: services-only boot)...");
+
+  // 39d-1: persisted-override boot load. MUST precede every consumer read
+  // (interlock, crash recovery, TES gate, PMS, web). Env defaults were set
+  // at module import; a persisted config_settings row now WINS (fixes the
+  // 39a "the persistence is a lie" finding). Failures fall back to defaults
+  // with a warn — a corrupt plane must not brick the desk.
+  await configService.init();
+
+  // 39d-1 (carries 39b-1): the mode for the whole boot comes from the
+  // cache — single source, both directions, persisted seed honored.
+  const paperMode = configService.getBoolean("DRY_RUN_MODE");
+  logger.info("RUN_MODE", "Index", `boot mode: ${paperMode ? "PAPER (DRY_RUN)" : "LIVE"}`, {
+    source: "config_settings DRY_RUN_MODE (persisted wins; env = first-run seed only)"
+  });
   logger.info("CONFIG", "Index", "LLM configuration", { url: env.OPENAI_BASE_URL || env.OLLAMA_BASE_URL, model: env.MODEL_NAME });
 
   // Phase 0F: boot interlock — compute and log mode, fail closed on LIVE if checks fail
@@ -166,7 +181,7 @@ async function main() {
   // Phase 24F: house balance check (live only)
   let houseBalance: number | null = null;
   let balanceLabel = "Wallet: check failed";
-  if (!isDryRun()) {
+  if (!paperMode) {
     houseBalance = await getHouseSolBalance();
     if (houseBalance === null) {
       logger.warn("EXECUTION", "Index", "house balance check failed");
@@ -202,12 +217,17 @@ async function main() {
   // recipe carries auto_start=1 the desk boots DARK for this source
   // (watcher buys nothing, see maybeBuy no_strategy). The UI's /swarm/start
   // still starts the full enabled set (explicit operator override).
-  const recipesEnabled = process.env.RECIPES_ENABLED === "1";
+  // 39d-1: the boot gate moved from `process.env.RECIPES_ENABLED === "1"`
+  // to the cache. The persisted UI/env-seeded value wins AT BOOT (and the
+  // seed accepts both `1` and `true` spellings — the measured footgun was
+  // launchers writing `true` while the boot read demanded `1`). The HOT
+  // flip (start/stop watchers without restart) remains 39d-3's reconciler.
+  const recipesEnabled = configService.getBoolean("RECIPES_ENABLED");
   if (recipesEnabled) {
     recipesEvaluator.bootAutoStart();
     logger.info("RECIPES", "Index", "evaluating auto_start recipes", { count: recipesEvaluator.getEnabledCount() });
   } else {
-    logger.info("RECIPES", "Index", "recipe system disabled (RECIPES_ENABLED not set)");
+    logger.info("RECIPES", "Index", "recipe system disabled (RECIPES_ENABLED false at boot)");
   }
 
   positionManagerService.start();
@@ -222,7 +242,7 @@ async function main() {
     try {
       telegramAdminBot.start().then(async () => {
         const timestamp = new Date().toISOString();
-        const modeLabel = isDryRun() ? "DRY_RUN" : "LIVE";
+        const modeLabel = configService.getBoolean("DRY_RUN_MODE") ? "DRY_RUN" : "LIVE";
         const message = `AI Committee War Room Started\nTime: ${timestamp}\n\nAgents: Alpha, Beta, Gamma\nMonitoring Solana ecosystem\nConsensus room active\nMode: ${modeLabel}\n${balanceLabel}`;
         try {
           await telegramAdminBot.sendToChat(message);
