@@ -290,8 +290,40 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
 - `recipes.db` is gitignored → fresh db = zero strategies = dark desk. By design.
 - Existing invariants stand: code owns money, one executor, one exit engine
   (`PositionManagerService`), tape append-only, ElizaOS off the hot path.
+- **Config is the control plane; .env is bootstrap-only (2026-12-11, user):
+  the desk is a PRODUCT, so every operator-facing setting must be configurable
+  from the web UI — API keys, wallet, model endpoints (recipe / strategy /
+  backtest help), ingestion flags, risk, exits. Locked shape: (1) ONE config
+  layer — ConfigService over `config_settings` — with boot precedence
+  **env default → persisted override**, so .env keeps working as first-run
+  defaults and never fights the UI afterwards; (2) a **secret class** in the
+  schema (write-only inputs, GET returns "set" + masked tail, secret values
+  NEVER logged and NEVER carried on `configUpdated`, deletion requires an
+  explicit clear action — measured at the design: the logs are UNTRACKED at
+  HEAD since 36b-2, so the leak risk is not git diffs but operator log-paste /
+  support screenshots + the `Updated K = V` line shipping a secret to whoever
+  reads the UI); (3) **/setup wizard** as the organized place —
+  Connection (RPC, wallet pubkey, WEB_TOKEN), Model (base URL, model name, key,
+  a TEST CONNECTION probe, and a model choice for recipe / strategy /
+  backtest-help), Wallet (pubkey + address + balance read-only, private key
+  write-only), Data feeds (GMGN/Birdeye/RugCheck keys + the INGEST_* toggles),
+  Run mode; (4) the dry-run switch lives in the **header** as an always-visible
+  mode pill ("what is this desk doing right now" is a first-class question) —
+  clicking LIVE opens a confirm naming size, network, mode and the wallet
+  address, with an explicit "type LIVE" step for the paper→live direction.
+  Consequences recorded: `llm_*` (settings.db) is absorbed into the same layer
+  (its per-request hot-read pattern is the template); restart-required knobs
+  get a labeled RESTART PENDING badge rather than a silent exception; the
+  RECIPES_ENABLED boot gate becomes a UI switch with a reconciler (39d-3),
+  which also deletes the two-line `=1`/`=true` footgun at the root (boot read
+  via cache = persisted UI value wins; hot flip is the reconciler's). TWO
+  sub-decisions of this one are **architect defaults, not user-locked** (asked
+  2026-12-11, prompt dismissed): dry-run keeps env `DRY_RUN` as a fail-closed
+  FIRST-RUN seed rather than retiring it, and 39d-1 ships the secret CLASS
+  while secret VALUES stay in env until /setup exists (39d-2). Both are
+  single-place-reversible; the user owes them a veto pass.
 
-## Current phase: 39b — real control surface for the (b) knobs — OPERATIVE (amended at the 39a architect review 2026-12-11; ops facts corrected: PID 7, live log swarm.log, worktree anti-vacuity). 39a CLOSED green + review PASS (knob audit + decision table below "39a knob audit"; 3 wiring fixes verified vs shipped code, anti-vacuity 4/4 RED re-measured in a worktree). 38c CLOSED green + review PASS (2 numeric corrections); 38b CLOSED green + review PASS-with-defect (P1 closed by 38c); 38a CLOSED green + review PASS; 37c CLOSED green 38c CLOSED green + review PASS (2 numeric corrections); 38b CLOSED green + review PASS-with-defect (P1 closed by 38c); 38a CLOSED green + review PASS; 37c CLOSED green
+## Current phase: 39d-1 — config-plane foundation + the dry-run mode pill — OPERATIVE (39d config-plane design approved by the user 2026-12-11; **39b SUPERSEDED** at that design, all 6 items carried into 39d-1/39d-2 — see plan rows). Prior: 39a CLOSED green + review PASS (2026-12-11; knob audit + 3 wiring fixes verified vs shipped code; anti-vacuity 4/4 RED re-measured in a worktree; ops facts corrected then: PID 7, live log swarm.log, worktree anti-vacuity). 39a CLOSED green + review PASS (knob audit + decision table below "39a knob audit"; 3 wiring fixes verified vs shipped code, anti-vacuity 4/4 RED re-measured in a worktree). 38c CLOSED green + review PASS (2 numeric corrections); 38b CLOSED green + review PASS-with-defect (P1 closed by 38c); 38a CLOSED green + review PASS; 37c CLOSED green 38c CLOSED green + review PASS (2 numeric corrections); 38b CLOSED green + review PASS-with-defect (P1 closed by 38c); 38a CLOSED green + review PASS; 37c CLOSED green
 
 - [x] STATUS.md ledger exists (36b-1)
 - [x] docs/DEV-PROCESS.md contract committed
@@ -691,7 +723,10 @@ same delay — both measure pool age at the same clock+delay moment.
 | 38b | (done) fallback death — buys only via matching enabled recipe, `reason=no_strategy` otherwise; `auto_start` column + UI toggle + boot scoping; `mig-edge-v1` seed JSON (draft import) | Web UI is the desk's brain; dark ≠ default |
 | 38c | (done, this commit) auto_start scope survives to the per-candidate load — evaluator remembers its scope; composition fixture drives bootAutoStart + shipped evaluateCandidate together; live side-desk proof at the flip | Dark boot stays dark at the recipes-on flip — the locked decision enforced at the load point that matters |
 | 39a | Web-only audit: enumerate env-only knobs (`POSITION_CHECK_INTERVAL_MS`, slippage, daily-loss…), decide config-vs-UI each | Nothing important needs .env edit + restart |
-| 39b | Close gaps: UI shows active strategy + reason for every DEFER; live matching state first-class | Full control + observability from :3000 |
+| 39d-1 | **Config-plane foundation + the user-named switch** (locked decision above): boot precedence env-default → **persisted-override** (fixes recorded "persistence is a lie": config_settings written but never re-read at boot); schema **secret class** shipped IN THE SAME slice (redacted in the `Updated K = V` line, redacted on `configUpdated`, masked in every GET — measured: logs are UNTRACKED at HEAD since 36b-2, so the leak vector is operator log-paste/support screenshot + the UI event, not a git diff; precedence lets secrets live in the DB only once redaction lands); **dry-run single source BOTH directions** (persisted `DRY_RUN_MODE` wins, env `DRY_RUN` becomes a fail-closed seed only — kills the memoized one-way toggle the 39a table recorded; carries 39b-1) surfaced as an always-visible **header mode pill** with an explicit paper→live confirm naming size/network/wallet + typed "LIVE"; `KILL_SWITCH` hot via a cache read in risk.ts (carries 39b-3, the 39a "anti-safety" urgent row); `index.ts:205` RECIPES_ENABLED boot read moves to the cache (persisted UI value wins AT BOOT; the live flip is 39d-3) | A value set in the browser SURVIVES a restart and WINS over env; paper→live works live with a warning; no secret reaches a log line, an event, or a GET body |
+| 39d-2 | **/setup wizard + absorb + repoint** (the "organized place"): Connection (RPC / wallet pubkey / WEB_TOKEN status), Model (base URL, name, key, TEST CONNECTION probe — the user's "model endpoint for recipe/strategy/backtest help"), Wallet (pubkey + address + balance, read-only), Data feeds (GMGN/Birdeye/RugCheck keys + INGEST_* toggles), Run mode; **absorb `llm_*` out of settings.db** (idempotent boot migration — its per-request hot-read is already the right pattern — then deprecate that store); repoint the 4 DEAD /settings inputs (max_trade_size_sol, default_tp_pct, default_stop_pct, default_clock_sec — all measured zero engine-readers) onto their real ConfigService keys + whitelist POST /settings (carries 39b-2); orphan-key decisions asked per-key (carries 39b-5); `INGESTION_INTERVAL_MS` split-brain unified (carries 39b-6); honest RESTART PENDING badges where 39d-3 hasn't landed | A stranger can run the whole desk from the browser; .env is bootstrap-only |
+| 39d-3 | Hot-reload reconciler: consumers subscribe to `configUpdated` and reschedule (ingestion/alpha timers, position-check loop, watcher registration); `RECIPES_ENABLED` becomes a live-flippable UI switch (boot read already moves to the cache in 39d-1; the hot flip + watcher start/stop is here) — this is what finally deletes the `=1`/`=true` footgun's live half; one-click restart affordance; WEB_TOKEN hot-change lockout-safe story | Every value honored live; "restart required" mostly gone |
+| 39b | **SUPERSEDED at the 39d design (2026-12-11, user product direction)** — items carried: 1 dry-run→39d-1, 3 kill-switch→39d-1, 2 repoint→39d-2, 4 boot-load→39d-1 (precedence), 5 orphans→39d-2, 6 interval→39d-2; observability half (DEFER reasons, matching state) stays as **39c** | Full control + observability from :3000 — now by design, not by accretion |
 | 40a | **Unify behind gamma** (locked decision above): `EvaluationPlan` in compiler (fact gates, beta toggle default-on, alpha ingredient on/off, conviction weights, buy_threshold, size, exits); plan-driven pipeline replaces `PENDING_ALPHA`-first state machine (`PENDING_EVAL`, beta-first, alpha conditional, gamma sole arbiter with renormalized weights); `mig_edge` watcher stops buying — feeds candidates; per-recipe weights/threshold consumed | One entry door; recipe = policy, gamma = signature |
 | 40b | Follow-through: conviction-weight + threshold param sweep wired into backtest over the now-replayable path; UI editor exposes alpha/beta toggles + weights (retire `/swarm/*` vocabulary) | Tunable per-recipe policy from :3000, verified by replay |
 
@@ -798,9 +833,9 @@ ConfigService cache is hot)
   `isDryRun()` (TES:718 ORs it over the ConfigService toggle — with env
   DRY_RUN=true the tg /dryrun toggle is ONE-WAY, live is unreachable),
   ConfigService `DRY_RUN_MODE` (what PMS filters on), and the DEAD
-  settings.db `dry_run` dropdown (zero readers). 39b-1 owns the
-  single-source decision — user input required (retire env vs dropdown-
-  writes-engine). KILL_SWITCH/MAX_DEPLOYED/MAX_DAILY_LOSS share the
+  settings.db `dry_run` dropdown (zero readers). **39d-1 owns the single-source
+  decision (moved from 39b-1 at the 39d design) — user input required (retire
+  env DRY_RUN vs keep it as a fail-closed first-run seed).** KILL_SWITCH/MAX_DEPLOYED/MAX_DAILY_LOSS share the
   snapshot problem (risk.ts reads env LIVE — hot control needs the cache;
   39b-3).
 - **config_settings persistence is a lie until 39b-4 (39a finding B):**
@@ -1861,7 +1896,141 @@ Secrets never in diffs. Architect review of 38c before the next prompt runs.
   full-corpus read) — fine at assistant call-rates, worth a rate-limit if the
   assistant ever gets chatty.
 
-## NEXT-PROMPT — 39b (OPERATIVE; amended at the 39a architect review 2026-12-11)
+## NEXT-PROMPT — 39d-1 (OPERATIVE; regenerated at the 39d config-plane design, user-approved 2026-12-11)
+
+```
+CONTEXT: eliza-sol-agent, Bun repo at /home/user/eliza-sol-agent, branch
+master. Read STATUS.md top to bottom before editing — Decisions (especially
+the NEW locked "Config is the control plane; .env is bootstrap-only"), the
+39a knob audit table, and plan rows 39d-1/39d-2/39d-3 are binding. Baseline:
+bun test **222 pass / 0 fail** (580 expect() calls, 30 files); build
+**1,684,287 B = 1.68 MB** byte-exact. The desk runs `bun --watch` on THIS
+checkout — every src save reboots it (paper, but treat it as hot). AT OPEN,
+always re-measure live state (the ledger's last reading is stale by design):
+`cat /tmp/ridsolbot.pid` (last seen PID 7; `.eliza/desk.pid` does NOT exist),
+`ls -la swarm.log*` (live-handle drift flips after every restart — last flip:
+`swarm.log` IS the live file), `curl -m5 localhost:3000/health`, and the
+recipes.db auto_start posture (operator toggles from the UI; last measured:
+ALL enabled rows auto_start=0 + launcher RECIPES_ENABLED=0 = desk DARK).
+Secrets never in diffs, never echoed. Never push mid-red. ANTI-VACUITY =
+throwaway worktree (`git worktree add --detach /tmp/x <pre-fix-sha>`, symlink
+node_modules, copy .env + the new test file) — NEVER revert src/ on the
+watched checkout; report the broken-state count measured at the FINAL tree.
+
+MEASURED (trust, re-verify cheaply):
+- THREE config stores coexist. (1) ConfigService over `config_settings`
+  (.eliza/watchlist.db): 30 typed keys, boot-seeded from env getters,
+  WRITTEN by set()/setString() but NEVER re-read at boot — "the persistence is
+  a lie" (39a finding B; live rows today DRY_RUN_MODE=true, SLIPPAGE_BPS=50).
+  (2) SettingsService over `.eliza/settings.db`: 9 keys (llm_base_url,
+  llm_model, llm_api_key, dry_run, virtual_wallet_sol, max_trade_size_sol,
+  default_tp_pct, default_stop_pct, default_clock_sec). FIVE have ZERO engine
+  readers = DEAD inputs (dry_run, max_trade_size_sol, default_tp_pct,
+  default_stop_pct, default_clock_sec); llm_* + virtual_wallet_sol +
+  rebuy_cooldown_sec ARE read per-call — that hot-read pattern is the template
+  39d-2 absorbs. (3) raw process.env.
+- env.ts `env` is a parse-time SNAPSHOT (49 getters, ZERO configService refs):
+  writing process.env in-process changes nothing. Only the ConfigService cache
+  is hot.
+- Dry-run chain: TES:718 `isDryRun() || configService.getBoolean(
+  "DRY_RUN_MODE")`; `isDryRun()` MEMOIZES on first call (env.ts:95-110) and
+  force-dry-runs when the two env flags disagree → with .env DRY_RUN=true the
+  tg/config toggle is ONE-WAY (live unreachable). PMS:60 reads ConfigService
+  only. /swarm/status `dry_run` already mirrors TES:718 (39a fix, live-
+  verified). The dashboard wallet branch is app.ts:878-895.
+- set() logs `Updated ${key} = ${strValue}` (ConfigService:460) and emits
+  `configUpdated {key, value}` (:416/:459). BOTH would ship a secret value to
+  the log and to every listener; NO secret class exists. Today's secrets are
+  raw process.env only (GMGN/BIRDEYE/OPENAI/TELEGRAM tokens,
+  SOLANA_PRIVATE_KEY + GAMMA_PRIVATE_KEY) — ConfigService has ZERO secret
+  keys. GET /settings already masks llm_api_key → "set" (copy that pattern).
+  Logs are UNTRACKED at HEAD (36b-2), so the leak vector is operator
+  log-paste / support screenshots / the UI event, not a git diff.
+- KILL_SWITCH: env.ts:26 → risk.ts:121 getter read LIVE per checkBuyRisk —
+  hot control = a ConfigService key + risk.ts reading the cache (39a marked
+  this (b) URGENT: a kill switch needing .env edit + restart is anti-safety).
+- The .env MODEL ZOO is mostly dead twins (measured, zero readers each):
+  SMALL/MEDIUM/LARGE_OPENAI_MODEL, OPENAI_SMALL/MEDIUM/LARGE_MODEL,
+  OPENAI_EMBEDDING_MODEL, OPENAI_API_URL. The live LLM truth = 3 module-scope
+  consts in src/llm/LlmClient.ts:4-6 (OPENAI_BASE_URL||OLLAMA_BASE_URL,
+  OPENAI_API_KEY||OLLAMA_API_KEY, MODEL_NAME) + per-call options
+  {base_url, api_key, model} that src/web/ai.ts already passes from
+  settings.db llm_* (:182-190, :262-264). So "model endpoint for recipe /
+  strategy / backtest help" = make those 3 consts a per-call resolved config
+  read (39d-2), not a restart.
+- WEB_TOKEN is read ONCE at app.ts:69 module scope; unset = open on
+  127.0.0.1 (the fixture env has it unset). Hot-changing it risks locking the
+  operator out — 39d-3 owns it; do NOT hot-change it here.
+
+TASK (plan row 39d-1) — the foundation + the one switch the user named. Three
+parts ship together because each makes the others honest:
+1. PERSISTED-OVERRIDE BOOT LOAD: ConfigService re-reads `config_settings`
+   AFTER env seeding so a persisted value WINS over the env default (typed
+   coercion + unknown/stale key rows handled honestly; one init() seam, called
+   before any consumer reads). `index.ts:205` RECIPES_ENABLED moves to the
+   cache read (persisted UI value wins AT BOOT; the live flip is 39d-3 —
+   record the split in Deviations). Fixture against a temp db: env default X +
+   persisted Y → Y wins; fresh db → X.
+2. SECRET CLASS, same slice (precedence makes secrets persistable, redaction
+   makes that safe): a per-key `secret` flag in the schema; when set the value
+   is redacted in the set()/setString() log line, OMITTED/redacted in the
+   `configUpdated` payload, and masked in every GET ("set" + optional masked
+   tail). A fixture asserts a set secret appears NOWHERE in captured log
+   output nor in the emitted event payload. Whether to migrate the existing
+   env secrets into the plane now is YOUR call with the tradeoff recorded —
+   the /setup write path is 39d-2, so it is acceptable to ship the class +
+   flags only; say which you did.
+3. DRY-RUN SINGLE SOURCE + HEADER MODE PILL (the user's explicit ask: easy to
+   find, with a warning going live): ONE truth for paper/live that flips BOTH
+   directions with NO restart. Recommended shape — persisted `DRY_RUN_MODE` is
+   the switch, env `DRY_RUN` becomes a fail-closed FIRST-RUN seed only (stop
+   the permanent memoized lock; keep "either flag true ⇒ paper" as a default,
+   never a permanent ceiling). Every consumer reads it: TES:718, PMS:60,
+   /swarm/status, dashboard wallet branch (app.ts:878-895), tg /dryrun, and
+   the crash-recovery mode label. UI: an always-visible PAPER/LIVE pill in the
+   HEADER (not buried in /settings); clicking to LIVE opens a confirm naming
+   size (MAX_TRADE_SIZE_SOL), network (RPC host), mode, and the wallet
+   address, and requires TYPING "LIVE"; PAPER is immediate. Fixtures: shipped
+   routes via app.request + the executor's gate expression; prove paper→live
+   AND live→paper without restart; prove the confirm's fields come from the
+   ENGINE (mapper-level, per DEV-PROCESS v1.2).
+TWO OPEN DECISIONS — the architect asked (2026-12-11) and the user dismissed
+the prompt, so these are ARCHITECT DEFAULTS, explicitly reversible, NOT
+user-locked. If the user later vetoes either, change one place and the ledger:
+(1) dry-run precedence = **keep env DRY_RUN as a fail-closed FIRST-RUN seed**
+    (persisted UI value wins afterwards). Chosen over full retirement because
+    it breaks no existing operator workflow and a fresh box still boots paper
+    by default; chosen over "env always wins" because that makes the switch
+    the user asked to be easy-to-find ADVISORY — the FAKE-knob class 39a just
+    deleted. Revisit if the two-flag alias ever confuses in practice.
+(2) secrets = **ship the secret class + flags in 39d-1, keep values in env,
+    give them a UI write path in 39d-2's /setup.** Chosen over immediate
+    migration because a bad key migration blinds the desk (no RPC/GMGN) and
+    forces re-entry, while the redaction class is independently testable.
+    Secrets therefore remain process.env-sourced for the duration of 39d-1.
+Record both judgments in Deviations at close.
+Keep all smoke PAPER — going live is the user's call, not a phase outcome.
+NOT scope: /setup wizard, llm_* absorption, dead-input repoint, orphan keys,
+INGESTION_INTERVAL_MS unification (all 39d-2); reconciler + live
+RECIPES_ENABLED flip + WEB_TOKEN hot-change (39d-3); tape-process knobs (a
+separate daemon's snapshot can never be hot-set from this process); never
+write recipes.db operator rows. If a 39a table verdict proves wrong mid-phase,
+CORRECT THE TABLE in the ledger with a dated note — the table is the contract.
+Definition of done: precedence + secret-redaction + dry-run fixtures green via
+the SHIPPED paths, each re-measured RED in a throwaway worktree of the pre-fix
+sha (report the count at the final tree); suite + build green with EXACT new
+counts + byte-exact size; live desk verified healthy after the final src edit
+(/health + a fresh `Scheduling Gamma` marker in whichever log file is LIVE at
+that moment); record every config_settings row your fixtures wrote (key/value)
+and restore any non-default value. Close: STATUS.md — check 39d-1, deviations
+(every precedence + secret-flag judgment + the user's answer), update the
+dry_run / orphan / REBUY threads, last-green sha + counts + size, then
+regenerate **39d-2** as the operative prompt (seed it with this phase's
+findings + 39a table sections B/C/D + the 39b items it carries). Commit
+`phase-39d-1: ...`; push; end the engraphis session with the handoff.
+```
+
+## (superseded) NEXT-PROMPT — 39b (superseded at the 39d config-plane design 2026-12-11; content kept verbatim for the audit trail — its 6 items are carried into 39d-1/39d-2)
 
 ```
 Repo /home/user/eliza-sol-agent, branch master. Read STATUS.md top to bottom
