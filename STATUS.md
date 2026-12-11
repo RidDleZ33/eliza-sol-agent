@@ -385,8 +385,19 @@ keypair in the launcher env, honest).
   always-wins ceiling; (b) secrets **stay in env until /setup exists** ("Keep
   in env until /setup exists") — 39d-1 ships the secret CLASS + flags only,
   39d-2 ships the write path. Do not reopen either.
+- **39d-2 four per-key decisions (ASKED and ANSWERED in-session 2026-12-11,
+  entered into Decisions by the 39d-2 architect review — do not reopen):**
+  (1) the five 39a orphan ConfigKeys → **DELETE all five** (not wire);
+  (2) the settings.db `dry_run` dropdown → **RETIRE** (header pill is the
+  single source; the row survives as historic data, zero readers); (3) the
+  two operator `llm_*` rows → **MIGRATE into the plane** (plane-wins from
+  then on, settings.db rows kept historic, never deleted); (4) Data feeds
+  → **STATUS ONLY, no copies** (the wizard shows where each value actually
+  rests — `source: plane|env|unset` — and writes go to the plane; nothing
+  is ever copied plane→env or env→plane, and readers that still boot from
+  env carry the RESTART PENDING badge instead of a fake hot promise).
 
-## Current phase: 39d-3 — hot-reload reconciler — **NEXT (prompt drafted below; becomes operative after the 39d-2 architect review)** — Prior: 39d-2 **CLOSED green 2026-12-11** (252/0, 728 expects, 32 files, build 1,701,610 B = NEW BASELINE; anti-vacuity 17/18 RED at 37921aa in a worktree — the lone pass is the masking-invariance test by design; four user-locked decisions shipped verbatim; live absorb of the operator's llm rows measured on production; desk relaunched as **PID 13049** after a self-inflicted supervisor death — see Deviations (e); deploy-proof = boot-marker trio at 15:20:50 = the final content edit). Prior: 39d-1 **CLOSED green 2026-12-11 + review PASS** (234/0, 650 expects, 31 files, build 1,691,112 B; anti-vacuity import-level RED + an independent behavioral probe both re-measured; live desk hot-reloaded + 39d-1-only surfaces observed on production). 39d-1 shipped: persisted-override boot load (`ConfigService.init()` awaited at boot — the 39a "persistence is a lie" is dead), the secret CLASS (5 flags + redaction everywhere; values stay in env), dry-run single source BOTH directions (env = fail-closed seed only; 0C ceiling dead), `POST /swarm/dryrun` + header PAPER/LIVE pill with typed-LIVE confirm (engine-sourced fields), KILL_SWITCH hot (39b-3 closed), RECIPES_ENABLED boot gate on the cache (39b-4/1/3 + 39d-1 item 1/2/3). Prior: 39a CLOSED green + review PASS (2026-12-11; knob audit + 3 wiring fixes verified vs shipped code; anti-vacuity 4/4 RED re-measured in a worktree; ops facts corrected then: PID 7, live log swarm.log, worktree anti-vacuity). 39a CLOSED green + review PASS (knob audit + decision table below "39a knob audit"; 3 wiring fixes verified vs shipped code, anti-vacuity 4/4 RED re-measured in a worktree). 38c CLOSED green + review PASS (2 numeric corrections); 38b CLOSED green + review PASS-with-defect (P1 closed by 38c); 38a CLOSED green + review PASS; 37c CLOSED green 38c CLOSED green + review PASS (2 numeric corrections); 38b CLOSED green + review PASS-with-defect (P1 closed by 38c); 38a CLOSED green + review PASS; 37c CLOSED green
+## Current phase: 39d-3 — hot-reload reconciler — **OPERATIVE** (amended at the 39d-2 architect review 2026-12-11: PASS — four locked decisions shipped verbatim and now properly recorded in Decisions; anti-vacuity 17/18 RED re-measured with the lone pass named and legit; deploy-proof satisfied honestly (content-change reload + marker trio 15:20:50); settings.db "kept historic" proven at filesystem level (mtime 2026-10-29); two NEW minor honesty threads folded in: the boot LLM log prints env while the plane wins, and the Model card's api_key lacks the feeds' {source} contract — LLM endpoints unreachable from this box, do not chase passed:false from inside the container). — Prior: 39d-2 **CLOSED green 2026-12-11** (252/0, 728 expects, 32 files, build 1,701,610 B = NEW BASELINE; anti-vacuity 17/18 RED at 37921aa in a worktree — the lone pass is the masking-invariance test by design; four user-locked decisions shipped verbatim; live absorb of the operator's llm rows measured on production; desk relaunched as **PID 13049** after a self-inflicted supervisor death — see Deviations (e); deploy-proof = boot-marker trio at 15:20:50 = the final content edit). Prior: 39d-1 **CLOSED green 2026-12-11 + review PASS** (234/0, 650 expects, 31 files, build 1,691,112 B; anti-vacuity import-level RED + an independent behavioral probe both re-measured; live desk hot-reloaded + 39d-1-only surfaces observed on production). 39d-1 shipped: persisted-override boot load (`ConfigService.init()` awaited at boot — the 39a "persistence is a lie" is dead), the secret CLASS (5 flags + redaction everywhere; values stay in env), dry-run single source BOTH directions (env = fail-closed seed only; 0C ceiling dead), `POST /swarm/dryrun` + header PAPER/LIVE pill with typed-LIVE confirm (engine-sourced fields), KILL_SWITCH hot (39b-3 closed), RECIPES_ENABLED boot gate on the cache (39b-4/1/3 + 39d-1 item 1/2/3). Prior: 39a CLOSED green + review PASS (2026-12-11; knob audit + 3 wiring fixes verified vs shipped code; anti-vacuity 4/4 RED re-measured in a worktree; ops facts corrected then: PID 7, live log swarm.log, worktree anti-vacuity). 39a CLOSED green + review PASS (knob audit + decision table below "39a knob audit"; 3 wiring fixes verified vs shipped code, anti-vacuity 4/4 RED re-measured in a worktree). 38c CLOSED green + review PASS (2 numeric corrections); 38b CLOSED green + review PASS-with-defect (P1 closed by 38c); 38a CLOSED green + review PASS; 37c CLOSED green 38c CLOSED green + review PASS (2 numeric corrections); 38b CLOSED green + review PASS-with-defect (P1 closed by 38c); 38a CLOSED green + review PASS; 37c CLOSED green
 
 - [x] STATUS.md ledger exists (36b-1)
 - [x] docs/DEV-PROCESS.md contract committed
@@ -2579,12 +2590,114 @@ DO (one phase, nothing more):
    deploy-proof (content-change reload + marker trio after the final
    edit), STATUS.md + commit `phase-39d-3: ...` + push + engraphis
    handoff. Secrets never in diffs; keep smokes PAPER.
+6. Two honesty fixes from the 39d-2 review (small, in-scope where they
+   land): index.ts boot log must print the EFFECTIVE LLM endpoint (plane
+   value, env fallback noted) — today it prints env while the plane wins;
+   and the Model card's api_key should get the feeds' {set,tail,source}
+   contract when the write path lands. LLM endpoints are UNREACHABLE from
+   this box (ollama AND arceus measured 000) — /setup/model/test
+   passed:false here is environmental; never chase it from inside the
+   container, and note it in the close rather than "fixing" it.
 NOT scope: settings.db retirement beyond what the reconciler forces
 (virtual_wallet_sol joins the plane ONLY if its two readers repoint in
 this phase — otherwise keep the thread); tape-process knobs (separate
 daemon, separate snapshot); MAX_DEPLOYED/MAX_DAILY_LOSS caps stay
 env-cached unless a consumer path demands otherwise (thread).
 ```
+
+## 39d-2 architect review (2026-12-11, post-close; 167094f audited)
+
+**Verdict: PASS** — all four user-locked decisions shipped verbatim; every
+load-bearing claim re-measured personally and TRUE; one ledger bookkeeping
+gap corrected by this review (the four decisions were never entered in the
+Decisions section — now done below); two minor honesty threads opened
+(non-blocking, folded into 39d-3). No src changes required.
+
+- **Step 1 — diff vs locked Decisions:** single commit `167094f` (15 files,
+  +1308/−117), HEAD == origin/master, tree clean, reflog own-chain since
+  `37921aa`, stash@{0} still the `f04a6af` relic, secrets grep = 0 hits (the
+  operator model-name string lives in the DB, never in the diff). The four
+  39d-2 decisions were ASKED and ANSWERED in-session (the implementing
+  chat's ask_user round — verified against its transcript) but had NOT been
+  written to the Decisions section; they are recorded there now by this
+  review. Shipped-exact verification: (1) **DELETE ×5 orphans** — only
+  comments remain in ConfigService (grep: 6 comment lines, zero live
+  entries); tg /config rows deleted with honest inline comments; fixture
+  pins get()-throws + getAll()-omits + legacy-row-STALE-at-init. (2)
+  **MIGRATE llm rows** — `migrateLlmSettings(getLegacy?)` runs at boot
+  AFTER init() (index.ts:176), plane-wins via persisted-row check,
+  idempotent (fixture), summary keys-only, legacy reader INJECTED so
+  fixtures never open the operator store; LIVE absorb marker 13:44:02 in
+  the live handle + plane rows `LLM_BASE_URL=http://ollama:11434/v1` +
+  `LLM_MODEL=hf.co/…` verified live; **settings.db file mtime 2026-10-29**
+  — the "rows kept historic, unchanged" claim proven at the filesystem
+  level (and CLARIFIES the 39a "9 keys" wording: that was the schema
+  key-space; the table itself holds 3 rows). (3) **RETIRED dry_run
+  dropdown** — grep of index.html = 0; GET /settings shows `dry_run:null`
+  (historic row, no writer). (4) **Feeds STATUS-ONLY** — live
+  /setup/summary renders `{set:true, tail:"(from .env)", source:"env"}`
+  per feed key + per-INGEST `restart_required:true` — honest dual-source,
+  NO plane→env copy, no env→plane steal. Locked precedence holds on
+  production data: boot log `persisted config loaded {rows:4,applied:4}`
+  — the persisted ollama row beats env `OPENAI_BASE_URL=http://arceus:11434/v1`.
+- **Step 2 — ledger vs code:** `bun test` **252/0 (728 expects, 32 files,
+  4.34 s)** re-measured, delta +18/+78/+1 vs 39d-1 exactly accounted;
+  fixture alone 18/0/78; `bun run build` **1,701,610 B byte-exact** == the
+  claimed NEW BASELINE. Operator plane rows exactly as recorded (4 rows);
+  fixture-written rows (MAX_TRADE_SIZE_SOL / EXIT_CLOCK_SEC) verified
+  ABSENT at review — restore discipline real.
+- **Step 3 — load-bearing re-measurements, all personal:**
+  1. **Anti-vacuity re-run:** worktree at `37921aa` + fixture → **1 pass /
+     17 fail** at the FINAL tree, EXACTLY as recorded; the lone pass named
+     and legit — "GET masks llm_api_key from the plane secret too" is an
+     invariance assertion (masking predates 39d-2 by design).
+  2. **Deploy-proof rule satisfied:** final content edit index.ts
+     15:20:50.29 (the probe-line revert — a CONTENT change, honoring
+     deviation (f)); marker trio `persisted config loaded {rows:4}` +
+     `boot mode: PAPER` + `web API listening` all at 15:20:50 + full boot
+     sequence (Gamma scheduled, listeners up) — causal and honest. Root
+     cause of deviation (e) also fixed: index.ts now ends with a real
+     newline (`tail -c 1` = \n).
+  3. **Live surfaces re-probed on :3000:** `/setup/summary` five sections
+     engine-sourced (rpc alchemy host, web_token set:false +
+     restart_required, feeds with honest source labels, run_mode); POST
+     /settings `{bogus_key_39d2}` → **400 naming it + the full allowed
+     list**; /setup/feeds garbage → 400; /setup/model/test answers the
+     contract `{passed:false, model, base_url, latency_ms:1, hint}`
+     (passed:false is environmental — BOTH ollama AND arceus endpoints
+     unreachable from this box, measured 000; the ledger thread already
+     says so); GET /settings overlays plane values (0.07/30/15/60) and
+     masks llm_api_key to null.
+- **Deviations audit:** (a) RUGCHECK_API_URL as a plain plane URL key —
+  sound: plan row names RugCheck in feeds, the DELETED orphan was
+  RUGCHECK_MAX_SCORE (different key), the ContractForensics reader stays
+  boot-order per 39a verdict (c) with the badge. (b) Connection fields
+  read-only + RESTART PENDING instead of editable no-ops — the correct
+  anti-FAKE call. (c) feed-key writes land on the plane while readers stay
+  env — displayed honestly (the whole point of the STATUS-ONLY decision).
+  (d) llm_api_key → plane SECRET, never settings.db again. (e)/(f) process
+  lessons are true, recorded, and already propagated into the 39d-3 prompt
+  (the sed warning + content-change-not-touch).
+- **NEW threads (minor, non-blocking; folded into 39d-3):** (i) index.ts
+  boot log `LLM configuration {url:…}` still prints the ENV endpoint
+  (arceus) while the EFFECTIVE endpoint is the plane (ollama) — a log-
+  honesty drift; print the plane value with the env fallback noted. (ii)
+  The Model card's `api_key` shows `{set:false}` from the cache only,
+  while feeds got the richer `{set,tail,source:plane|env|unset}`
+  contract — `.env` DOES carry an OPENAI_API_KEY value (6 chars — the
+  "ollama" placeholder LlmClient falls back to); unify the display when
+  39d-3 lands the Connection/Model write paths. Neither is a money-path
+  defect.
+- **Ops facts at review time (39d-3 must re-measure, not trust these):**
+  supervisor **PID 13049** == pidfile (PID 7 dead — deviation (e)); tape
+  daemon PIDs 53(+51); :3000 only; live handle **swarm.log.1** (no
+  swarm.log); plane = DRY_RUN_MODE + LLM_BASE_URL + LLM_MODEL +
+  SLIPPAGE_BPS; settings.db = llm_base_url + llm_model +
+  virtual_wallet_sol (3 rows, mtime 2026-10-29); desk PAPER/DARK
+  (`dry_run:true, matching:false, recipes_enabled:0, auto_start_count:0`);
+  LLM endpoints unreachable from this box (both hostnames → 000), so
+  model TEST passes only when the operator's LAN can answer — do not
+  chase passed:false from inside the container.
 
 ## NEXT-PROMPT — 39d-2 (CLOSED 2026-12-11; kept verbatim for the architect review diff)
 
