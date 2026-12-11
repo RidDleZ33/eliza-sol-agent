@@ -8,10 +8,10 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
 `RECORDER_SCHEMA.MD`.
 
 ## Last verified green
-- **39d-3 close (2026-12-11), last-green sha `cb59ade` — the FINAL code
-  tree; the ledger-only commit on top (`37ffadc` at push) on top of it (STATUS.md text,
-  zero src change, so the numbers hold). Check at open:
-  `git log --oneline` shows `cb59ade` as the newest src-touching commit):** `bun test` **278 pass / 0 fail** (818 expects, 34 files,
+- **39d-3 close (2026-12-11), last-green CODE sha `cb59ade` — the newest
+  src-touching commit (`git log --oneline -1 -- src` is the check at open).
+  The ledger-only commits above it carry STATUS.md text with ZERO src
+  change, so every number below holds on HEAD:** `bun test` **278 pass / 0 fail** (818 expects, 34 files,
   ~2.7s) — re-measured on the FINAL tree after the last src edit. Baseline
   (39d-2) was 252/0 (728, 32); delta = **+26 tests / +90 expects / +2 files**
   (`tests/config-reconciler-39d3.test.ts` 21 + `tests/probe-39d3-antivacuity
