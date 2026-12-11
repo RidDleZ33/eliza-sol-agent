@@ -291,7 +291,7 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
 - Existing invariants stand: code owns money, one executor, one exit engine
   (`PositionManagerService`), tape append-only, ElizaOS off the hot path.
 
-## Current phase: 39a CLOSED green (2026-12-10) — knob audit + decision table below ("39a knob audit"); 39b prompt regenerated at this close, becomes OPERATIVE after the 39a architect review (protocol: review gates the next prompt). 38c CLOSED green + review PASS (2 numeric corrections); 38b CLOSED green + review PASS-with-defect (P1 closed by 38c); 38a CLOSED green + review PASS; 37c CLOSED green
+## Current phase: 39b — real control surface for the (b) knobs — OPERATIVE (amended at the 39a architect review 2026-12-11; ops facts corrected: PID 7, live log swarm.log, worktree anti-vacuity). 39a CLOSED green + review PASS (knob audit + decision table below "39a knob audit"; 3 wiring fixes verified vs shipped code, anti-vacuity 4/4 RED re-measured in a worktree). 38c CLOSED green + review PASS (2 numeric corrections); 38b CLOSED green + review PASS-with-defect (P1 closed by 38c); 38a CLOSED green + review PASS; 37c CLOSED green 38c CLOSED green + review PASS (2 numeric corrections); 38b CLOSED green + review PASS-with-defect (P1 closed by 38c); 38a CLOSED green + review PASS; 37c CLOSED green
 
 - [x] STATUS.md ledger exists (36b-1)
 - [x] docs/DEV-PROCESS.md contract committed
@@ -1793,19 +1793,95 @@ Secrets never in diffs. Architect review of 38c before the next prompt runs.
   manglement. Probe pattern is safe while RECIPES_ENABLED=0; do NOT do it after
   the flip.
 
-## NEXT-PROMPT — 39b (OPERATIVE after the 39a architect review; regenerated at the 39a close 2026-12-10)
+## 39a architect review (2026-12-11, post-close; ac59ff1 audited)
+
+- **PASS on scope + all three wiring fixes.** The prompt allowed src changes
+  only for "a knob's UI wiring already exists and is broken in a
+  one-line-fixable way (then fix + fixture)" — all 3 fixes are in that class
+  and each shipped a shipped-route fixture per v1.2. Spot-verified every loud
+  claim against committed code: (1) pre-fix ConfigService referenced `logger`
+  at :407/:448/:453 with NO binding in the module (grep of `ac59ff1^` — only
+  the dead utils/logger.ts existed) and the `logger.info` at :453 sits AFTER
+  the cache set + DB persist + emit, so the ReferenceError really did throw
+  post-mutation (partial-state setter — Telegram /set said "Failed" while
+  state HAD changed); (2) the dry_run field mirrored exactly TES:718's shipped
+  gate `isDryRun() || configService.getBoolean("DRY_RUN_MODE")` — re-read
+  TES:714-719 verbatim; (3) the LoggerService->ConfigService cycle comment is
+  accurate: LoggerService reads configService ONLY inside functions
+  (getEffectiveLevel :37/:47, setLevel :72/:82), module scope has just the
+  LEVEL_PRIORITY const + instantiation — no eval-time read, cycle resolves.
+- **Audit table spot-audited (the rows 39b depends on): all TRUE.**
+  max_trade_size_sol DEAD input verified (index.html:552/2029/2048 write it,
+  zero `getSetting("max_trade_size_sol")` readers in src/); dry_run dropdown
+  DEAD verified (SettingsService:47 lists the key, only readers are llm_* +
+  virtual_wallet_sol + rebuy_cooldown_sec — never dry_run); the RECIPES_ENABLED
+  two-line footgun verified live (.env :26 `=1`, :58 `=true`, supervisor env
+  `=0` beats both — pid 7's environ re-checked). `walletMode = "dry_run"` at
+  app.ts:886 is a label, not a reader — the DEAD verdict stands.
+- **Anti-vacuity re-measured via a NEW safe mechanism: `git worktree add
+  --detach /tmp/rev39a ac59ff1^`** (node_modules symlinked, fixture copied).
+  Pre-fix tree: fixture file **0 pass / 4 fail**, full suite **218 pass /
+  4 fail** — exactly the 4 new tests, zero collateral. The close's "1 pass /
+  3 fail" was an intermediate-state snapshot; the honest number is 4/4 RED.
+  This pattern is the right answer to the 38c-review ops warning ("never
+  revert src/ on this checkout once recipes are ON"): a worktree never touches
+  the watched checkout, so the live desk never hot-reloads mid-probe. Reuse it
+  for every anti-vacuity re-measure from now on; remember to symlink
+  node_modules + copy .env.
+- **Build baseline change attributed correctly (verified):** 1,684,287 B;
+  the tape/backtest subgraph now bundles through ai.ts's dynamic import —
+  `discoverTapeFiles` + tape path strings appear in dist/index.js (3 hits).
+  Every future phase compares against 1.68 MB per the close.
+- **Fixtures above the v1.2 bar:** the dry_run test pins its own
+  preconditions (`isDryRun()===true` AND `process.env.DRY_RUN==="1"===false`)
+  so it can never be vacuously true; the header honestly documents the bare-app
+  import posture (no index.ts boot => deterministic matching=false), read-only
+  db opens, and WEB_TOKEN-unset auth being open in the fixture env. The 1.6 s
+  sample_tape fixture (the suite's new 4.6 s runtime) drives the REAL backtest
+  over the live tape corpus read-only — slower but honest; it asserts shape
+  (ok:true), not corpus size, so it won't flake on a thin window.
+- **Live state re-measured (OPS FACTS FOR 39B — prompt corrected):** desk
+  restarted by the supervisor at 23:09 UTC — **PID 7** (not 6509), pidfile
+  /tmp/ridsolbot.pid holds 7 (the prompt's `.eliza/desk.pid` DOES NOT EXIST);
+  boot log `[boot] mode=DRY_RUN ... dry_run=true max_sol=0.07 eliza_boot=0` +
+  `recipe system disabled`; **log-handle drift flipped — swarm.log is the LIVE
+  file again** (swarm.log.1 frozen at the 23:09 restart), so the prompt's
+  "marker in swarm.log.1" instruction is now wrong (the known log-drift thread
+  behaving exactly as recorded); `/swarm/status` `dry_run:true` post-fix on
+  production, `POST /ai/tools/sample_tape` returns the real shape
+  (n:114, median -0.7477, rug_rate 0.579); auto_start posture flipped back —
+  ALL enabled rows auto_start=0 again (operator toggled runner_delay off;
+  the volatility thread is re-confirmed, desk DARK).
+- **Honest side effect of THIS review:** re-running the suite wrote
+  `config_settings SLIPPAGE_BPS=50` (updated_at 23:39:50) — the fixture's
+  set+restore round-trip; 50 is the .env default so the effective value is
+  unchanged. Recorded per the partial-state rule.
+- No new defects found. One watch-item: sample_tape now runs a real,
+  unthrottled backtest inside the web process on every assistant call (1.6 s,
+  full-corpus read) — fine at assistant call-rates, worth a rate-limit if the
+  assistant ever gets chatty.
+
+## NEXT-PROMPT — 39b (OPERATIVE; amended at the 39a architect review 2026-12-11)
 
 ```
 Repo /home/user/eliza-sol-agent, branch master. Read STATUS.md top to bottom
 before editing — it is the only source of what's next. Baseline: bun test
 **222 pass / 0 fail** (580 expect() calls, 30 files, measured at the 39a
 close). build: **1.68 MB = 1,684,287 B is the CURRENT byte-exact baseline**
-(supersedes 1.67 MB — see 39a deviations). The live desk runs `bun --watch`
-on THIS checkout (PID 6509, port 3000, pidfile .eliza/desk.pid): NEVER edit
+(supersedes 1.67 MB — see 39a deviations; the tape subgraph bundles through
+ai.ts now). The live desk runs `bun --watch` on THIS checkout — **CORRECTED AT
+THE 39a REVIEW: PID 7 (supervisor restarted 23:09 UTC), port 3000, pidfile
+/tmp/ridsolbot.pid (`.eliza/desk.pid` does not exist); the LIVE log is
+swarm.log AGAIN (swarm.log.1 froze at the restart — the log-handle-drift
+thread flipped)**: NEVER edit
 src/ before tests are green — every save reboots the trading desk (it
 paper-trades: DRY_RUN=true in .env, but treat it as hot). After any src
 change verify /health + a fresh `Scheduling Gamma evaluator` marker in
-swarm.log.1. Secrets: never in diffs, never echoed (TELEGRAM_*,
+swarm.log (re-check which file is live at open: `ls -la swarm.log*`).
+ANTI-VACUITY MECHANISM (39a review): re-measure broken-variant runs in a
+throwaway `git worktree add --detach /tmp/x <sha-before>` with node_modules
+symlinked + .env copied — NEVER revert src/ on the watched checkout (live
+desk hot-reloads old code mid-probe). Secrets: never in diffs, never echoed (TELEGRAM_*,
 *PRIVATE_KEY, WEB_TOKEN, API keys). Anti-vacuity: RE-MEASURE every new test
 against a deliberately broken variant; report the broken-state count.
 Anti-manglement: check git status/reflog/stash/origin before editing; the
