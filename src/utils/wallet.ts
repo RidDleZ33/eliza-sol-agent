@@ -1,5 +1,6 @@
 import { Connection, Keypair } from "@solana/web3.js";
-import { env, getSolanaRpcUrl } from "./env.ts";
+import { env } from "./env.ts";
+import { configService } from "../services/ConfigService.ts";
 import { logger } from "../services/LoggerService.ts";
 
 export function createConnection(): Connection {
@@ -82,7 +83,11 @@ export async function getHouseSolBalance(): Promise<number | null> {
   const kp = getHouseKeypair();
   if (!kp) return null;
   try {
-    const conn = new Connection(getSolanaRpcUrl(), { commitment: "confirmed" });
+    // 39d-3: per-call builder — reads the EFFECTIVE URL (plane wins, env
+    // fallback), so a /setup/connection RPC write takes effect here at
+    // once. (Cycle note: ConfigService imports neither wallet.ts nor
+    // web3.js; this call-time read resolves cleanly.)
+    const conn = new Connection(configService.effectiveSolRpcUrl(), { commitment: "confirmed" });
     const bal = await conn.getBalance(kp.publicKey);
     return bal / 1e9;
   } catch (e) {

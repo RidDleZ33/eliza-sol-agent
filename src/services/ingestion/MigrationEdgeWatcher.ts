@@ -5,7 +5,9 @@ import { getSetting } from "../SettingsService.ts";
 import { IngestionWatcher } from "./IngestionWatcher.ts";
 // 39d-1: isDryRun() dropped — the buy-path mode check reads the persisted
 // DRY_RUN_MODE cache (single source), like every other consumer.
-import { getIngestionInterval, getGmgnApiKey } from "../../utils/env.ts";
+// 39d-3: `getGmgnApiKey` left this import list — the GMGN key is now
+// resolved per poll via configService.effectiveSecret("GMGN_API_KEY").
+import { getIngestionInterval } from "../../utils/env.ts";
 import { tradeExecutionService } from "../TradeExecutionService.ts";
 import { recipesEvaluator, type CandidateFacts } from "../RecipesEvaluator.ts";
 
@@ -80,6 +82,13 @@ export class MigrationEdgeWatcher implements IngestionWatcher {
     this.intervalId = setInterval(() => this.poll(), intervalMs);
   }
 
+  /** 39d-3: reconciler cadence-push seam — re-arms the poll timer at the
+   * CURRENT cached INGESTION_INTERVAL_MS without firing an extra immediate
+   * poll (the change event, not a fetch, is the reason to reschedule). */
+  restart(): void {
+    this.scheduleNext();
+  }
+
   stop() {
     if (this.intervalId) {
       clearInterval(this.intervalId);
@@ -95,7 +104,10 @@ export class MigrationEdgeWatcher implements IngestionWatcher {
       // Re-check items that were too early last poll.
       await this.recheckPending();
 
-      const gmgnApiKey = getGmgnApiKey();
+      // 39d-3: per-poll effective read (plane wins once the wizard owns
+      // it, env bootstrap fallback) — a wizard key save works on the next
+      // poll instead of the next launch.
+      const gmgnApiKey = configService.effectiveSecret("GMGN_API_KEY") || undefined;
       if (!gmgnApiKey) {
         logger.warn("INGESTION", this.name, "GMGN key missing, skipping poll");
         return;

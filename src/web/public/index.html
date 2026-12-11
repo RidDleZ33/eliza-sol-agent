@@ -611,14 +611,17 @@
         <div id="setup" class="panel">
             <div class="card">
                 <h2>Setup</h2>
-                <p style="font-size:0.8em;color:#888;margin-bottom:12px;">One place to run the desk from the browser. Secrets are write-only: type a new value to replace, leave blank to keep. Fields marked RESTART PENDING take effect on next launch until the reconciler lands.</p>
+                <p style="font-size:0.8em;color:#888;margin-bottom:12px;">One place to run the desk from the browser. Secrets are write-only: type a new value to replace, leave blank to keep. Fields marked RESTART PENDING take effect at next launch; unmarked fields apply live (39d-3 reconciler).</p>
 
                 <h3>Connection</h3>
-                <div class="field"><label>RPC host</label><input type="text" id="setup-rpc_host" readonly title="Boot-order value from .env — editing it there and relaunching is still the path (39d-3 brings the editable field)"><span class="restart-badge">RESTART PENDING</span></div>
-                <!-- WEB_TOKEN is a boot-order secret (39a verdict D): the
-                     wizard reports its status honestly; the write + hot
-                     path is 39d-3. Field read-only until then. -->
-                <div class="field"><label>Web auth token (WEB_TOKEN)</label><input type="text" id="setup-web_token" readonly placeholder=".env-managed until 39d-3"><span id="setup-web_token-status" style="font-size:0.8em;color:#888;"></span><span class="restart-badge">RESTART PENDING</span></div>
+                <!-- 39d-3: both fields editable + hot. RPC URL: the desk's
+                     per-call Connection builders read the effective value
+                     (plane wins, .env fallback) — the next trade/check
+                     uses it. WEB_TOKEN: the auth middleware reads it per
+                     request; the value you just typed is the value in
+                     force (lockout-safe — you already hold it). -->
+                <div class="field"><label>RPC endpoint (SOLANA_RPC_URL)</label><input type="text" id="setup-rpc_host" placeholder="http://127.0.0.1:8899"><span id="setup-rpc_host-status" style="font-size:0.8em;color:#888;"></span></div>
+                <div class="field"><label>Web auth token (WEB_TOKEN)</label><input type="password" id="setup-web_token" placeholder="blank = keep current"><span id="setup-web_token-status" style="font-size:0.8em;color:#888;"></span></div>
 
                 <h3>Model (recipe / strategy / backtest help)</h3>
                 <div class="field"><label>Base URL</label><input type="text" id="setup-model_base_url" placeholder="http://localhost:11434/v1"></div>
@@ -635,7 +638,7 @@
                 <div class="field"><label>Birdeye API key</label><input type="password" id="setup-birdeye_api_key" placeholder="blank = keep current"><span id="setup-birdeye-status" style="font-size:0.8em;color:#888;"></span></div>
                 <div class="field"><label>RugCheck endpoint</label><input type="text" id="setup-rugcheck_url" placeholder="https://api.rugcheck.xyz/v1/tokens"></div>
                 <div id="setup-ingests" style="font-size:0.85em;margin-bottom:8px;"></div>
-                <div><span class="restart-badge">RESTART PENDING — feeds apply at next launch</span></div>
+                <div id="setup-feeds-note" style="font-size:0.8em;color:#888;"></div>
 
                 <h3>Run mode</h3>
                 <div id="setup-runmode"><p class="loading">Loading...</p></div>
@@ -2251,6 +2254,9 @@
 
         // ---- 39d-2: Setup wizard ----
         let setupSummary = null;
+        // 39d-3: the engine's boot marker (top-level boot_at_ms on
+        // /setup/summary) — the restart proof compares against this.
+        let setupBootAtMs = null;
 
         function restartBadgeHtml(on) { return on ? ' <span class="restart-badge">RESTART PENDING</span>' : ''; }
 
@@ -2260,18 +2266,25 @@
                 const data = await res.json();
                 if (!data.ok) throw new Error(data.error || 'summary failed');
                 setupSummary = data.sections;
+                setupBootAtMs = data.boot_at_ms || null;
                 const s = setupSummary;
 
-                // Connection
-                document.getElementById('setup-rpc_host').value = s.connection.rpc_host || '';
+                // Connection (39d-3: editable + hot; the status line is
+                // the honest dual-source contract — plane owns it once
+                // written here, otherwise it comes from .env)
+                document.getElementById('setup-rpc_host').value = (s.connection.rpc_url && s.connection.rpc_url !== 'unset') ? s.connection.rpc_url : '';
+                document.getElementById('setup-rpc_host-status').textContent = s.connection.rpc_url && s.connection.rpc_url !== 'unset' ? '(host ' + (s.connection.rpc_host || '') + ' — hot for the desk; boot-cached daemons apply at their next restart)' : '(unset)';
                 document.getElementById('setup-web_token').value = '';
-                document.getElementById('setup-web_token-status').textContent = s.connection.web_token.set ? '(token set ' + s.connection.web_token.tail + ')' : '(open on localhost — no token)';
+                const wt = s.connection.web_token || {};
+                document.getElementById('setup-web_token-status').textContent = wt.set
+                    ? '(token set ' + (wt.tail || '') + ' — source: ' + (wt.source || '?') + ', hot)'
+                    : '(open on localhost — no token)';
 
                 // Model
                 document.getElementById('setup-model_base_url').value = s.model.base_url || '';
                 document.getElementById('setup-model_name').value = s.model.model || '';
                 document.getElementById('setup-model_api_key').value = '';
-                document.getElementById('setup-model_api_key-status').textContent = s.model.api_key.set ? '(key set ' + s.model.api_key.tail + ')' : '(no key — using endpoint default)';
+                document.getElementById('setup-model_api_key-status').textContent = s.model.api_key.set ? '(key set ' + (s.model.api_key.tail || '') + ' — source: ' + (s.model.api_key.source || '?') + ')' : '(no key — using endpoint default)';
 
                 // Wallet (read-only)
                 const w = s.wallet;
@@ -2290,6 +2303,11 @@
                 document.getElementById('setup-ingests').innerHTML = flags.map(([k, v]) =>
                     '<label style="display:inline-block;margin-right:14px;"><input type="checkbox" id="setup-ing-' + k + '" ' + (v.on ? 'checked' : '') + '>' +
                     k.replace('INGEST_', '') + restartBadgeHtml(v.restart_required) + '</label>').join('');
+                // 39d-3: the flat RESTART PENDING banner is dead — the
+                // reconciler flips these live. Note stays honest about the
+                // per-field effectivity the engine reported.
+                document.getElementById('setup-feeds-note').textContent =
+                    'Feed toggles apply live (39d-3 reconciler — watcher register/stop). Key fields: follow their per-field badges; keys left blank are never sent.';
 
                 // Run mode (live numbers refresh on the same 5s loop as the pill)
                 renderRunMode(s.run_mode);
@@ -2299,13 +2317,91 @@
         }
 
         function renderRunMode(rm) {
+            // 39d-3: RECIPES_ENABLED became the interactive row (item 2):
+            // the toggle writes the plane key via /settings
+            // (recipes_enabled → RECIPES_ENABLED repoint); the reconciler
+            // consumes the event and flips the matcher through the shipped
+            // 38c-scoped seams — a hot ON scopes like BOOT (auto_start=1
+            // only), never the full enabled set. matcher_scope renders
+            // which set the per-candidate load is using right now.
+            const scopeLabel = rm.matcher_scope === 'auto_start' ? 'running — auto_start scope (boot/hot-flip, 38c)'
+                : rm.matcher_scope === 'all_enabled' ? 'running — full enabled set (explicit start)'
+                : 'stopped';
             document.getElementById('setup-runmode').innerHTML =
                 '<table>' +
                 '<tr><td>Execution</td><td>' + (rm.dry_run ? 'PAPER (dry run)' : '<b>LIVE</b>') + ' — use the header pill to switch (no restart)</td></tr>' +
                 '<tr><td>Kill switch</td><td>' + (rm.kill_switch ? '<b>ON — buys halted</b>' : 'off') + restartBadgeHtml(false) + '</td></tr>' +
-                '<tr><td>Recipes at boot</td><td>' + (rm.recipes_enabled ? 'load enabled + auto_start' : 'dark (env RECIPES_ENABLED off)') + restartBadgeHtml(rm.restart_notes.recipes_enabled) + '</td></tr>' +
-                '<tr><td>Matcher now</td><td>' + (rm.matching ? 'running' : 'stopped') + '</td></tr>' +
-                '</table>';
+                '<tr><td>Recipes (live toggle)</td><td><label style="cursor:pointer;"><input type="checkbox" id="setup-recipes-toggle" ' + (rm.recipes_enabled ? 'checked' : '') + ' onchange="toggleRecipes(this.checked)">' +
+                (rm.recipes_enabled ? 'ON — matcher follows' : 'OFF — matcher dark') + '</label>' + restartBadgeHtml(rm.restart_notes && rm.restart_notes.recipes_enabled) +
+                ' <span id="setup-recipes-msg" style="font-size:0.8em;color:#888;"></span></td></tr>' +
+                '<tr><td>Matcher now</td><td>' + (rm.matching ? scopeLabel : 'stopped') + '</td></tr>' +
+                '</table>' +
+                '<div style="margin-top:8px;"><button onclick="applyRestart()">Apply via Restart</button>' +
+                ' <span style="font-size:0.75em;color:#888;">relaunches the desk (picks up boot-order values: log levels, tape daemon). Proof = a NEW boot marker below, never a promise. Note: /dev/restart re-execs the bare launch command, so if you run the desk under <code>bun --watch</code> with a redirected log, that supervisor + log handle follow your launch line, not this button.</span>' +
+                ' <span id="setup-restart-msg" style="font-size:0.85em;"></span></div>';
+        }
+
+        // 39d-3 item 2: the Run-mode row writes the plane key; everything
+        // else (scoping, matcher state) is the engine's job — no second
+        // implementation in JS.
+        async function toggleRecipes(on) {
+            const msg = document.getElementById('setup-recipes-msg');
+            if (msg) msg.textContent = 'saving…';
+            try {
+                const res = await fetch('/settings', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ recipes_enabled: on ? 'true' : 'false' })
+                });
+                const data = await res.json();
+                if (!data.ok) throw new Error(data.error || 'save failed');
+                if (msg) msg.textContent = 'flipped live (hot — 38c boot scoping applies)';
+                loadSetup();
+            } catch (e) {
+                if (msg) msg.textContent = 'failed: ' + e.message;
+                loadSetup();
+            }
+        }
+
+        // 39d-3 item 4: ONE-CLICK RESTART affordance. /dev/restart re-execs
+        // the single-process desk cleanly (measured at open — it spawns a
+        // detached `sleep 1; exec <same argv>` shell; under bun --watch the
+        // supervisor relaunches). Proof is the boot_at_ms marker: the page
+        // polls /setup/summary until boot_at_ms > the pre-click value —
+        // the marker-after-edit rule surfaced as an API, never a promise.
+        let restartWaitTimer = null;
+        async function applyRestart() {
+            const msg = document.getElementById('setup-restart-msg');
+            if (!confirm('Restart the desk process? In-flight loops pause for a few seconds.')) return;
+            const before = setupBootAtMs;
+            if (msg) msg.innerHTML = '<span style="color:#888;">restarting…</span>';
+            try {
+                const res = await fetch('/dev/restart', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) });
+                const data = await res.json();
+                if (!data.ok) throw new Error(data.error || 'restart failed');
+            } catch (e) {
+                if (msg) msg.innerHTML = '<span class="error">restart failed: ' + e.message + '</span>';
+                return;
+            }
+            if (restartWaitTimer) clearInterval(restartWaitTimer);
+            let tries = 0;
+            restartWaitTimer = setInterval(async () => {
+                tries++;
+                try {
+                    const res = await fetch('/setup/summary');
+                    const data = await res.json();
+                    if (data.ok && data.boot_at_ms && (!before || data.boot_at_ms > before)) {
+                        clearInterval(restartWaitTimer); restartWaitTimer = null;
+                        if (msg) msg.innerHTML = '<span class="success-msg">✓ re-booted (new boot marker received)</span>';
+                        loadSetup();
+                        return;
+                    }
+                } catch { /* desk mid-restart: connection refused is expected */ }
+                if (tries > 30) {
+                    clearInterval(restartWaitTimer); restartWaitTimer = null;
+                    if (msg) msg.innerHTML = '<span class="error">no new boot marker after 15s — check the desk log</span>';
+                }
+            }, 500);
         }
 
         async function testModelConnection() {
@@ -2337,6 +2433,22 @@
                 };
                 const mk = document.getElementById('setup-model_api_key').value;
                 if (mk) modelBody.llm_api_key = mk;
+                const results = [];
+                // 2b) 39d-3: Connection fields ride their own explicit
+                // route (separate write surface; the token write echoes
+                // only its tail back, never the whole value).
+                let connectionNote = '';
+                const connBody = {};
+                const rpc = document.getElementById('setup-rpc_host').value.trim();
+                if (rpc && rpc !== ((setupSummary && setupSummary.connection.rpc_url) || '')) connBody.rpc_host = rpc;
+                const tok = document.getElementById('setup-web_token').value;
+                if (tok) connBody.web_token = tok;
+                if (Object.keys(connBody).length) {
+                    const rC = await fetch('/setup/connection', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(connBody) });
+                    const dC = await rC.json();
+                    results.push(dC);
+                    if (dC.ok && dC.token_tail) connectionNote = ' token now ' + dC.token_tail;
+                }
                 const feedsBody = {};
                 const gk = document.getElementById('setup-gmgn_api_key').value;
                 if (gk) feedsBody.gmgn_api_key = gk;
@@ -2350,7 +2462,6 @@
                         if (box && box.checked !== setupSummary.data_feeds.ingests[k].on) feedsBody[k] = box.checked;
                     }
                 }
-                const results = [];
                 const r1 = await fetch('/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(modelBody) });
                 results.push(await r1.json());
                 if (Object.keys(feedsBody).length) {
@@ -2362,7 +2473,10 @@
                 if (bad) {
                     msg.innerHTML = '<span class="error">' + (bad.error || 'save failed') + '</span>';
                 } else {
-                    msg.innerHTML = '<span class="success-msg">Saved. Feeds apply next launch.</span>';
+                    // 39d-3: reconciler + hot readers mean no blanket
+                    // "next launch" promise — per-field badges carry the
+                    // honest effectivity the engine reported.
+                    msg.innerHTML = '<span class="success-msg">Saved.' + connectionNote + ' Hot fields apply now; RESTART PENDING badges mark the rest.</span>';
                     loadSetup();
                 }
             } catch (e) {

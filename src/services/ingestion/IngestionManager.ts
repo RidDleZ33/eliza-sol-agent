@@ -41,17 +41,52 @@ export class IngestionManager {
       const enabled = isTruthyFlag(process.env[spec.flag] ?? spec.defaults[spec.flag]);
       logger.info("INGESTION", "IngestionManager", `${spec.flag}=${enabled} for ${spec.source}`);
       if (enabled) {
-        this.registerWatcher(spec.create());
+        // 39d-3: key by spec.source (canonical id; see registerWatcher).
+        this.registerWatcher(spec.create(), spec.source);
       }
     }
   }
 
-  public registerWatcher(watcher: IngestionWatcher): void {
-    if (this.watchers.has(watcher.name)) {
-      logger.warn("INGESTION", "IngestionManager", `Watcher '${watcher.name}' already registered. Overwriting.`);
+  public registerWatcher(watcher: IngestionWatcher, key?: string): void {
+    // 39d-3: registration KEY is the registry's canonical source id when
+    // provided (boot path passes spec.source). Three watchers' `name`
+    // disagreed with their spec.source (birdeye_new_listing vs birdeye_new,
+    // migration_edge vs mig_edge, PhantomTrendingWatcher vs
+    // phantom_trending/TopTraderWatcher vs birdeye_top_traders) — the
+    // reconciler syncs registration by spec.source, so the one convention
+    // is the spec's. Default (no key) preserves the pre-39d-3 name-keying
+    // for any other caller.
+    const k = key ?? watcher.name;
+    if (this.watchers.has(k)) {
+      logger.warn("INGESTION", "IngestionManager", `Watcher '${k}' already registered. Overwriting.`);
     }
-    this.watchers.set(watcher.name, watcher);
-    logger.info("INGESTION", "IngestionManager", `Registered watcher: ${watcher.name}`);
+    this.watchers.set(k, watcher);
+    logger.info("INGESTION", "IngestionManager", `Registered watcher: ${k}`);
+  }
+
+  // ---- 39d-3: reconciler introspection surface (the registration →
+  // start → stop → re-register lifecycle contract the phase names) ----
+
+  public hasWatcher(key: string): boolean {
+    return this.watchers.has(key);
+  }
+
+  public getWatcher(key: string): IngestionWatcher | undefined {
+    return this.watchers.get(key);
+  }
+
+  public unregisterWatcher(key: string): boolean {
+    return this.watchers.delete(key);
+  }
+
+  public watcherNames(): string[] {
+    return Array.from(this.watchers.keys());
+  }
+
+  /** The registry itself — the reconciler re-reads enabled specs without
+   * the manager having to cache them. */
+  public sourceRegistry(): typeof SOURCE_REGISTRY {
+    return SOURCE_REGISTRY;
   }
 
   start() {

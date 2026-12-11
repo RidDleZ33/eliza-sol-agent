@@ -9,6 +9,7 @@ import { crashRecoveryService } from "./services/CrashRecoveryService.ts";
 import { positionManagerService } from "./services/PositionManagerService.ts";
 import { env, ingestFlag, getDexscreenerTrendingPeriod, getBirdeyeApiKey, getIngestionInterval, getMaxTradeSizeSol } from "./utils/env.ts";
 import { configService } from "./services/ConfigService.ts";
+import { configReconciler } from "./services/ConfigReconciler.ts";
 import { ingestionManager } from "./services/ingestion/IngestionManager.ts";
 import { telegramAdminBot } from "./services/TelegramAdminBot.ts";
 import { watchlistService } from "./services/WatchlistService.ts";
@@ -184,7 +185,26 @@ async function main() {
   logger.info("RUN_MODE", "Index", `boot mode: ${paperMode ? "PAPER (DRY_RUN)" : "LIVE"}`, {
     source: "config_settings DRY_RUN_MODE (persisted wins; env = first-run seed only)"
   });
-  logger.info("CONFIG", "Index", "LLM configuration", { url: env.OPENAI_BASE_URL || env.OLLAMA_BASE_URL, model: env.MODEL_NAME });
+  // 39d-3 honesty fix (39d-2 review thread (i)): the boot line must print
+  // the EFFECTIVE endpoint — what ai.ts/LlmClient will actually call —
+  // i.e. the plane value with the env fallback noted, not the env value
+  // while the plane silently wins.
+  {
+    let llmUrl = "";
+    let llmModel = "";
+    let llmSource = "";
+    try {
+      llmUrl = configService.getString("LLM_BASE_URL");
+      llmModel = configService.getString("LLM_MODEL");
+      llmSource = "plane (LLM_BASE_URL/LLM_MODEL)";
+    } catch { /* fall through to env below */ }
+    if (!llmUrl) {
+      llmUrl = env.OPENAI_BASE_URL || env.OLLAMA_BASE_URL || "";
+      llmModel = env.MODEL_NAME || llmModel;
+      llmSource = "env fallback (plane read empty)";
+    }
+    logger.info("CONFIG", "Index", "LLM configuration (effective)", { url: llmUrl, model: llmModel, source: llmSource });
+  }
 
   // Phase 0F: boot interlock — compute and log mode, fail closed on LIVE if checks fail
   const interlock = runInterlock();
@@ -275,18 +295,14 @@ async function main() {
   // Phase 8D/8F: Beta first, then Alpha via requestAlphaTick (single-flight)
   // 39d-2 (carries 39b-6): beta/alpha loop cadence follows the cache too
   // (set at boot after init(), so a persisted row already wins here).
+  // 39d-3: the interval handle no longer dies in the void — the loop is
+  // owned by ConfigReconciler, which reschedules it when
+  // INGESTION_INTERVAL_MS changes on the plane (the pre-fix setInterval
+  // handle was never cleared, so a hot change moved only the watchers,
+  // never beta/alpha).
   const evalInterval = configService.getNumberSafe("INGESTION_INTERVAL_MS", getIngestionInterval());
   logger.info("ALPHA", "Index", `eval intervalMs=${evalInterval}`);
-  setInterval(async () => {
-    try {
-      // Phase 8F: Beta must run every interval regardless of Alpha backlog
-      await evaluateBetaContract(stubRuntime);
-    } catch (e) {
-      logger.error("BETA", "Index", "Beta evaluator error", { error: e.message });
-    }
-    // Alpha via requestAlphaTick: coalesces overlapping interval fires
-    requestAlphaTick();
-  }, evalInterval);
+  configReconciler.start();
 
   logger.info("CONFIG", "Index", "Scheduling Gamma evaluator (every 30s)");
   setInterval(async () => {
@@ -299,6 +315,14 @@ async function main() {
 
   // Start ingestion services
   ingestionManager.start();
+
+  // 39d-3: apply the full plane-vs-runtime state once at boot, AFTER the
+  // ctor/env-snapshot watchers have started (plane rows win: a flag ON on
+  // the plane but OFF in env registers+starts its watcher here; the
+  // reverse stops+unregisters). 38c boot-scoping is enforced inside
+  // reconcileRecipes.
+  configReconciler.applyAll();
+  configReconciler.reportBootDivergence();
 
   // Phase 9C: fire initial ticks after ingest is live — Beta first, then Alpha via requestAlphaTick
   // Don't await the 810-row drain; let it run on next interval tick.
@@ -331,6 +355,10 @@ async function main() {
   logger.info("CONFIG", "Index", "AI Committee services initialized.");
 
   // PHASE 26A: Web API - same-process Hono server on port 3000
+  // 39d-3: WEB_TOKEN is read per-request by the app's middleware via
+  // configService.effectiveWebToken() (plane wins, .env fallback —
+  // lockout-safe by construction). No boot snapshot is captured here
+  // anymore, so the /setup/connection write is genuinely hot.
   const WEB_PORT = parseInt(process.env.WEB_PORT || "3000", 10);
   const WEB_HOST = process.env.WEB_HOST || "127.0.0.1";
   const webServer = Bun.serve({

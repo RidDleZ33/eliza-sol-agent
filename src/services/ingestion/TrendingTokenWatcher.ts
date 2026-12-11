@@ -1,5 +1,4 @@
 import { watchlistService } from "../WatchlistService.ts";
-import { getBirdeyeApiKey } from "../../utils/env.ts";
 import { configService } from "../ConfigService.ts";
 import { logger } from "../LoggerService.ts";
 import { fetchWithRetry } from "../../utils/circuitBreaker.ts";
@@ -17,13 +16,16 @@ interface TrendingToken {
 
 export class TrendingTokenWatcher implements IngestionWatcher {
   public name = "TrendingTokenWatcher";
-  private birdeyeApiKey: string | undefined;
+  // 39d-3: per-use effective read (plane wins once written, env
+  // bootstrap fallback) — a wizard key save lands on the next poll.
+  private get birdeyeApiKey(): string | undefined {
+    return configService.effectiveSecret("BIRDEYE_API_KEY") || undefined;
+  }
   private intervalId: ReturnType<typeof setInterval> | null = null;
   private backoffMs: number = 1000;
   private maxBackoffMs: number = 60000;
 
   constructor() {
-    this.birdeyeApiKey = getBirdeyeApiKey();
   }
 
   start() {
@@ -39,6 +41,13 @@ export class TrendingTokenWatcher implements IngestionWatcher {
     const intervalMs = configService.getNumber("INGESTION_INTERVAL_MS");
     logger.debug("INGESTION", "TrendingTokenWatcher", "Next poll scheduled", { intervalMs });
     this.intervalId = setInterval(() => this.poll(), intervalMs);
+  }
+
+  /** 39d-3: reconciler cadence-push seam — re-arms the poll timer at the
+   * CURRENT cached INGESTION_INTERVAL_MS without firing an extra immediate
+   * poll (the change event, not a fetch, is the reason to reschedule). */
+  restart(): void {
+    this.scheduleNext();
   }
 
   stop() {

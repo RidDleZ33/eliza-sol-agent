@@ -1,5 +1,5 @@
 import { watchlistService } from "../WatchlistService.ts";
-import { getBirdeyeApiKey, getMaxTrendingTokens } from "../../utils/env.ts";
+import { getMaxTrendingTokens } from "../../utils/env.ts";
 import { configService } from "../ConfigService.ts";
 import { logger } from "../LoggerService.ts";
 import { fetchWithRetry } from "../../utils/circuitBreaker.ts";
@@ -16,7 +16,11 @@ interface NewListingToken {
 
 export class BirdeyeNewListingWatcher implements IngestionWatcher {
   public name = "birdeye_new_listing";
-  private birdeyeApiKey: string | undefined;
+  // 39d-3: per-use effective read (plane wins once written, env
+  // bootstrap fallback) — a wizard key save lands on the next poll.
+  private get birdeyeApiKey(): string | undefined {
+    return configService.effectiveSecret("BIRDEYE_API_KEY") || undefined;
+  }
   private intervalId: ReturnType<typeof setInterval> | null = null;
   private backoffMs = 1000;
   private maxBackoffMs = 60000;
@@ -24,7 +28,6 @@ export class BirdeyeNewListingWatcher implements IngestionWatcher {
   private maxTokens: number;
 
   constructor() {
-    this.birdeyeApiKey = getBirdeyeApiKey();
     this.maxTokens = getMaxTrendingTokens();
   }
 
@@ -41,6 +44,13 @@ export class BirdeyeNewListingWatcher implements IngestionWatcher {
     const intervalMs = configService.getNumber("INGESTION_INTERVAL_MS");
     logger.debug("INGESTION", this.name, "Next poll scheduled", { intervalMs });
     this.intervalId = setInterval(() => this.poll(), intervalMs);
+  }
+
+  /** 39d-3: reconciler cadence-push seam — re-arms the poll timer at the
+   * CURRENT cached INGESTION_INTERVAL_MS without firing an extra immediate
+   * poll (the change event, not a fetch, is the reason to reschedule). */
+  restart(): void {
+    this.scheduleNext();
   }
 
   stop() {

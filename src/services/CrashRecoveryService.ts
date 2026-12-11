@@ -1,6 +1,5 @@
 import { watchlistService } from "./WatchlistService.ts";
 import { getHouseKeypair } from "../utils/wallet.ts";
-import { getSolanaRpcUrl } from "../utils/env.ts";
 import { configService } from "./ConfigService.ts";
 import { logger } from "./LoggerService.ts";
 
@@ -84,7 +83,8 @@ export class CrashRecoveryService {
     }
 
     try {
-      const connection = new Connection(getSolanaRpcUrl(), "confirmed");
+      // 39d-3: per-call — the EFFECTIVE URL (plane wins, env fallback).
+      const connection = new Connection(configService.effectiveSolRpcUrl(), "confirmed");
 
       // Use parsed accounts for both Token and Token-2022 (same as TradeExecutionService)
       const tokenAccounts = await connection.getParsedTokenAccountsByOwner(

@@ -80,6 +80,13 @@ export type ConfigKey =
   // 39d-1: config-plane foundation keys
   | "RECIPES_ENABLED"
   | "KILL_SWITCH"
+  // 39d-3: connection-plane keys. WEB_TOKEN joins the SECRET class (hot
+  // middleware read; .env is the bootstrap fallback until a plane row
+  // exists — lockout-safe by construction). SOLANA_RPC_URL is a plain URL
+  // (hot for per-call Connection builders; boot-cached daemons pick it up
+  // at their next restart — honest, see /setup/connection).
+  | "WEB_TOKEN"
+  | "SOLANA_RPC_URL"
   // 39d-1: secret CLASS — declared now; values stay in env until /setup
   // (user-locked 2026-12-11 "Keep in env until /setup exists"). 39d-2 adds
   // the write path; the redaction machinery ships in the same slice as the
@@ -127,6 +134,18 @@ for (const cat of LOG_LEVEL_CATEGORIES) {
     defaultValue: "INFO"
   });
 }
+
+// 39d-3: INGEST_* seeds resolve the .env snapshot first, then the ENGINE's
+// own registry default (the SOURCE_REGISTRY spec.defaults), so the plane
+// never invents a third opinion. Measured live at the first post-39d-3
+// boot: the descriptors below hardcoded defaults that DISAGREED with the
+// registry (ds_latest "true" vs spec "false"; phantom/birdeye_trending
+// likewise), so promoting the plane to authority flipped three feeds ON
+// that the operator runs OFF. Same boot-identical discipline as
+// SOLANA_RPC_URL and the secret class: the plane owns a value only once a
+// row exists.
+const flagSeed = (name: string, registryDefault: string): string =>
+  (isTruthyFlag(process.env[name] ?? registryDefault) ? "true" : "false");
 
 const DEFAULT_CONFIG: ConfigEntry[] = [
   ...LOG_LEVEL_ENTRIES,
@@ -249,6 +268,39 @@ const DEFAULT_CONFIG: ConfigEntry[] = [
     description: "Halt all buys immediately (hot read in risk.ts; env KILL_SWITCH stays as fail-safe OR)",
     defaultValue: getKillSwitch() ? "true" : "false",
     validate: (v) => v === "true" || v === "false"
+  },
+  // 39d-3: WEB_TOKEN on the plane (secret class — redaction machinery is
+  // already shipped, so storing is safe). Seed = the .env snapshot, so a
+  // fresh plane row can never disagree-with-nothing: until an explicit
+  // /setup/connection write, the effective token is exactly the boot token
+  // (lockout-safe, 39d-3 prompt). Empty default = fallback chain stands.
+  {
+    key: "WEB_TOKEN",
+    value: "",
+    category: "SECRETS",
+    description: "Web API bearer token (hot; .env is the bootstrap fallback until written here)",
+    // Empty default, same discipline as the other four secret-class keys:
+    // the plane owns the value only once a row exists; effectiveWebToken()
+    // resolves the .env bootstrap fallback at read time. (A cache-seeded
+    // env value would mislabel the /setup source contract as "plane" with
+    // no persisted row — measured in the 39d-3 fixture.)
+    defaultValue: "",
+    secret: true
+  },
+  // 39d-3: the RPC endpoint joins the plane (plain URL, NOT a secret —
+  // the host already renders unmasked on /desk + /setup). Seed = .env's
+  // effective URL (explicit SOLANA_RPC_URL, else the RPC_URL schema
+  // default) so boot behavior is byte-identical until a write lands.
+  {
+    key: "SOLANA_RPC_URL",
+    value: "",
+    category: "CONNECTION",
+    description: "Solana RPC endpoint (hot for per-call consumers; boot-cached daemons apply it at their next restart)",
+    defaultValue: process.env.SOLANA_RPC_URL || process.env.RPC_URL || "",
+    // Empty = "plane does not own it" (effectiveSolRpcUrl falls back to
+    // env) — so the clear path must validate, same discipline as the
+    // zod schema below.
+    validate: (v) => v === "" || /^https?:\/\//.test(v)
   },
   // 39d-1 secret CLASS (flags only — operator values stay in .env until
   // /setup ships in 39d-2; defaults are EMPTY on purpose so nothing moves).
@@ -380,7 +432,7 @@ const DEFAULT_CONFIG: ConfigEntry[] = [
     value: "",
     category: "INGESTION",
     description: "Enable DexScreener latest launches board",
-    defaultValue: "true",
+    defaultValue: flagSeed("INGEST_DEXSCREENER_LATEST", "false"),
     validate: (v) => v === "true" || v === "false"
   },
   {
@@ -388,7 +440,7 @@ const DEFAULT_CONFIG: ConfigEntry[] = [
     value: "",
     category: "INGESTION",
     description: "Enable DexScreener trending (undocumented endpoint)",
-    defaultValue: "false",
+    defaultValue: flagSeed("INGEST_DEXSCREENER_TRENDING", "false"),
     validate: (v) => v === "true" || v === "false"
   },
   {
@@ -396,7 +448,7 @@ const DEFAULT_CONFIG: ConfigEntry[] = [
     value: "",
     category: "INGESTION",
     description: "Use DexScreener /tokens/trending-bullish/v1",
-    defaultValue: "false",
+    defaultValue: flagSeed("INGEST_DEXSCREENER_TRENDING_BULLISH", "false"),
     validate: (v) => v === "true" || v === "false"
   },
   {
@@ -404,7 +456,7 @@ const DEFAULT_CONFIG: ConfigEntry[] = [
     value: "",
     category: "INGESTION",
     description: "Enable Birdeye trending token ingestion",
-    defaultValue: "true",
+    defaultValue: flagSeed("INGEST_BIRDEYE_TRENDING", "true"),
     validate: (v) => v === "true" || v === "false"
   },
   {
@@ -412,7 +464,7 @@ const DEFAULT_CONFIG: ConfigEntry[] = [
     value: "",
     category: "INGESTION",
     description: "Enable Birdeye new listing ingestion (replaces dead Dex latest)",
-    defaultValue: "true",
+    defaultValue: flagSeed("INGEST_BIRDEYE_NEW_LISTING", "true"),
     validate: (v) => v === "true" || v === "false"
   },
   {
@@ -420,7 +472,7 @@ const DEFAULT_CONFIG: ConfigEntry[] = [
     value: "",
     category: "INGESTION",
     description: "Enable Birdeye top traders ingestion",
-    defaultValue: "false",
+    defaultValue: flagSeed("INGEST_BIRDEYE_TOP_TRADERS", "false"),
     validate: (v) => v === "true" || v === "false"
   },
   {
@@ -428,7 +480,7 @@ const DEFAULT_CONFIG: ConfigEntry[] = [
     value: "",
     category: "INGESTION",
     description: "Enable Phantom explore trending (parked in 6A)",
-    defaultValue: "false",
+    defaultValue: flagSeed("INGEST_PHANTOM", "false"),
     validate: (v) => v === "true" || v === "false"
   }
 ];
@@ -702,6 +754,52 @@ export class ConfigService {
   }
 
   /**
+   * 39d-3: THE effective Solana RPC URL — plane value when non-empty,
+   * otherwise the .env bootstrap fallback (explicit SOLANA_RPC_URL, then
+   * the RPC_URL schema default). Locked plane-over-env precedence (39d
+   * Decisions: "Config is the control plane; .env is bootstrap-only").
+   * Empty string only when NEITHER side carries an endpoint.
+   */
+  effectiveSolRpcUrl(): string {
+    try {
+      const plane = this.getString("SOLANA_RPC_URL");
+      if (plane) return plane;
+    } catch {}
+    return process.env.SOLANA_RPC_URL || process.env.RPC_URL || "";
+  }
+
+  /**
+   * 39d-3: effective WEB_TOKEN — plane wins; .env is the bootstrap
+   * fallback. With NO plane row the result is exactly `process.env.WEB_TOKEN`
+   * (middleware byte-identical to the pre-39d-3 boot snapshot read), and a
+   * WRONG write only replaces the token the operator just typed — they
+   * already hold it, so the write can never lock the only browser on the
+   * box out without their knowledge (the 39d-3 lockout-safety rule).
+   */
+  effectiveWebToken(): string {
+    try {
+      const plane = this.getString("WEB_TOKEN");
+      if (plane) return plane;
+    } catch {}
+    return process.env.WEB_TOKEN || "";
+  }
+
+  /**
+   * 39d-3: shared plane-over-env secret getter (GMGN/BIRDEYE class).
+   * Plane row wins once an explicit /setup write exists; the env snapshot
+   * is the bootstrap fallback. Call-time read => hot for any consumer that
+   * re-reads per use (the 39d-2 locked rule: nothing is COPIED plane→env
+   * or env→plane — the reader resolves the effective value instead).
+   */
+  effectiveSecret(key: ConfigKey, envName?: string): string {
+    try {
+      const plane = this.getString(key);
+      if (plane) return plane;
+    } catch {}
+    return process.env[envName ?? key] || "";
+  }
+
+  /**
    * 39d-2: absorb the legacy settings.db llm_* store into the plane
    * (locked Decision: "Config is the control plane; .env is bootstrap-
    * only"; user decision 2026-12-11: MIGRATE the operator rows).
@@ -834,6 +932,11 @@ export class ConfigService {
       case "RUGCHECK_API_URL":
         // 39d-2: plain URL key — must parse as http(s), never blank.
         return z.string().min(1).refine((v) => /^https?:\/\//.test(v), { message: "must be an http(s) URL" });
+      // 39d-3: the RPC endpoint rides the same URL discipline as RugCheck
+      // (entry-level validate() additionally keeps init() from re-injecting
+      // a corrupt persisted row; the empty seed never hits a validator).
+      case "SOLANA_RPC_URL":
+        return z.string().refine((v) => v === "" || /^https?:\/\//.test(v), { message: "must be an http(s) URL" });
 
       // Log levels
       case "LOG_LEVEL":

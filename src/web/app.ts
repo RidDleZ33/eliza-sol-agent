@@ -14,7 +14,7 @@ import { getHouseSolBalance, getHouseKeypair } from "../utils/wallet.ts";
 import { tradeExecutionService } from "../services/TradeExecutionService.ts";
 // 39d-1: isDryRun() no longer read here — the desk/status routes mirror
 // tradeExecutionService.paperMode() (persisted cache is the single source).
-import { getMaxTradeSizeSol, getSolanaRpcUrl } from "../utils/env.ts";
+import { getMaxTradeSizeSol } from "../utils/env.ts";
 import { configService } from "../services/ConfigService.ts";
 import { loadRecipeById } from "../recipes/db.ts";
 import { cuRouter } from "./cu.ts";
@@ -70,15 +70,21 @@ app.get("/ui/*", async (c) => {
 });
 
 // Auth middleware: if WEB_TOKEN is set, require Bearer header. Otherwise open on 127.0.0.1 only.
-const WEB_TOKEN = process.env.WEB_TOKEN;
+// 39d-3: the token is read PER REQUEST via effectiveWebToken() — plane
+// wins, .env is the bootstrap fallback. Until a /setup/connection write
+// persists a plane row, effectiveWebToken() === process.env.WEB_TOKEN, so
+// the boot posture is byte-identical to the old module-constant snapshot;
+// after a write the new token is live on the very next request (the
+// lockout-safety rule: the operator already holds the value they typed).
 app.use("*", (c, next) => {
-  if (WEB_TOKEN) {
+  const webToken = configService.effectiveWebToken();
+  if (webToken) {
     // Skip auth for static UI files
     if (c.req.path.startsWith("/ui/")) {
       return next();
     }
     const auth = c.req.header("Authorization");
-    if (auth !== `Bearer ${WEB_TOKEN}`) {
+    if (auth !== `Bearer ${webToken}`) {
       return c.json({ ok: false, error: "unauthorized" }, 401);
     }
   }
@@ -850,6 +856,10 @@ const SETTINGS_REPOINT: Record<string, string> = {
   // plane (the boot migration copied any legacy rows in first).
   llm_base_url: "LLM_BASE_URL",
   llm_model: "LLM_MODEL",
+  // 39d-3: the Setup Run-mode row's live toggle — plane RECIPES_ENABLED;
+  // the ConfigReconciler consumes the change event and flips the matcher
+  // through the shipped 38c-scoped seams. GET shows the engine value.
+  recipes_enabled: "RECIPES_ENABLED",
 };
 const SETTINGS_SECRET_KEYS: Record<string, string> = {
   llm_api_key: "OPENAI_API_KEY",
@@ -948,7 +958,7 @@ app.post("/settings", async (c) => {
 // keys, INGEST_* flags, WEB_TOKEN) carry restart_required:true honestly
 // — 39d-3's reconciler removes them one by one.
 // ---------------------------------------------------------------------
-function llmPlaneSnapshot(): { base_url: string; model: string; api_key: { set: boolean; tail: string } } {
+function llmPlaneSnapshot(): { base_url: string; model: string; api_key: { set: boolean; tail: string; source: string } } {
   // Same plane reads ai.ts uses — the wizard shows what the assistant
   // will actually call, env fallbacks included (mirrors LlmClient).
   let base = "";
@@ -960,7 +970,22 @@ function llmPlaneSnapshot(): { base_url: string; model: string; api_key: { set: 
     base = process.env.OPENAI_BASE_URL || process.env.OLLAMA_BASE_URL || "http://localhost:11434/v1";
     model = process.env.MODEL_NAME || "Qwen2.5:3b";
   }
-  return { base_url: base, model, api_key: secretStatus("OPENAI_API_KEY") };
+  // 39d-3 honesty fix (39d-2 review thread (ii)): the Model card's api_key
+  // gets the feeds' {set, tail, source} contract — the effective secret
+  // (plane wins, .env fallback) decides `set`, and the response names where
+  // the value actually rests instead of reporting the cache alone.
+  const effective = configService.effectiveSecret("OPENAI_API_KEY");
+  const planeSet = secretStatus("OPENAI_API_KEY").set;
+  const envSet = !!process.env.OPENAI_API_KEY;
+  return {
+    base_url: base,
+    model,
+    api_key: {
+      set: !!effective,
+      tail: effective && effective.length > 4 ? `…${effective.slice(-4)}` : "",
+      source: planeSet ? "plane" : envSet ? "env" : "unset",
+    },
+  };
 }
 
 function secretStatus(key: any): { set: boolean; tail: string } {
@@ -976,19 +1001,22 @@ function secretStatus(key: any): { set: boolean; tail: string } {
   }
 }
 
+// 39d-3: process uptime marker for the honest "restart" affordance —
+// routes can promise a restart, but only the boot marker trio proves the
+// new code/config booted. The UI compares its page-open time against this.
+const BOOT_AT_MS = Date.now();
+
 app.get("/setup/summary", async (c) => {
   // Connection
   let rpcHost: string;
   try {
-    rpcHost = new URL(getSolanaRpcUrl()).host;
+    rpcHost = new URL(configService.effectiveSolRpcUrl()).host;
   } catch {
-    rpcHost = getSolanaRpcUrl() || "unset";
+    rpcHost = configService.effectiveSolRpcUrl() || "unset";
   }
-  // WEB_TOKEN lives in the boot env snapshot (39a verdict D: boot-order +
-  // secret; hot-change is 39d-3) — report its status from env directly.
-  const webTokenTail = process.env.WEB_TOKEN && process.env.WEB_TOKEN.length > 4
-    ? `…${process.env.WEB_TOKEN.slice(-4)}`
-    : "";
+  // 39d-3: WEB_TOKEN is hot (per-request effectiveWebToken()); its status
+  // is computed in the connection section below via secretStatus + the
+  // dual-source contract. The old env-only tail is gone.
 
   // Wallet (read-only this phase — private key writes land 39d-3 with
   // the live flip; pubkey derives from the house keypair env)
@@ -1029,11 +1057,33 @@ app.get("/setup/summary", async (c) => {
 
   return c.json({
     ok: true,
+    // 39d-3: honest restart affordance (item 4) — the UI's Apply-restart
+    // button POSTs /dev/restart, then polls this marker: a NEW boot_at_ms
+    // (> the time the page was opened) is the only way to PROVE the desk
+    // actually re-execed. The marker trio rule, surfaced as an API.
+    boot_at_ms: BOOT_AT_MS,
     sections: {
       connection: {
         rpc_host: rpcHost,
+        // 39d-3: the full effective URL for the editable field (the host
+        // alone can't be pasted back losslessly).
+        rpc_url: configService.effectiveSolRpcUrl() || "unset",
         wallet_pubkey: walletAddress,
-        web_token: { set: !!process.env.WEB_TOKEN, tail: webTokenTail, restart_required: true },
+        // 39d-3: BOTH fields now editable + hot for the desk process
+        // (/setup/connection → plane; per-request token read, per-call
+        // RPC connections). The tail follows the feeds' honest dual-source
+        // contract: plane ownership vs .env origin, never the raw value.
+        web_token: (() => {
+          const st = secretStatus("WEB_TOKEN");
+          const envSet = !!process.env.WEB_TOKEN;
+          const effective = configService.effectiveWebToken();
+          return {
+            set: !!effective,
+            tail: st.set ? st.tail : (envSet ? "(from .env)" : ""),
+            source: st.set ? "plane" : envSet ? "env" : "unset",
+            restart_required: false,
+          };
+        })(),
         web_port: parseInt(process.env.WEB_PORT || "3000", 10),
       },
       model: {
@@ -1052,20 +1102,31 @@ app.get("/setup/summary", async (c) => {
         read_only: true,
       },
       data_feeds: {
-        gmgn_api_key: feedKey("GMGN_API_KEY", "GMGN_API_KEY"),
-        birdeye_api_key: feedKey("BIRDEYE_API_KEY", "BIRDEYE_API_KEY"),
+        // 39d-3: per-field effectivity, honest — both feed keys are read
+        // per use now (the mig_edge poll and the three Birdeye watchers all
+        // resolve effectiveSecret() at call time), so a wizard save lands on
+        // the next poll. Pre-fix these were constructor snapshots.
+        gmgn_api_key: { ...feedKey("GMGN_API_KEY", "GMGN_API_KEY"), restart_required: false },
+        birdeye_api_key: { ...feedKey("BIRDEYE_API_KEY", "BIRDEYE_API_KEY"), restart_required: false },
         // RugCheck is an endpoint URL, not a key — plane-honest value, no
-        // masking (not in the secret class).
+        // masking (not in the secret class). Hot since 39d-3: the forensics
+        // service derives its URL per analysis instead of caching it at
+        // construction (same change as its RPC connection).
         rugcheck_url: (() => {
           try { return configService.getString("RUGCHECK_API_URL"); } catch { return ""; }
         })(),
-        restart_required: true,
+        restart_required: false,
         ingests: {
-          INGEST_DEXSCREENER_LATEST: { on: ingFlag("INGEST_DEXSCREENER_LATEST"), restart_required: true },
-          INGEST_DEXSCREENER_TRENDING: { on: ingFlag("INGEST_DEXSCREENER_TRENDING"), restart_required: true },
-          INGEST_BIRDEYE_TRENDING: { on: ingFlag("INGEST_BIRDEYE_TRENDING"), restart_required: true },
-          INGEST_BIRDEYE_NEW_LISTING: { on: ingFlag("INGEST_BIRDEYE_NEW_LISTING"), restart_required: true },
-          INGEST_PHANTOM: { on: ingFlag("INGEST_PHANTOM"), restart_required: true },
+          // 39d-3: these five flags live on the plane and the reconciler
+          // is their first live consumer — a flip registers/stops the
+          // watcher in-process (restart_required:false is now TRUE, not a
+          // promise). Flags without a plane key (INGEST_MIGRATION_EDGE,
+          // BOOSTS, PROFILES) never appear here, so no fake coverage.
+          INGEST_DEXSCREENER_LATEST: { on: ingFlag("INGEST_DEXSCREENER_LATEST"), restart_required: false },
+          INGEST_DEXSCREENER_TRENDING: { on: ingFlag("INGEST_DEXSCREENER_TRENDING"), restart_required: false },
+          INGEST_BIRDEYE_TRENDING: { on: ingFlag("INGEST_BIRDEYE_TRENDING"), restart_required: false },
+          INGEST_BIRDEYE_NEW_LISTING: { on: ingFlag("INGEST_BIRDEYE_NEW_LISTING"), restart_required: false },
+          INGEST_PHANTOM: { on: ingFlag("INGEST_PHANTOM"), restart_required: false },
         },
       },
       run_mode: {
@@ -1073,12 +1134,17 @@ app.get("/setup/summary", async (c) => {
         kill_switch: configService.getBooleanSafe("KILL_SWITCH", false),
         recipes_enabled: configService.getBooleanSafe("RECIPES_ENABLED", false),
         matching: recipesEvaluator.isMatching(),
+        // 39d-3: the honest scope of the running matcher — "auto_start"
+        // (38c boot/hot-flip scope) vs "all_enabled" (explicit operator
+        // /swarm/start override) vs "off". The UI renders it so the
+        // hot-flip semantics are visible, not folklore.
+        matcher_scope: recipesEvaluator.matcherScope(),
         // auto_start_count is computed by /swarm/status (recipes.db read);
         // the wizard polls that route for it — no duplicated db read here.
         restart_notes: {
           dry_run: false,
           kill_switch: false,
-          recipes_enabled: true, // reconciler = 39d-3
+          recipes_enabled: false, // 39d-3 reconciler: hot flip (38c-scoped)
         },
       },
     },
@@ -1145,9 +1211,65 @@ app.post("/setup/feeds", async (c) => {
       await configService.set(flag as any, boolStr);
       saved.push(flag);
     }
-    return c.json({ ok: true, saved, restart_required: true });
+    // 39d-3: the blanket "restart_required: true" was the pre-reconciler
+    // promise. Everything this route can write is hot now: the five flags
+    // land on the reconciler (watcher register/stop, measured live), and
+    // the key/url fields are read per use. No fake verdicts (39a rule).
+    return c.json({ ok: true, saved, restart_required: false });
   } catch (e: any) {
     return c.json({ ok: false, error: e.message }, 500);
+  }
+});
+
+// 39d-3: the Connection card's explicit write surface (NEXT-PROMPT item 3).
+// rpc_host: plane SOLANA_RPC_URL (seeded from env — boot-identical until a
+// write; per-call Connection builders make it genuinely hot). web_token:
+// plane WEB_TOKEN (secret class — redaction shipped in 39d-1; hot in the
+// per-request middleware; lockout-safe: effective token === env token
+// until this route persists a row, and the operator just typed the new
+// value so they hold it). token_tail echoes ONLY the tail after save, and
+// only when the caller supplied a token in this request (a wrong write is
+// visible immediately without ever echoing the secret whole).
+const CONNECTION_INPUTS: Record<string, string> = {
+  rpc_host: "SOLANA_RPC_URL",
+  web_token: "WEB_TOKEN",
+};
+app.post("/setup/connection", async (c) => {
+  const body = await c.req.json().catch(() => null as any);
+  if (!body || typeof body !== "object") {
+    return c.json({ ok: false, error: "body must be a JSON object" }, 400);
+  }
+  const unknown = Object.keys(body).filter((k) => !CONNECTION_INPUTS[k]);
+  if (unknown.length) {
+    return c.json({ ok: false, error: `unrecognized connection key(s): ${unknown.join(", ")}` }, 400);
+  }
+  try {
+    const saved: string[] = [];
+    let tokenTail: string | null = null;
+    for (const [input, planeKey] of Object.entries(CONNECTION_INPUTS)) {
+      const value = body[input];
+      // Empty/absent = leave unchanged (write-only inputs, same rule as
+      // feeds/secrets — clearing a token is an explicit action, not a
+      // blank save; a blank here could lock the operator out).
+      if (value === undefined || value === null || value === "") continue;
+      await configService.set(planeKey as any, String(value)); // validated; secret redacted
+      saved.push(planeKey);
+      if (planeKey === "WEB_TOKEN") {
+        const v = String(value);
+        tokenTail = v.length > 4 ? `…${v.slice(-4)}` : "set";
+      }
+    }
+    return c.json({
+      ok: true,
+      saved,
+      // Honest per-key effectivity (39a lesson: no fake verdicts). The
+      // per-call engine readers pick both up NOW; processes that cached a
+      // Connection at boot (tape daemon) apply it at their next restart.
+      restart_required: false,
+      token_tail: tokenTail,
+    });
+  } catch (e: any) {
+    return c.json({ ok: false, error: e.message }, 400);
   }
 });
 
@@ -1435,11 +1557,13 @@ app.get("/desk", async (c) => {
         // 39d-1: header mode pill + LIVE-confirm inputs, all engine-sourced
         address: walletAddress,
         max_trade_size_sol: getMaxTradeSizeSol(),
+        // 39d-3: effective URL (plane wins, env fallback) — /desk shows
+        // the endpoint the engine is actually calling.
         rpc_host: (() => {
           try {
-            return new URL(getSolanaRpcUrl()).host;
+            return new URL(configService.effectiveSolRpcUrl()).host;
           } catch {
-            return getSolanaRpcUrl();
+            return configService.effectiveSolRpcUrl();
           }
         })()
       },

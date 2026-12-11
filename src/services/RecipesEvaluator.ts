@@ -93,6 +93,15 @@ export class RecipesEvaluator {
     return this.matching;
   }
 
+  /** 39d-3: honest scope introspection for the UI — which set the
+   * per-candidate load is using right now. "auto_start" = the 38c boot/
+   * hot-flip scope; "all_enabled" = explicit startMatching/restartMatching
+   * override; "off" = matcher stopped. */
+  matcherScope(): "auto_start" | "all_enabled" | "off" {
+    if (!this.matching) return "off";
+    return this.requireAutoStart ? "auto_start" : "all_enabled";
+  }
+
   getEnabledCount() {
     return this.enabledCount;
   }

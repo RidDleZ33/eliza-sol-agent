@@ -1,5 +1,6 @@
 import { Connection, PublicKey } from "@solana/web3.js";
-import { getSolanaRpcUrl, getRugcheckApiUrl } from "../utils/env.ts";
+import { getRugcheckApiUrl } from "../utils/env.ts";
+import { configService } from "./ConfigService.ts";
 import { logger } from "./LoggerService.ts";
 
 export interface ContractSecurityReport {
@@ -15,12 +16,21 @@ export interface ContractSecurityReport {
 }
 
 export class ContractForensicsService {
-  private connection: Connection;
-  private rugcheckUrl: string;
+  // 39d-3: per-call derivation replaces the boot-cached pair — both knobs
+  // live on the plane (SOLANA_RPC_URL 39d-3, RUGCHECK_API_URL 39d-2, both
+  // seeded from env so boot behavior is identical until a write lands),
+  // so a /setup write now takes effect on the very next analysis. The
+  // Connection object is cheap state; nothing to pool here.
+  private get connection(): Connection {
+    return new Connection(configService.effectiveSolRpcUrl(), "confirmed");
+  }
 
-  constructor() {
-    this.connection = new Connection(getSolanaRpcUrl(), "confirmed");
-    this.rugcheckUrl = getRugcheckApiUrl();
+  private get rugcheckUrl(): string {
+    try {
+      return configService.getString("RUGCHECK_API_URL") || getRugcheckApiUrl();
+    } catch {
+      return getRugcheckApiUrl();
+    }
   }
 
   async analyzeToken(mintAddress: string): Promise<ContractSecurityReport> {

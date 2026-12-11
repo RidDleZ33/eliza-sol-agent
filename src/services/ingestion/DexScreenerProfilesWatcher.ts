@@ -49,6 +49,13 @@ export class DexScreenerProfilesWatcher implements IngestionWatcher {
     this.intervalId = setInterval(() => this.poll(), intervalMs);
   }
 
+  /** 39d-3: reconciler cadence-push seam — re-arms the poll timer at the
+   * CURRENT cached INGESTION_INTERVAL_MS without firing an extra immediate
+   * poll (the change event, not a fetch, is the reason to reschedule). */
+  restart(): void {
+    this.scheduleNext();
+  }
+
   stop() {
     if (this.intervalId) {
       clearInterval(this.intervalId);

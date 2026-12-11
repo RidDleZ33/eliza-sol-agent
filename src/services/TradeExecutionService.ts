@@ -10,7 +10,7 @@ import {
 } from "@solana/web3.js";
 import { watchlistService } from "./WatchlistService.ts";
 import { priceActionService } from "./PriceActionService.ts";
-import { getSolanaRpcUrl, getJitoSell, getJitoTipLamports } from "../utils/env.ts";
+import { getJitoSell, getJitoTipLamports } from "../utils/env.ts";
 import { getHouseKeypair } from "../utils/wallet.ts";
 import { configService } from "./ConfigService.ts";
 import { logger } from "./LoggerService.ts";
@@ -44,7 +44,9 @@ export class TradeExecutionService {
   }
 
   private getConnection(): Connection {
-    return new Connection(getSolanaRpcUrl(), "confirmed");
+    // 39d-3: per-call builder already — now reads the EFFECTIVE URL (plane
+    // wins, .env fallback) so an RPC write lands on the next execution.
+    return new Connection(configService.effectiveSolRpcUrl(), "confirmed");
   }
 
   /**
