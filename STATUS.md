@@ -444,9 +444,16 @@ keypair in the launcher env, honest).
   is ever copied plane→env or env→plane, and readers that still boot from
   env carry the RESTART PENDING badge instead of a fake hot promise).
 
-## Current phase: 39d-3 — hot-reload reconciler — **CLOSED green 2026-12-11
-(architect review PENDING; 39d-4 is operative on the close facts, and its
-first act is to survive the 39d-3 review)** — shipped: `
+## Current phase: 39d-4 — token plumbing + feed-flag parity — **OPERATIVE**
+(39d-3 review PASS 2026-12-12: 278/0 (818, 34) + 1,713,594 B re-measured;
+anti-vacuity BOTH halves reproduced (import-RED + 0/5 probe → 5/5 GREEN);
+deploy-proof quartet at 22:29:52 causal; 38c scope pin untouched; live
+watcher-lifecycle + hot-flip markers verified. Review adds: rpc_url shows
+the raw Alchemy credential to any LAN GET (mask-vs-auth decision folded into
+39d-4 item 1); the drafted prompt's "badge TRUE" claim was stale — both
+connection badges are honestly false; the 21:44 hot-ON flip was transient BY
+DESIGN (fixture row deleted → env authority restored → desk dark; do not
+chase it). Prior: 39d-3 **CLOSED green 2026-12-11 + review PASS** — shipped: `
 src/services/ConfigReconciler.ts` (the first live consumer of
 `configUpdated`: reschedules the beta/alpha loop, restarts the
 position-check loop through its shipped stop()/start(), drives the
@@ -2803,9 +2810,9 @@ CORRECT THE TABLE in the ledger with a dated note — the table is the
 contract now, not a chat message.
 ```
 
-## NEXT-PROMPT — 39d-4 (OPERATIVE — 39d-3 CLOSED 2026-12-11; goes fully
-operative after the 39d-3 architect review PASS; re-measure every ops fact
-below before trusting them, and amend with the review's corrections)
+## NEXT-PROMPT — 39d-4 (OPERATIVE — 39d-3 CLOSED 2026-12-11 + review PASS
+2026-12-12, amended WITH the review's corrections; re-measure every ops fact
+below before trusting them)
 
 ```
 CONTEXT: eliza-sol-agent, Bun repo at /home/user/eliza-sol-agent, branch
@@ -2832,14 +2839,26 @@ MEASURED (trust, re-verify cheaply):
   4). Settings written by fixtures must be DELETED and re-measured absent
   before close — twice this phase a fixture row leaked onto the operator
   plane (RECIPES_ENABLED, INGEST_PHANTOM).
+- **NEW from the 39d-3 review — the rpc_url credential display:**
+  `GET /setup/summary` renders `connection.rpc_url` RAW and the effective
+  Alchemy URL embeds the operator's `alch_…` token; WEB_TOKEN is unset and
+  the API binds 0.0.0.0, so any LAN GET reads it. Diff is clean (verified
+  0 hits) but UI/screenshot is the measured leak vector. In item 1's scope:
+  decide mask host+tail vs raw-behind-auth; do not silently secret-class
+  the key (that changes what the card can show).
+- **Posture note (review):** the 21:44:07 RECIPES hot-ON flip is TRANSIENT
+  BY DESIGN — the fixture plane row was deleted at close, env authority
+  (=0) restored, desk DARK today. Not a regression; do not chase it.
 - Auth middleware resolves `configService.effectiveWebToken()` PER REQUEST
   (hot, and clearing the row falls back to .env). WEB_TOKEN is in the secret
   class (displayValue "set"). The plane key seeds EMPTY so env keeps
   authority until a write lands.
-- `index.html` (156,783 B) sends NO Authorization header anywhere — grep it;
-  every fetch would 401 the moment a token exists. `restart_required` for
-  that card is TRUE today for exactly that reason, not because the engine is
-  boot-order (it isn't).
+- `index.html` (156,783 B, size re-verified at review) sends NO
+  Authorization header anywhere — grep it; every fetch would 401 the moment
+  a token exists. **CORRECTED at the 39d-3 review:** the shipped
+  `restart_required` for BOTH connection fields is FALSE (live-measured;
+  the close says the same) — the 401 hazard is a UX fact, not a badge, so
+  do NOT "fix" an honest badge; fix the missing plumbing (item 1).
 - `POST /setup/feeds` whitelist = FEED_KEYS + FEED_URLS + FEED_FLAGS (5
   flags); response is now `restart_required:false` honestly. The 3 flags
   without a ConfigKey never appear in the summary's `ingests`.
@@ -2888,6 +2907,89 @@ NOT scope: settings.db retirement (wallet key STAYS, 39d-3 verdict); tape
 knobs; MAX_DEPLOYED/MAX_DAILY_LOSS; the 39c observability half; do NOT
 re-design the reconciler's hot set without a measured consumer.
 ```
+## 39d-3 architect review (2026-12-12, post-close; cb59ade + two ledger-only commits audited)
+
+**Verdict: PASS** — every close claim re-measured personally and TRUE; the
+ledger-only commits on top are honestly STATUS.md-only (4/4 + 4/4 lines), so
+the pinned "last-green CODE sha = `cb59ade`" check (`git log --oneline -1 --
+src`) is correct and worth keeping as the open ritual. Two review-found
+threads folded into 39d-4 (one credential-display finding + one STALE claim
+in the drafted 39d-4 prompt, corrected in place). No src changes required.
+
+- **Step 1 — diff vs locked Decisions:** single src commit `cb59ade` (23
+  files, +1835/−108), HEAD == origin/master, reflog = own chain (two ledger
+  amends + the final), stash@{0} still the `f04a6af` relic, tree clean.
+  Secrets grep over the diff = 0 (fixture tokens synthetic; the operator
+  model string and the Alchemy URL never entered the diff). Locked decisions
+  honored: plane-wins precedence extended to flags via `flagSeed()` =
+  `env ?? the engine's OWN registry default` — the phase CAUGHT and fixed
+  its own plane-invented-defaults divergence (deviation (a): promoting the
+  plane to authority with hardcoded defaults would have silently turned 3
+  feeds ON; the boot divergence WARN at 20:44:46 fired, the fix is
+  boot-identical, live-verified: `enabledWatchers
+  [ds_boost, ds_profile, mig_edge]`, no WARN at the final boot). 38c
+  scoping survives the hot path: reconciler flips RECIPES_ENABLED through
+  `bootAutoStart()` (ConfigReconciler.ts:290), live marker 21:44:07 "scoped
+  like boot (auto_start only)"; `auto-start-scope-composition.test.ts` NOT
+  modified — the pin survived untouched.
+- **Step 2 — ledger vs code:** `bun test` **278/0 (818 expects, 34 files,
+  5.72 s)** re-measured; delta +26/+90/+2 exactly accounted. `bun run build`
+  **1,713,594 B byte-exact** == the claimed NEW BASELINE. Plane = exactly
+  the 4 recorded rows (DRY_RUN_MODE, LLM_BASE_URL, LLM_MODEL,
+  SLIPPAGE_BPS); settings.db mtime STILL 2026-10-29; strategies table 7 rows
+  / auto_start all 0; index.html exactly 156,783 B as the 39d-4 prompt
+  claims. My own probes (empty-body POST /setup/connection → `{ok:true,
+  saved:[]}` keep-semantics) wrote ZERO rows — re-measured 4 after.
+- **Step 3 — load-bearing re-measurements, all personal:**
+  1. **Anti-vacuity BOTH halves re-run:** worktree at `99eee67` (+symlinked
+     node_modules, per deviation (c)) → fixture **0 pass / 1 error**
+     (import-level RED, ConfigReconciler.ts absent) and the behavioral probe
+     **0 pass / 5 fail** — then the SAME probe on the phase tree **5/5
+     GREEN**. The named-RED pattern (each fail = one shipped-then-absent
+     surface) reproduced exactly.
+  2. **Deploy-proof causal:** newest src mtime = `MigrationEdgeWatcher.ts`
+     22:29:52.13 (the import-cleanup edit) and the boot marker QUARTET —
+     `persisted config loaded {rows:4,applied:4}` + `boot mode: PAPER` +
+     `reconciler online (configUpdated consumer)` + `web API listening` —
+     ALL at 22:29:52 in the live handle, plus `LLM configuration
+     (effective)` printing the PLANE ollama (the 39d-2-review honesty fix
+     landed and is live). Functional proof re-checked: feeds
+     `restart_required:false` on production.
+  3. **Live evidence chain:** phantom_trending registered 21:21:52 →
+     `watcher stopped + unregistered` 21:21:54 through the UI path; RECIPES
+     hot flip 21:44:07. **Review clarification (not a defect):** the ON
+     state is TRANSIENT by design — the fixture RECIPES_ENABLED row was
+     deleted at close (leak discipline), restoring env authority (=0), so
+     the desk is DARK again today (`recipes_enabled:0, matching:false`).
+     A future session must not chase "the flip vanished".
+- **Deviations audit (a)–(h):** all honest and load-bearing, especially (a)
+  (the plane-must-not-invent-a-third-opinion lesson — generalized for every
+  future authority-flip phase), (b) (`/dev/restart` argv re-exec measured to
+  lose --watch + the log redirect; the affordance documents the degradation
+  instead of pretending — PID 13049's death is fully explained), (c)
+  (worktree node_modules — I followed it, it is what makes the REDs
+  trustworthy), (e) (the bulk-patcher splice near-miss caught by reading the
+  boundary — the 39d-2 (e) family; probe protocols are compounding).
+- **REVIEW-FOUND, folded into 39d-4 (non-blocking):**
+  1. **`connection.rpc_url` is displayed RAW on `/setup/summary`** — the
+     effective Alchemy URL embeds the operator's `alch_…` credential (66-char
+     env value), the API is open (WEB_TOKEN unset) and bound 0.0.0.0, so any
+     LAN GET reads the key. The DIFF is clean (0 hits, verified) but the
+     UI/screenshot vector is exactly the one the 39d design measured. 39d-4
+     item 1 (token plumbing) should decide: mask host+tail like a secret, or
+     show raw only when auth is enforced. Do not silently classify the key
+     secret — that changes what the card can show.
+  2. **STALE claim in the drafted 39d-4 prompt, corrected in place:** it
+     said the web_token card's `restart_required` "is TRUE today"; the
+     shipped tree returns FALSE for BOTH connection fields (live-measured,
+     and the close says the same). The 401-without-Authorization-header
+     hazard is real and still the reason for item 1 — but it is a UX fact,
+     not a badge to "fix".
+- **Ops facts at review time (39d-4 re-measures at open):** supervisor **PID
+  20469** == pidfile, live handle `swarm.log.1`; desk **PAPER/DARK** (post
+  row-cleanup, see clarification above); tape daemons 51/53; plane 4 rows;
+  LLM endpoints still unreachable from this container.
+
 ## NEXT-PROMPT — 39d-3 (CLOSED 2026-12-11; kept verbatim for the architect review diff — all 6 items shipped; the scope judgments it forced are Deviations 39d-3 (a)/(b)/(h))
 
 ```
