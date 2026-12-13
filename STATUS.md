@@ -1794,6 +1794,11 @@ ConfigService cache is hot)
   until the user flips it. Smoke pattern used at 37a-2 (works, leaves live
   untouched): copy `/tmp/ridsolbot.pid`, `mv` it aside, boot side desk with
   `WEB_PORT=3100`, health+gamma-tick check, kill, restore pidfile, `kill -0 7`.
+- 39e review: `POST /setup/connection` is auth-exempt UNCONDITIONALLY
+  (app.ts:97) — required for first-token adoption, but on a token-SET box
+  any networked client can rewrite RPC_HOST or SET WEB_TOKEN without
+  auth. Decide gating in 39f item 3; today WEB_TOKEN is unset so the
+  exposure is theoretical.
 
 ## Deviations from plan
 
@@ -4181,32 +4186,110 @@ NOT touched: the other (b)-rows (pool_drop_pct, slippage web surface,
 max_concurrent web surface, MAX_TRENDING/MAX_TOP_TRADERS), the STALL_SEC
 schema defect, 39c observability, `/ui/` trailing-slash 500, settings.db.
 
-## NEXT-PROMPT — 39f (OPERATIVE — 39e CLOSED green 2026-12-13; start only
-after the 39e architect review PASSES)
+## 39e architect review (2026-12-13, post-close; 4f5f8d7 + 932d743 audited)
+
+**PASS.** Close claims re-measured TRUE at HEAD `932d743` (clean tree;
+`git log -1 -- src` == `4f5f8d7`, exactly as pinned): `bun test` **305/0
+(1,019 expects, 36 files)**; `tests/risk-knobs-39e.test.ts` standalone
+**9 pass / 68 expects** = the exact claimed delta; `bun run build`
+**1,716,759 B byte-exact**; `await deskFetch(` == **45**; quartet — ALL
+FOUR lines incl. the one the entry omitted (`web API listening on
+0.0.0.0:3000`) printed **2026-12-13T20:03:55**, boot_at_ms 20:03:55.399 ≥
+newest src 20:03:55.289 (causal); boot registrations
+`[ds_boost, ds_profile, mig_edge]`; hot_keys **13**; plane exactly **4
+rows**, HALT rows **0** — re-measured AFTER this review's own suite runs;
+PID 20469 == pidfile; live `/desk` max_trade 0.07 / max_deployed 2 /
+max_daily_loss 0.5 == env (zero plane rows for the new keys); `/ui` served
+== disk byte-identical (164,720 B); **0 `alch_`** in the live summary;
+CR = 0 on all 8 touched files; worktree list clean; no secrets in the
+diff. Diff vs Decisions: 8 files, all inside the 39e scope; the kill-switch
+change HONORS the locked cache-∪-env fail-safe OR (renders execution
+truth, never weakens it); no product invariant touched.
+
+**Corrections to the 39f census (re-measured at this review; applied to
+the operative prompt in place):**
+1. "all five ARE plane keys" — **FALSE for POOL_DROP_PCT**: grep count of
+   `"POOL_DROP_PCT"` in ConfigService.ts is **0**; it lives only in
+   env.ts:74 (`z.string().default("30")`) + recipe exits (compile/schema/
+   ingredients/ai). The other four ARE plane keys, **but each one's ONLY
+   `configService` reader is a Telegram DISPLAY line**
+   (TelegramAdminBot.ts:490/492/505/506) — every ENGINE consumer still
+   reads the env getter directly: MAX_TRENDING/MAX_TOP at **construction
+   time** (WatchlistService.ts:116-117, BirdeyeNewListingWatcher.ts:31) or
+   per-call env (DexScreener Latest/Trending/Boosts/Profiles); SLIPPAGE +
+   MAX_CONCURRENT are the only two with real per-call plane readers
+   (TES:118/395/729, TES:703, WLS:1242). Wiring the others is a
+   **REPOINT-first job (engine reader → plane, call-time) then an input**;
+   an input alone would keep lying — the tg card would move while the
+   engine ignores it (the 39a FAKE pattern, inverted).
+2. **STALL_SEC defect sharper than recorded:** `.env:78` holds
+   `STALL_SEC=0` (explicit OFF); EnvSchema has NO STALL_SEC field and zod
+   **strips** unknown keys (env.ts:82 `EnvSchema.parse`), so
+   `parseFloat(env.STALL_SEC)` = `parseFloat(undefined)` = NaN →
+   getStallSec() falls through `raw === 0` to the **45s default**
+   (env.ts:389-392). The operator's explicit off is **NOT in effect on the
+   live desk today**; adding the field is a behavior change 45s → off, and
+   the before half of the before/after is already measured.
+3. 127.0.0.1 audit item armed: app.ts:76 comment says "Otherwise open on
+   127.0.0.1 only"; index.ts:363 DEFAULTS `"127.0.0.1"`; the live operator
+   process env carries `WEB_HOST=0.0.0.0` (read from /proc/20469/environ).
+   Comment-vs-deployment mismatch confirmed — 39f item 3 owns the fix.
+**New finding (thread, not scope):** the `POST /setup/connection` auth
+exemption (app.ts:97) is **unconditional** — on a token-SET box any
+networked client can rewrite RPC_HOST or SET WEB_TOKEN over an
+unauthenticated POST. Tolerable only while adopting the FIRST token; the
+39f auth-honesty audit (item 3) decides whether to gate it once a token
+exists. Thread added to the parking lot.
+
+## NEXT-PROMPT — 39f (OPERATIVE — 39e CLOSED green + architect review PASS
+2026-12-13, this commit)
 
 **Scope (regenerated at the 39e close from the knobs actually unwired at
 close — 39a table re-read against the 39e tree, plus what 39e measured):**
-1. **Finish the (b)-rows** — the remaining plane-keyed-but-no-web-input
-   knobs: `SLIPPAGE_BPS`, `MAX_CONCURRENT_POSITIONS`, `POOL_DROP_PCT`,
-   `MAX_TRENDING_TOKENS`, `MAX_TOP_TRADERS` (all five ARE plane keys with
-   LIVE readers today; none has a settings input) — plus **re-verify the
-   39a FAKE verdicts** (`MIN_LIQUIDITY_USD`, `MAX_TRENDING_TOKENS`/
-   `MAX_TOP_TRADERS`, `JITO_TIP_LAMPORTS`): 39d-1..39e moved MANY readers
-   onto the plane, so several 39a verdicts are stale on their face —
-   re-measure every reader, do not recall the table. One census pass, one
+1. **Finish the (b)-rows** — the remaining knobs with no web input:
+   `SLIPPAGE_BPS`, `MAX_CONCURRENT_POSITIONS`, `POOL_DROP_PCT`,
+   `MAX_TRENDING_TOKENS`, `MAX_TOP_TRADERS`. **39e-review census (measured,
+   trust over recall):** SLIPPAGE + MAX_CONCURRENT are plane keys WITH real
+   per-call plane readers (TES:118/395/729, TES:703, WLS:1242) — these two
+   need an INPUT only; MAX_TRENDING/MAX_TOP_TRADERS are plane keys whose
+   only plane reader is the tg display card while the engine reads env
+   getters, four of them at CONSTRUCTION time (WLS:116-117, BNLW:31) —
+   REPOINT the engine readers to the plane (call-time, `getNumberSafe`
+   shape) BEFORE wiring inputs, or the input lies; **POOL_DROP_PCT is NOT
+   a plane key at all** (ConfigService hits 0; env.ts:74 default "30" +
+   recipe exits + PMS env read :240) — decide plane-key-or-env-explicit
+   honestly, do not assume. Plus **re-verify the 39a FAKE verdicts**
+   (`MIN_LIQUIDITY_USD`, `JITO_TIP_LAMPORTS`): measured at review —
+   MIN_LIQ plane reader = tg display only, engine floor reads
+   `getMinLiquidityUsd()` (BetaContractEvaluator.ts:73); JITO plane reader
+   = tg display, engine reads `getJitoTipLamports()` (TES:204). Same
+   REPOINT-first shape. One census pass, one patch pass, one fixture pass
+   (the 39d-4 discipline: enumerate every authority before wiring
+   anything). One census pass, one
    patch pass, one fixture pass (the 39d-4 discipline: enumerate every
    authority before wiring anything).
-2. **STALL_SEC** (39a DEFECT row): undeclared in EnvSchema yet read by
-   PMS:348 — adding it to the schema CHANGES live behavior (45s fallback →
-   operator's intended 0=off). Decide + ship with an honest before/after
-   boot measurement; it is its own decision, not an audit drive-by.
-3. **Comment-vs-behavior audit**: the `127.0.0.1` auth comment vs the
-   measured `0.0.0.0` bind (open thread 39e), and any other "the comment
-   says X" load-bearing claim in app.ts/interlock.ts. Cheap, and this repo
-   has been burned by stale prose twice.
+2. **STALL_SEC** (39a DEFECT row; 39e-review measurement sharpens it):
+   undeclared in EnvSchema, zod STRIPS it (env.ts:82), yet `getStallSec()`
+   reads `env.STALL_SEC` (env.ts:390) — `.env:78` currently holds
+   `STALL_SEC=0`, which parses to NaN, so the live desk runs the **45s
+   fallback while the operator explicitly asked for OFF** (PMS:287-289).
+   Adding the field CHANGES live behavior (45s → 0=off): decide + ship
+   with an honest before/after boot measurement (before = 45s is measured
+   above); it is its own decision, not an audit drive-by.
+3. **Comment-vs-behavior + auth audit**: the app.ts:76 comment claims
+   "open on 127.0.0.1 only" while index.ts:363 only DEFAULTS there and the
+   live operator env sets `WEB_HOST=0.0.0.0` (measured from
+   /proc/20469/environ) — fix the prose or the default, honestly and in
+   one place; ALSO decide the unconditional `POST /setup/connection`
+   exemption (app.ts:97 — new review finding: on a token-SET box an
+   unauthenticated client could rewrite RPC_HOST or set WEB_TOKEN), and
+   any other "the comment says X" load-bearing claim in app.ts/interlock.ts.
+   Cheap, and this repo has been burned by stale prose twice.
 **Bindings:** Deviations 39d-3 (a)-(i), 39d-4 (a)-(k), 39e (a)-(d).
 **Baseline at open:** 305 pass / 0 fail (1,019 expects, 36 files);
-`bun run build` 1,716,759 B byte-exact; plane 4 rows; journal HALT rows 0.
+`bun run build` 1,716,759 B byte-exact; plane 4 rows; journal HALT rows 0
+— ALL four re-measured TRUE by the 39e architect review at HEAD `932d743`
+(last-green CODE sha `4f5f8d7`; open check `git log -1 -- src`).
 **Flags:** anti-vacuity = throwaway worktree at the 39e code sha with
 node_modules + `.env` symlinked, FINAL test files, report the broken-state
 count at the FINAL tree, probe `CREATED_KEYS` derived from what the probe
