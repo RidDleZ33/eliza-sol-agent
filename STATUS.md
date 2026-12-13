@@ -556,10 +556,23 @@ keypair in the launcher env, honest).
 new byte-exact baseline; anti-vacuity BOTH halves re-measured with the FINAL
 test files, **0/8 pre-fix vs 8/8 phase**; deploy-proof quartet at
 **23:46:27** causal; operator plane re-measured at exactly **4 rows** after
-FOUR measured leak events; live desk **PID
-20469** PAPER/DARK, never restarted by this phase). The operative
-NEXT-PROMPT is **39e** at the foot of this file, GATED on an architect
-review of 39d-4. The section below is this phase's OPENING record, kept
+FOUR measured leak events / **14 rows** (2+2+10, clarified at review); live
+desk **PID 20469** PAPER/DARK, never restarted by this phase). **39d-4
+architect review PASSED 2026-12-13** — 296/0 (951, 35) + 1,715,414 B
+re-measured; expect-BALANCING verified independently (818−83+88+128=951,
+standalone file counts 88 and 128); anti-vacuity import-RED re-run + a
+RE-DERIVED 5-RED probe 0/5 pre-fix → 5/5 phase; rpc_url credential proven
+absent from the entire live summary (0 `alch_` hits); boot identity + 13 hot
+keys + PID/pidfile verified. Review CORRECTED three claims in the ledger:
+the (e) "XMLHttpRequest" gap was INVENTED and hid the real one (**`/ui`
+itself 401s once a WEB_TOKEN exists — operator lockout; Hono ordering
+probed with this repo's own copy** → 39e item 2a), the leak count was
+events-vs-rows, and the recurring "STATUS.md was CRLF" belief is FALSE
+(every blob = 0 CR; repo is uniformly LF; autocrlf unset; the belief came
+from a tool escaping \r\n in its own error text — the review injected 4 CR
+bytes doing exactly that and stripped them, live demonstration). The
+operative NEXT-PROMPT is **39e** at the foot of this file. The section below
+is this phase's OPENING record, kept
 verbatim for provenance — every "re-measure at open" instruction in it is
 answered by the close entry under ## Last verified green. The opening record
 follows below, exactly as this phase was handed it:
@@ -1306,8 +1319,11 @@ ConfigService cache is hot)
   a token WRITE adopts the typed value for the NEXT request (no 401
   round-trip); and the twice-typed write confirm that Deviation 39d-3 (i)
   deferred to this phase shipped as an ATOMIC pre-POST abort. Pinned by
-  `tests/hot-config-39d4.test.ts`. Known gap: the AI-streaming path uses
-  XMLHttpRequest and is OUTSIDE the wrapper — Deviations 39d-4 (e).
+  `tests/hot-config-39d4.test.ts`. Gap class corrected AT THE 39d-4
+  REVIEW: there is no XMLHttpRequest anywhere in src/ (grep 0; the AI chat
+  call goes through deskFetch and reads res.json()) — the real uncovered
+  surface is the bare `/ui` route, which Hono's register-AFTER-use ordering
+  401s the moment a WEB_TOKEN exists (probes in the 39d-4 review entry).
 - **`/dev/restart` drops the supervisor + the log redirect (39d-3,
   measured):** it execs the PARENT's argv with `stdio:"ignore"`, so a desk
   launched as `bun --watch src/index.ts >> swarm.log.1` returns bare,
@@ -1806,11 +1822,24 @@ confirmation box for a write no client can make.
   cannot leave a half-saved wizard). Server-side semantics unchanged from
   39d-3: blank = keep current, tail-only echo, and the lockout rule intact
   (env owns the token until a write lands).
-  (e) **One UI fetch surface is deliberately OUTSIDE the wrapper:** the
-  AI-streaming path uses `XMLHttpRequest`, which a `fetch` wrapper cannot
-  serve. It 401s the moment a `WEB_TOKEN` exists. Recorded as a KNOWN GAP
-  rather than silently counted as covered. Honest fix (a token-adding
-  open/send patch, or migrate it to fetch) is a phase of its own.
+  (e) **A recorded KNOWN GAP that named the wrong surface — corrected at
+  the 39d-4 review, and the correction is MORE serious than the claim.**
+  The close said the AI path "uses XMLHttpRequest, outside the wrapper."
+  Measured on this very tree: ZERO `XMLHttpRequest` in src/ (and none ever
+  existed at `3e319d4` — the phase's own premise, inherited from the 39d-4
+  prompt's stale sentence, was invented); `/ai/chat` goes through
+  `deskFetch` and consumes `res.json()` — COVERED. What IS outside the
+  wrapper is the page itself: the auth middleware skips only `/ui/`
+  (with slash) while the dashboard is served at `/ui` (no slash), and
+  `app.use("*")` registered at app.ts:79 AFTER the routes still guards
+  them — proven empirically against this repo's own Hono:
+  `/ui -> 401`, `/ui/app.js -> 200`, `/setup/summary -> 401`. Setting a
+  WEB_TOKEN therefore locks the OPERATOR OUT OF THE ONLY BROWSER ON THE
+  BOX — the exact lockout the lockout-RULE was written to prevent. The
+  shipped 39d-4 fixture even asserts "open pre-write … clear restores
+  open" but never GETs `/ui` with a token set. Fix in 39e item 2a (skip
+  the exact `/ui` HTML route like `/ui/`, or serve the shell open and
+  gate only the data routes) + pin `/ui` 200-with-token in a fixture.
   (f) **Four self-inflicted defects, recorded because three are the SAME
   mistake and one is the 39a class this ledger bans:** (1) TWICE a patch
   script called its `once()` helper without assigning the result back, so
@@ -1875,8 +1904,17 @@ confirmation box for a write no client can make.
   re-measuring the whole file for duplicate keys: **NONE** (5,497 B, 2-line
   comment-only diff). Two rules to carry: **grep for a key BEFORE adding an env
   row** (the same enumerate-every-authority lesson as 39d-3's flagSeed), and
-  **treat `.env.example` as LF while STATUS.md was CRLF for 39d-3** — line
-  endings are per-file, verify bytes before anchoring.
+  **measure a file's line endings before anchoring** — and the review
+  STRIKES the "STATUS.md was CRLF for 39d-3" clause: it was false
+  (`git show cb59ade:STATUS.md` = **0 CRLF**; every blob of this file,
+  `99eee67`/`3e319d4`/`5e2eea2`/HEAD, = 0 CRLF; `core.autocrlf` unset;
+  no `.gitattributes`; ZERO tracked files contain a CR byte). Line
+  endings are not even per-file here — THIS repo is uniformly LF. The
+  recurring "CRLF" belief was a transport artifact (a tool escaping
+  `\r\n` inside its own error message, quoted into prose three times
+  across three phases). Standing convention now: edit with the
+  tool-default LF, anchor on single lines when possible, and treat any
+  line-ending claim as false until `od`/blob-bytes prove otherwise.
   (k) **…and the same trap on the OTHER end of a patch: a newline-SENSITIVE
   post-write verifier produces FALSE failures on a hard-wrapped file.** Three
   times in this close a patch had landed correctly and my own verification then
@@ -3784,9 +3822,10 @@ BEFORE this phase's close regenerates the next NEXT-PROMPT (completed
 phases get reviewed before the next prompt goes operative).
 ```
 
-## NEXT-PROMPT — 39e (OPERATIVE at the 39d-4 close 2026-12-12 — **GATED: do
-not start before the 39d-4 architect review PASSES**; regenerate this block
-at close from the knobs that are actually DEAD at that time)
+## NEXT-PROMPT — 39e (OPERATIVE — 39d-4 CLOSED green 2026-12-12 + architect
+review **PASSED 2026-12-13**, amended WITH the review's corrections: item 2a
+adds the /ui lockout fix + fixture; regenerate this block at close from the
+knobs that are actually DEAD at that time)
 
 ```
 CONTEXT: eliza-sol-agent, Bun repo at /home/user/eliza-sol-agent, branch
@@ -3839,9 +3878,15 @@ MEASURED (trust, re-verify cheaply):
   set on this box, so the button relaunches BARE and unwatched and the
   operator's log redirect dies (it killed the ledger's PID 13049). Introducing
   a command file is a product decision, not a drive-by.
-- The AI-streaming fetch path uses XMLHttpRequest, OUTSIDE the 39d-4 auth
-  wrapper (Deviations 39d-4 (e)): it 401s the moment a WEB_TOKEN exists. If
-  this phase touches the UI's auth surface, close it or say plainly why not.
+- **CORRECTED at the 39d-4 review (the XMLHttp premise was false):** there
+  is NO XMLHttpRequest anywhere in src/. The REAL auth-surface gap is the
+  bare `/ui` dashboard route: the middleware skips only `/ui/` and Hono
+  ordering (measured with this repo's own Hono) 401s `/ui` the moment a
+  WEB_TOKEN exists — operator lockout. 39e item 2a closes it: make `/ui`
+  itself auth-exempt (the HTML shell holds no secrets once rpc_url is
+  masked) and pin `/ui` 200-with-token; `/setup/connection` stays
+  reachable without a header (chicken-and-egg for adopting the first
+  token).
 - risk.ts reads knobs through env getters today (`:109/113/121` are per-check
   reads) — moving a value to the plane means moving the READER to
   ConfigService, and enumerating EVERY existing authority for that value
@@ -3856,6 +3901,14 @@ DO (one phase, nothing more):
    with a one-line reason. If it joins the plane, follow the 39d-3/39d-4
    seeding discipline EXACTLY — seed from the env snapshot / the engine's own
    default so boot is byte-identical.
+2a. **/ui LOCKOUT FIX (from the 39d-4 review; the (e)-gap re-scoped):**
+   make the dashboard shell reachable once a WEB_TOKEN exists — exempt the
+   exact `/ui` HTML route like `/ui/` already is (or gate only data
+   routes), keep `/setup/connection` header-free-reachable so the first
+   token can still be adopted, and pin in a fixture: with a token set,
+   GET `/ui` == 200, GET `/setup/summary` 401s without the header and
+   200s with it, GET `/` still redirects. The shipped 39d-4 e2e fixture
+   never GETs `/ui` — that is how the lockout shipped green.
 2. Pin each with a fixture that drives the SHIPPED reader (never a copy), and
    re-measure that a fresh boot's risk posture is IDENTICAL to today's under
    the operator's .env. Anti-vacuity: worktree at the PREVIOUS close's sha,
@@ -3872,6 +3925,90 @@ NOT scope: settings.db retirement (wallet key STAYS, 39d-3 verdict); tape
 knobs; MAX_TRADE_SIZE_SOL (already web-wired); the 39c observability half;
 40a's unification; do NOT re-baseline the build without accounting the bytes.
 ```
+
+## 39d-4 architect review (2026-12-13, post-close; 5e2eea2 + 80f4b90 audited)
+
+**Verdict: PASS** — the phase shipped everything its prompt demanded and
+nothing is broken, but the review found the close contained **three factual
+errors** (one premise INVENTED, one count WRONG, one belief re-created from
+transport artifacts) — all corrected in place, no src change required.
+- **Step 1 — diff vs Decisions:** src commit `5e2eea2` (11 files,
+  +1240/−238) + honest ledger-only `80f4b90`; `git log -1 -- src` ==
+  `5e2eea2` verified; tree clean; reflog own-chain; stash still the
+  `f04a6af` relic; secrets grep `3e319d4..80f4b90` = 0. Locked plane-wins
+  precedence intact; 38c scoping untouched; the maskRpcUrl display decision
+  (deviation (a)) is **RATIFIED by this review**: tail-only
+  credential-shape masking + the `rpc_url_masked` honesty flag +
+  empty-prefill rule is the right call — self-hosted URLs stay raw, hosts
+  stay readable, the lossy-write-back trap is closed. Item ordering
+  deviation (39e before 39c) **ratified**: finishing "no operator edit
+  needs .env" IS the locked Decisions scope; 39c is a new surface and
+  stays unqueued.
+- **Step 2 — ledger vs code:** `bun test` **296/0 (951, 35)** re-measured;
+  the expect-BALANCING verified independently:
+  `config-reconciler-39d3.test.ts` standalone = **88**, `hot-config-39d4.
+  test.ts` standalone = **18/128**, and `818−83+88+128 = 951` EXACTLY; only
+  the NEW test file touched tests/ (no pre-existing assertion edited —
+  true). `bun run build` **1,715,414 B byte-exact** == NEW BASELINE.
+  `.env.example` 5,497 B, **0 duplicate keys among 68** (measured, the (j)
+  footgun stays fixed); index.html 161,708 B; WALLET_MIRROR: 19 grep hits
+  in src+tests = ALL comments + the anti-zombie fixture's own needles
+  ("killed, not zombied" verified, including the non-comment-reference
+  pin). Plane = exactly 4 rows, re-measured after MY suite runs (the
+  standalone-run leak discipline holds).
+- **Step 3 — load-bearing re-measurements, all personal:**
+  1. **Anti-vacuity re-run:** worktree at `3e319d4` (+node_modules +`.env`
+     SYMLINKED per the two recorded traps) → fixture **0 pass / 1 fail /
+     1 error** — `SyntaxError: Export named 'INGEST_FLAG_KEYS' not found`
+     exactly as named. The phase's behavioral probe was NEVER COMMITTED
+     (lives only as text; both worktrees pruned — honest, recorded), so
+     this review RE-DERIVED a 5-RED probe: **0/5 at pre-fix → 5/5 on the
+     phase tree** (trio-keys / restart-posture / WALLET_MIRROR-dead /
+     wrapper-present / masked-flag-present).
+  2. **Deploy-proof causal:** newest src = app.ts **23:46:27.16**; quartet
+     (`persisted config loaded {rows:4}` + `boot mode: PAPER` +
+     `reconciler online` + `web API listening`) ALL at 23:46:27; boot
+     registrations EXACTLY [ds_boost, ds_profile, mig_edge]; hot_keys =
+     **13** (counted from the live line); desk PID 20469 == pidfile.
+  3. **Live re-probes:** `rpc_url: …v2/…no8h` + `rpc_url_masked:true` and
+     **0 occurrences of `alch_` in the whole live summary** — the 39d-3
+     review's credential leak is CLOSED on production; feed posture matches
+     `.env` 10/10 (script-diffed); `GET /ui` == disk byte-for-byte with 45
+     deskFetch (the 2 remaining bare `fetch(` are INSIDE the wrapper —
+     initial + retry). My only live write was `POST /setup/connection {}`
+     → `{saved:[]}` keep-semantics, 0 rows.
+- **Corrections the review wrote into the ledger:**
+  1. **The (e)-gap was invented and masked the REAL gap.** No
+     `XMLHttpRequest` exists in src/ at HEAD or at `3e319d4`; `/ai/chat`
+     is deskFetch + `res.json()` (covered). The actual uncovered surface:
+     middleware skip-prefix is `/ui/` but the dashboard is `/ui`, and Hono
+     guards routes registered before a later `app.use("*")` — proven with
+     THIS repo's Hono: `/ui -> 401`, `/ui/app.js -> 200` once a token
+     exists. **Setting a WEB_TOKEN today locks the operator out of the
+     only browser on the box.** The 39d-4 fixture's e2e never GETs `/ui`
+     with a token — the test gap that let it ship green. 39e item 2a now
+     owns the fix + the pin. (Harmless while WEB_TOKEN is unset, which is
+     why no live probe ever hit it.)
+  2. **Leak arithmetic:** the close says "FOUR leak events" and its own
+     enumeration is FOUR EVENTS / **14 ROWS** (2+2+10); the 39e prompt's
+     follow-up wording "leaked THREE times" matches neither — count events
+     AND rows, and the final measurement (4 rows, verified twice) is what
+     matters.
+  3. **The CRLF belief, killed with evidence:** every STATUS.md blob ever
+     committed = 0 CRLF; zero tracked files contain CR; autocrlf unset; no
+     gitattributes. The "it was CRLF for 39d-3" line came from a TOOL
+     ERROR MESSAGE escaping `\r\n` — quoted into prose three phases in a
+     row. Repo-wide convention: LF, full stop; anchor patches on single
+     lines; verify endings by bytes before believing any prose.
+- **Probe-loss note:** the behavioral probes (phase's RED1–RED9 and this
+  review's 5-RED) live only as text; re-derivation is cheap (one test per
+  shipped-then-absent surface) and this review just proved that.
+- **Ops facts at review time (39e re-measures at open):** supervisor **PID
+  20469** == pidfile, tape 51/53, live handle `swarm.log.1` at repo ROOT
+  (the prompt's fd evidence is correct — `logs/swarm.NN.log` is separate);
+  desk PAPER/DARK; plane 4 rows; WEB_TOKEN unset (which is the ONLY reason
+  the /ui lockout is latent today); LLM endpoints unreachable from inside
+  this container (do not chase /setup/model/test passed:false internally).
 
 ## What 39d-4 did NOT touch (recorded so the next session does not guess)
 - **39c (observability: dashboard DEFER reasons, matching state) is still
