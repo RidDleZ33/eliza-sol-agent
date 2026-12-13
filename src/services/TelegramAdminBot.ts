@@ -489,7 +489,11 @@ export class TelegramAdminBot {
             `• Max Trade Size: ${configService.getNumber("MAX_TRADE_SIZE_SOL")} SOL\n` +
             `• Slippage: ${configService.getNumber("SLIPPAGE_BPS")} bps\n` +
             `• Jito Tip: ${configService.getNumber("JITO_TIP_LAMPORTS")} lamports\n` +
-            `• Max Positions: ${configService.getNumber("MAX_CONCURRENT_POSITIONS")}`
+            `• Max Positions: ${configService.getNumber("MAX_CONCURRENT_POSITIONS")}\n` +
+            // 39e item 1: the two caps joined the plane — display them
+            // from the plane (plain RISK keys, not secrets).
+            `• Max Deployed: ${configService.getNumber("MAX_DEPLOYED_SOL")} SOL\n` +
+            `• Max Daily Loss: ${configService.getNumber("MAX_DAILY_LOSS_SOL")} SOL`
           );
           return;
         }

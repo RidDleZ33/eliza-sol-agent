@@ -575,6 +575,19 @@
                     <label>Max Trade Size (SOL)</label>
                     <input type="number" id="settings-max_trade_size_sol" step="0.01" placeholder="1.0">
                 </div>
+                <!-- 39e item 1: the 39a (b)-rows finally get web inputs.
+                     These write plane keys via the /settings repoint;
+                     risk.ts re-reads the cache per buy (HOT). -->
+                <div class="field">
+                    <label>Max Deployed (SOL)</label>
+                    <input type="number" id="settings-max_deployed_sol" step="0.1" placeholder="2">
+                    <span style="font-size:0.8em;color:#888;">Cap on total SOL across open positions</span>
+                </div>
+                <div class="field">
+                    <label>Max Daily Loss (SOL)</label>
+                    <input type="number" id="settings-max_daily_loss_sol" step="0.1" placeholder="0.5">
+                    <span style="font-size:0.8em;color:#888;">Session realized PnL halt threshold</span>
+                </div>
                 <div class="field">
                     <label>Default Take Profit (%)</label>
                     <input type="number" id="settings-default_tp_pct" step="1" placeholder="30">
@@ -2254,6 +2267,8 @@
                     document.getElementById('settings-llm_api_key-status').textContent = s.llm_api_key === 'set' ? '(API key is set)' : '(no API key set)';
                     document.getElementById('settings-virtual_wallet_sol').value = s.virtual_wallet_sol != null ? s.virtual_wallet_sol : '';
                     document.getElementById('settings-max_trade_size_sol').value = s.max_trade_size_sol != null ? s.max_trade_size_sol : '';
+                    document.getElementById('settings-max_deployed_sol').value = s.max_deployed_sol != null ? s.max_deployed_sol : '';
+                    document.getElementById('settings-max_daily_loss_sol').value = s.max_daily_loss_sol != null ? s.max_daily_loss_sol : '';
                     document.getElementById('settings-default_tp_pct').value = s.default_tp_pct != null ? s.default_tp_pct : '';
                     document.getElementById('settings-default_stop_pct').value = s.default_stop_pct != null ? s.default_stop_pct : '';
                     document.getElementById('settings-default_clock_sec').value = s.default_clock_sec != null ? s.default_clock_sec : '';
@@ -2272,6 +2287,8 @@
                     llm_model: document.getElementById('settings-llm_model').value,
                     virtual_wallet_sol: document.getElementById('settings-virtual_wallet_sol').value,
                     max_trade_size_sol: document.getElementById('settings-max_trade_size_sol').value,
+                    max_deployed_sol: document.getElementById('settings-max_deployed_sol').value,
+                    max_daily_loss_sol: document.getElementById('settings-max_daily_loss_sol').value,
                     default_tp_pct: document.getElementById('settings-default_tp_pct').value,
                     default_stop_pct: document.getElementById('settings-default_stop_pct').value,
                     default_clock_sec: document.getElementById('settings-default_clock_sec').value,
@@ -2384,7 +2401,9 @@
             document.getElementById('setup-runmode').innerHTML =
                 '<table>' +
                 '<tr><td>Execution</td><td>' + (rm.dry_run ? 'PAPER (dry run)' : '<b>LIVE</b>') + ' — use the header pill to switch (no restart)</td></tr>' +
-                '<tr><td>Kill switch</td><td>' + (rm.kill_switch ? '<b>ON — buys halted</b>' : 'off') + restartBadgeHtml(false) + '</td></tr>' +
+                '<tr><td>Kill switch</td><td><label style="cursor:pointer;"><input type="checkbox" id="setup-kill-toggle" ' + (rm.kill_switch ? 'checked' : '') + ' onchange="toggleKillSwitch(this.checked)">' +
+                (rm.kill_switch ? '<b>ON — buys halted</b>' : 'off') + '</label>' + restartBadgeHtml(rm.restart_notes && rm.restart_notes.kill_switch) +
+                ' <span id="setup-kill-msg" style="font-size:0.8em;color:#888;"></span></td></tr>' +
                 '<tr><td>Recipes (live toggle)</td><td><label style="cursor:pointer;"><input type="checkbox" id="setup-recipes-toggle" ' + (rm.recipes_enabled ? 'checked' : '') + ' onchange="toggleRecipes(this.checked)">' +
                 (rm.recipes_enabled ? 'ON — matcher follows' : 'OFF — matcher dark') + '</label>' + restartBadgeHtml(rm.restart_notes && rm.restart_notes.recipes_enabled) +
                 ' <span id="setup-recipes-msg" style="font-size:0.8em;color:#888;"></span></td></tr>' +
@@ -2410,6 +2429,32 @@
                 const data = await res.json();
                 if (!data.ok) throw new Error(data.error || 'save failed');
                 if (msg) msg.textContent = 'flipped live (hot — 38c boot scoping applies)';
+                loadSetup();
+            } catch (e) {
+                if (msg) msg.textContent = 'failed: ' + e.message;
+                loadSetup();
+            }
+        }
+
+        // 39e item 1: the kill switch gets the recipes row's hot-toggle
+        // treatment — the checkbox writes KILL_SWITCH through the shipped
+        // /settings repoint; risk.ts re-reads the plane cache per
+        // checkBuyRisk, so the halt (and the release) lands on the NEXT
+        // buy with no restart. Env KILL_SWITCH=1 stays a fail-safe OR
+        // (39d-1): unchecking here cannot out-vote an env trip — by
+        // design, an emergency stop at the process level outranks the UI.
+        async function toggleKillSwitch(on) {
+            const msg = document.getElementById('setup-kill-msg');
+            if (msg) msg.textContent = 'saving…';
+            try {
+                const res = await deskFetch('/settings', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ kill_switch: on ? 'true' : 'false' })
+                });
+                const data = await res.json();
+                if (!data.ok) throw new Error(data.error || 'save failed');
+                if (msg) msg.textContent = on ? 'ON — buys halted (hot)' : 'off — buys resume (hot)';
                 loadSetup();
             } catch (e) {
                 if (msg) msg.textContent = 'failed: ' + e.message;

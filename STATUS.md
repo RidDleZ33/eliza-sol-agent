@@ -8,6 +8,62 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
 `RECORDER_SCHEMA.MD`.
 
 ## Last verified green
+- **39e close (2026-12-13), last-green CODE sha = this commit** (code +
+  STATUS.md ride together; the open check at the next session is
+  `git log -1 -- src` == the sha this entry is pushed with).
+  `bun test` **305 pass / 0 fail** (**1,019** expects, **36** files, ~3.1s),
+  re-measured on the FINAL tree after the last src edit. Baseline (39d-4)
+  296/0 (951, 35); delta = **+9 tests / +68 expects / +1 file** — exactly
+  `tests/risk-knobs-39e.test.ts` standalone (9 pass / 68 expects,
+  measured); no pre-existing assertion was edited except the 39d-4
+  44→45 `deskFetch` count bump (the kill-switch toggle is the 45th wrapped
+  site; the pin IS the contract). `bun run build` **1,716,759 B = 1.72 MB —
+  NEW BASELINE** (was 1,715,414; **+1,345 B** = the 2 descriptors + union
+  lines + 2 zod cases + 2 risk readers + 3 repoint entries + the
+  SETTINGS_REPOINT export + 2 /desk fields + the middleware exemption block
+  + killSwitchOn import/read + 2 tg display lines + index.html inputs/
+  toggle; comments are stripped by the bundler, so the delta is code-only).
+  **Anti-vacuity (FINAL files; throwaway worktree `/tmp/av39e` at `5e2eea2`,
+  node_modules + `.env` symlinked, worktree-own `.eliza/`):** the shipped
+  fixture is **import-level RED — 0 pass / 1 fail — `SyntaxError: Export
+  named 'SETTINGS_REPOINT' not found`**. The behavioral probe (6 tests, one
+  per shipped-then-absent surface, never committed): **6 pass / 6 fail
+  pre-fix → 0 pass / 6 fail on the phase tree** — every RED assertion
+  flipped: RED1 the caps are not plane keys (get throws, fresh plane
+  throws); RED2 set() rejects them so no plane write could move
+  checkBuyRisk; RED3 POST /settings kill_switch 400s unrecognized; RED4
+  /desk ships no cap fields; RED5 POST /setup/connection 401s once a token
+  exists (the measured adoption-path lockout); RED6 the middleware carries
+  no explicit /ui or /setup/connection exemption. The 45-site bump also went
+  RED pre-fix (39d-4 fixture 17 pass / 1 fail in the worktree) — the count
+  bump is itself anti-vacuity. Worktree pruned at close.
+  **Deploy-proof (final tree):** newest src = `src/services/TelegramAdminBot.ts`
+  **20:03:55.289**, and the quartet (`persisted config loaded {rows:4}` +
+  `boot mode: PAPER` + `reconciler online (13 hot keys)` + `web API
+  listening 0.0.0.0:3000`) printed at **20:03:55**, `boot_at_ms`
+  **20:03:55.399** ≥ every src edit — causal; `bun --watch` re-exec'd on the
+  content. Boot registrations UNCHANGED `[ds_boost, ds_profile, mig_edge]`;
+  hot_keys still **13** (the three knobs are per-request, deliberately NOT
+  hot-registered). **Boot risk posture identical, proven live:** `GET /desk`
+  on the running desk returns `max_trade 0.07 / max_deployed 2 /
+  max_daily_loss 0.5` — exactly the env values, because no new plane rows
+  exist and the descriptors seed from the env getters (the 39d-3 (a)
+  discipline applied to money knobs). `GET /ui` == disk byte-identical with
+  45 `deskFetch` sites; live `GET /ui` 200, `/setup/summary` 200 (no token
+  set on this box). **Operator dbs:** plane holds EXACTLY the 4 baseline
+  rows, re-measured after cleanup — two leak events caught by the
+  post-run re-measure rule: (1) my fixture's FIRST afterAll deleted rows
+  then cache-restored via set(), which RE-PERSISTS (6 rows: MAX_* back at
+  env values) — ordering fixed (set first, delete last) and documented in
+  the fixture; (2) the throwaway probe's CREATED_KEYS predated the new keys
+  and leaked one MAX_DEPLOYED_SOL row in the main tree — deleted. The
+  daily-loss halt path fires the shipped audit journal: 7 fixture rows
+  accumulated before cleanup existed, then the fixture grew an exact-
+  signature journal DELETE (measured: 8→0 after a run). trade_journal is
+  append-only audit; a fixture that FIRES an auditing engine path must
+  delete what it journaled — new standing rule. settings.db / recipes.db
+  untouched; 0 secrets in the diff (grepped); CR count 0 on all seven
+  touched files (the repo is uniformly LF — measured again this close).
 - **39d-4 close (2026-12-12), last-green CODE sha `5e2eea2`** (the phase
   commit; code + STATUS.md rode it together, so the ritual's "clean tree"
   at open held and drift was impossible). **Pinned to src-touching history
@@ -115,8 +171,9 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
   row (line 45) stays, and a fixture pins its inertness (EnvSchema is a
   plain `z.object`, so an unknown key is stripped, not rejected; deleting an
   operator's line is an operator act).
-- **39d-3 close (2026-12-11), last-green CODE sha `cb59ade` — the newest
-  src-touching commit (`git log --oneline -1 -- src` is the check at open).
+- **39d-3 close (2026-12-11), last-green CODE sha `cb59ade` (newest
+  src-touching at its time; superseded by 39d-4 `5e2eea2` and 39e — the
+  open check is ALWAYS `git log --oneline -1 -- src`, never a remembered sha).
   The ledger-only commits above it carry STATUS.md text with ZERO src
   change, so every number below holds on HEAD:** `bun test` **278 pass / 0 fail** (818 expects, 34 files,
   ~2.7s) — re-measured on the FINAL tree after the last src edit. Baseline
@@ -551,7 +608,7 @@ keypair in the launcher env, honest).
   is ever copied plane→env or env→plane, and readers that still boot from
   env carry the RESTART PENDING badge instead of a fake hot promise).
 
-## Current phase: 39d-4 — token plumbing + feed-flag parity — **CLOSED green 2026-12-12**
+## Current phase: 39e — kill-or-wire the three knobs + /ui lockout — **CLOSED green 2026-12-13**
 (suite **296 pass / 0 fail**, 951 expects, 35 files; build **1,715,414 B** =
 new byte-exact baseline; anti-vacuity BOTH halves re-measured with the FINAL
 test files, **0/8 pre-fix vs 8/8 phase**; deploy-proof quartet at
@@ -571,7 +628,9 @@ events-vs-rows, and the recurring "STATUS.md was CRLF" belief is FALSE
 (every blob = 0 CR; repo is uniformly LF; autocrlf unset; the belief came
 from a tool escaping \r\n in its own error text — the review injected 4 CR
 bytes doing exactly that and stripped them, live demonstration). The
-operative NEXT-PROMPT is **39e** at the foot of this file. The section below
+operative NEXT-PROMPT is **39f** at the foot of this file (39e CLOSED
+green 2026-12-13; its prompt stays below verbatim for the architect review
+diff). The section below
 is this phase's OPENING record, kept
 verbatim for provenance — every "re-measure at open" instruction in it is
 answered by the close entry under ## Last verified green. The opening record
@@ -1201,6 +1260,7 @@ same delay — both measure pool age at the same clock+delay moment.
 | 39d-2 | **/setup wizard + absorb + repoint** (the "organized place"): Connection (RPC / wallet pubkey / WEB_TOKEN status), Model (base URL, name, key, TEST CONNECTION probe — the user's "model endpoint for recipe/strategy/backtest help"), Wallet (pubkey + address + balance, read-only), Data feeds (GMGN/Birdeye/RugCheck keys + INGEST_* toggles), Run mode; **absorb `llm_*` out of settings.db** (idempotent boot migration — its per-request hot-read is already the right pattern — then deprecate that store); repoint the 4 DEAD /settings inputs (max_trade_size_sol, default_tp_pct, default_stop_pct, default_clock_sec — all measured zero engine-readers) onto their real ConfigService keys + whitelist POST /settings (carries 39b-2); orphan-key decisions asked per-key (carries 39b-5); `INGESTION_INTERVAL_MS` split-brain unified (carries 39b-6); honest RESTART PENDING badges where 39d-3 hasn't landed | A stranger can run the whole desk from the browser; .env is bootstrap-only |
 | 39d-3 | Hot-reload reconciler: consumers subscribe to `configUpdated` and reschedule (ingestion/alpha timers, position-check loop, watcher registration); `RECIPES_ENABLED` becomes a live-flippable UI switch (boot read already moves to the cache in 39d-1; the hot flip + watcher start/stop is here) — this is what finally deletes the `=1`/`=true` footgun's live half; one-click restart affordance; WEB_TOKEN hot-change lockout-safe story | Every value honored live; "restart required" mostly gone |
 | 39d-4 | (done, this commit — **CLOSED green 2026-12-12**: 296/0, 951 expects, 35 files; build 1,715,414 B = new baseline; anti-vacuity both halves on the final files 0/8 pre-fix vs 8/8 phase; deploy-proof 23:46:27; plane back to exactly 4 rows after 4 measured leak events; live desk PID 20469 PAPER/DARK throughout; item 2 needed a SECOND pass after a structural parity test found a hand-list survivor — Deviations 39d-4 (i)) **Finish the hot-config promise** (the last honesty gaps 39d-3 exposed, all measured at its close): (1) browser token plumbing — index.html sends ZERO Authorization headers, so a WEB_TOKEN (env OR the new plane row) 401s the whole dashboard; one auth-attaching fetch wrapper + 401 re-prompt + the twice-typed write confirm (that card's restart_required:false is already true FOR THE ENGINE since 39d-3 — it is the CLIENT that cannot carry a token); (2) feed-flag plane-key PARITY — `INGEST_MIGRATION_EDGE`/`_DEXSCREENER_BOOSTS`/`_DEXSCREENER_PROFILES` have no ConfigKey (boot-only reconciliation, no event can ever fire) while `INGEST_DEXSCREENER_TRENDING_BULLISH` has a key + hot-set membership but is absent from FEED_FLAGS; seed the three from env/registry default (Deviation 39d-3 (a)) and re-prove boot identical; (3) `/dev/restart` posture — it re-execs the PARENT's argv with stdio:ignore, dropping `--watch` and the log redirect (killed the ledger's PID 13049): launch from a fixed command file or say so plainly; (4) `WALLET_MIRROR_INTERVAL_MS` — a knob with ZERO importers behind a live-looking tg `/config` line: resurrect the service or delete the knob + the line | A token set in the browser does not lock the browser out; every feed flag is writable AND hot; no knob ships without an engine |
+| 39e | **(done, this commit — CLOSED green 2026-12-13**: 305/0, 1,019 expects, 36 files; build 1,716,759 B = new baseline; anti-vacuity import-RED 0/1 + probe 6/6 pre-fix → 0/6 phase; deploy-proof quartet 20:03:55 causal; plane restored to 4 rows after 2 measured leak events; live desk PID 20469 PAPER/DARK throughout; deviations 39e (a)-(c)) **kill-or-wire the three knobs 39a left (b)/urgent + the 2a auth surface**: MAX_DEPLOYED_SOL + MAX_DAILY_LOSS_SOL join the plane — env-seeded descriptors (boot byte-identical, live `/desk` proof), `getNumberSafe` readers HOT per `checkBuyRisk`, web inputs through the exported `SETTINGS_REPOINT`, `/desk` + Telegram display follow the engine; KILL_SWITCH got its WEB half — Run-mode toggle writes the plane key hot, `/setup/summary` now reports `killSwitchOn()` EXECUTION truth (env-trip can never render as "off"); item 2a: the auth-exempt set is EXPLICIT (`/ui` shell + `POST /setup/connection` adoption path) — the review's "pre-fix /ui 401s" premise did NOT reproduce (order luck; deviation (c)) and the measured lockout was the connection POST | The three 39a-listed knobs are web-wired with zero boot drift; a token set in the browser can always be set again from the browser |
 | 39b | **SUPERSEDED at the 39d design (2026-12-11, user product direction)** — items carried: 1 dry-run→39d-1, 3 kill-switch→39d-1, 2 repoint→39d-2, 4 boot-load→39d-1 (precedence), 5 orphans→39d-2, 6 interval→39d-2; observability half (DEFER reasons, matching state) stays as **39c** | Full control + observability from :3000 — now by design, not by accretion |
 | 40a | **Unify behind gamma** (locked decision above): `EvaluationPlan` in compiler (fact gates, beta toggle default-on, alpha ingredient on/off, conviction weights, buy_threshold, size, exits); plan-driven pipeline replaces `PENDING_ALPHA`-first state machine (`PENDING_EVAL`, beta-first, alpha conditional, gamma sole arbiter with renormalized weights); `mig_edge` watcher stops buying — feeds candidates; per-recipe weights/threshold consumed | One entry door; recipe = policy, gamma = signature |
 | 40b | Follow-through: conviction-weight + threshold param sweep wired into backtest over the now-replayable path; UI editor exposes alpha/beta toggles + weights (retire `/swarm/*` vocabulary) | Tunable per-recipe policy from :3000, verified by replay |
@@ -1218,9 +1278,9 @@ ConfigService cache is hot)
 | knob | defined | who reads it (file:line) | UI today? | verdict |
 |---|---|---|---|---|
 | MAX_TRADE_SIZE_SOL | env.ts:23 (dflt 0.5; live .env 0.07) | TradeExecutionService:700 via ConfigService (boot-seeded); risk.ts:109 getter LIVE per checkBuyRisk; AdminBot /config shows | settings `max_trade_size_sol` input → settings.db — **ZERO readers = DEAD input** | **(b)** 39b: wire the dead input to the engine (or delete it); engine truth = env + ConfigService cache |
-| MAX_DEPLOYED_SOL | env.ts:24 | risk.ts:113 getter LIVE per checkBuyRisk | none | **(b)** |
-| MAX_DAILY_LOSS_SOL | env.ts:25 | risk.ts:117 getter LIVE | none | **(b)** |
-| KILL_SWITCH | env.ts:26 | risk.ts:121 getter LIVE per checkBuyRisk | none | **(b)** urgent — a kill switch needing .env edit + restart is anti-safety (snapshot means env can never hot-flip; needs a ConfigService-backed risk check) |
+| MAX_DEPLOYED_SOL | env.ts:24 | risk.ts:113 getter LIVE per checkBuyRisk | none | **(b) → WIRED 39e**: plane key (env-seeded), settings input, `getNumberSafe` reader HOT |
+| MAX_DAILY_LOSS_SOL | env.ts:25 | risk.ts:117 getter LIVE | none | **(b) → WIRED 39e**: plane key (env-seeded), settings input, `getNumberSafe` reader HOT |
+| KILL_SWITCH | env.ts:26 | risk.ts:121 getter LIVE per checkBuyRisk | none | **(b)** urgent — a kill switch needing .env edit + restart is anti-safety (snapshot means env can never hot-flip; needs a ConfigService-backed risk check) → **engine hot 39d-1 (cache ∪ env fail-safe OR); web half 39e** (settings toggle + summary execution-truth read) |
 | SLIPPAGE_BPS | env.ts:27 (dflt 50) | TradeExecutionService:105/382/716 via ConfigService — **HOT** (per-trade cache read); Telegram /set works (post-fix) | no web input | **(b)** web surface |
 | DRY_RUN / DRY_RUN_MODE | env.ts:100 isDryRun() memoized | TES:718 `isDryRun() \|\| config DRY_RUN_MODE`; PMS:60 ConfigService only | settings `dry_run` dropdown → settings.db — **ZERO readers = DEAD input**; /swarm/status field was FAKE (FIXED this phase); AdminBot /dryrun toggles ConfigService | **(b)** 39b owns single-source: while env DRY_RUN=true the tg toggle is ONE-WAY (TES ORs the memoized env truth — can never go LIVE); the dead dropdown should become that switch |
 | POSITION_CHECK_INTERVAL_MS | env.ts:85 (.env 5000) | PMS:40 via ConfigService — read ONCE at start() → **restart-required** (setter updates cache, timer never reschedules) | no web input | **(b)** wire + document restart, or configUpdated→reschedule |
@@ -1303,6 +1363,34 @@ ConfigService cache is hot)
    dashboard DEFER-reason work per plan row.
 
 ## Open threads (parking lot — discoveries, NOT scope)
+
+### 39e close (2026-12-13)
+- **`WEB_HOST` binds `0.0.0.0` in production while the app.ts auth comment
+  claims "open on 127.0.0.1 only".** Measured: boot line says
+  `web API listening on 0.0.0.0:3000` and `.env` sets WEB_HOST. Not a
+  security problem TODAY (every non-exempt route 401s once a WEB_TOKEN
+  exists, and 39e made the exempt set explicit and minimal) but the
+  comment is false on this box — the next operator may take it at face
+  value. Comment-vs-behavior audit candidate for 39f.
+- **The 39d-4 review's premise "`/ui` itself 401s once a WEB_TOKEN exists"
+  did NOT reproduce at `5e2eea2`** — the bare `/ui` was exempt by
+  REGISTRATION ORDER (route above the middleware), not by design. 39e
+  turned the luck into a contract (explicit exempt set + behavioral pins +
+  textual middleware pin), but Hono's matchedMiddleware ordering remains a
+  standing trap for anyone who moves route registration.
+- Browser token adoption still never exercised by the OPERATOR (WEB_TOKEN
+  unset on this box): the loop is pinned end-to-end in fixtures (39d-4
+  client/server halves + 39e /ui + connection-POST halves); the first real
+  adoption is an operator act.
+- `/ui/` trailing-slash 500 ("Directories cannot be read like files") —
+  pre-existing since 39d-1, inherited, untouched.
+- LLM endpoints unreachable (ollama host down); 39d-2 honest-failure path
+  stands.
+- 39c observability half (dashboard DEFER reasons, matching state,
+  boot-scope field on `/swarm/status`) still unqueued.
+- The throwaway probe pattern keeps leaking plane rows (39d-4 twice, 39e
+  once): a probe's `CREATED_KEYS` must list the keys IT writes — and any
+  probe that touches NEW keys must re-derive the list, not copy the old one.
 
 - **The browser UI has NO auth plumbing (39d-3, measured):** `index.html`
   sends zero `Authorization` headers (grep: 0 occurrences), so the moment a
@@ -2318,6 +2406,34 @@ confirmation box for a write no client can make.
   Telegram telemetry, live for Alpha/Beta/Gamma). `bun run build` added to the
   smoke set since build externals changed.
 
+### 39e (2026-12-13)
+- **(a) My own afterAll leaked 2 plane rows on its first run — the 39d-4
+  (f) ordering class.** The cleanup DELETED the created rows, then
+  cache-restored them via `configService.set()` — and set() PERSISTS, so
+  the MAX_* rows came back (measured 6 rows; values were the env seeds, so
+  boot was neutral, but the invariant is the invariant). Fixed: restore
+  caches FIRST, delete rows LAST, then measure. The post-run re-measure
+  rule caught it within one cycle — that rule is why the leak never
+  shipped.
+- **(b) New standing rule discovered the hard way: a fixture that fires an
+  AUDITING engine path must clean its audit rows.** The daily-loss halt
+  calls `notifyDailyLossHalt` → `watchlistService.logTradeJournal` → an
+  append-only `trade_journal` BUY_FAILED/HALT row per process run (the
+  notify throttle is per-process). 7 rows accumulated across my fixture
+  runs before I noticed; the fixture now DELETEs its own rows by exact
+  signature (measured 8→0 after a run). Plane discipline was never the
+  only db discipline.
+- **(c) The 39d-4 review's item-2a premise was wrong on measurement — and
+  the real defect was bigger.** `/ui` did not 401 pre-fix (200 via
+  registration order, re-measured in-process with a token). The actual
+  lockout: `POST /setup/connection` 401s once ANY token exists — the
+  browser cannot set the first token, and with WEB_HOST=0.0.0.0 the only
+  recovery is a db poke. 39e fixed the measured defect and pinned both
+  facts; the review's premise correction is recorded in its own ledger
+  entry, unchanged.
+- **(d) build +1,345 B accounted code-only** (comments stripped by the
+  bundler); no silent re-baseline, arithmetic in the green bullet.
+
 ## 38b close review (2026-12-10, in-close audit per DEV-PROCESS v1.2)
 
 - **PASS on mechanism + decisions.** Locked "fallback death" shipped with no
@@ -2380,7 +2496,7 @@ confirmation box for a write no client can make.
 
 ## Draft NEXT-PROMPTs (starting points — the operative one is always regenerated at close)
 
-**39e — kill or wire the three knobs 39a left FAKE/urgent** (`KILL_SWITCH`,
+**39e — (CLOSED green 2026-12-13) kill or wire the three knobs 39a left FAKE/urgent** (`KILL_SWITCH`,
 `MAX_DEPLOYED_SOL`, `MAX_DAILY_LOSS_SOL`) — DRAFTED at the 39d-4 close
 2026-12-12; the OPERATIVE prompt is the fenced block at the foot of this
 file. **Do NOT start it before the 39d-4 architect review PASSES.** 39c is
@@ -3822,7 +3938,7 @@ BEFORE this phase's close regenerates the next NEXT-PROMPT (completed
 phases get reviewed before the next prompt goes operative).
 ```
 
-## NEXT-PROMPT — 39e (OPERATIVE — 39d-4 CLOSED green 2026-12-12 + architect
+## NEXT-PROMPT — 39e (CLOSED green 2026-12-13 — kept verbatim for the architect review diff; OPERATIVE at handoff was: 39d-4 CLOSED green 2026-12-12 + architect
 review **PASSED 2026-12-13**, amended WITH the review's corrections: item 2a
 adds the /ui lockout fix + fixture; regenerate this block at close from the
 knobs that are actually DEAD at that time)
@@ -4027,3 +4143,77 @@ transport artifacts) — all corrected in place, no src change required.
   produced, so it is now written down as a fact rather than a memory.
 - The operator's `.env` still carries `WALLET_MIRROR_INTERVAL_MS=20000`
   (line 45): inert by design, pinned by a fixture.
+
+## 39e close record (2026-12-13) — measured, this commit
+Items shipped (all three prompt items + the 2a sub-item):
+1. **MAX_DEPLOYED_SOL + MAX_DAILY_LOSS_SOL joined the plane.** Enumerated
+   every authority BEFORE making the plane authoritative (the 39d-3 (a)
+   lesson applied to money knobs): env zod defaults (""), env getters
+   (parseFloat, LIVE per checkBuyRisk via risk.ts wrappers), ZERO web
+   readers, ZERO plane presence. Shipped: ConfigKey + env-seeded
+   descriptors + explicit `z.coerce.number().min(0)` cases + `getNumberSafe`
+   readers (env = fail-safe fallback, never inverted) + web inputs through
+   the EXPORTED `SETTINGS_REPOINT` map + `/desk` fields + Telegram risk
+   view. Boot byte-identical: live `/desk` shows 2 / 0.5 == env, and the
+   operator plane holds no row for either key.
+2. **KILL_SWITCH web half (the 39a urgent row, web-only).** Run-mode card
+   checkbox → `toggleKillSwitch()` → `POST /settings {kill_switch}` → plane
+   key, hot through `killSwitchOn()` (39d-1's cache ∪ env OR untouched).
+   `/setup/summary` run_mode.kill_switch now reads `killSwitchOn()` — the
+   39d-1 single-source rule 39a pinned for dry_run: an env trip can never
+   render as "off" while the gate halts every buy. Env stays the
+   process-level fail-safe the UI cannot out-vote (documented in the
+   toggle's copy).
+2a. **The auth surface is now explicit, not order-dependent.** Exempt:
+   `/ui/*`, bare `/ui`, `POST /setup/connection` (the first-token adoption
+   path). Everything else gated. Pinned behaviorally (200/401 matrix with
+   a real token through the shipped setter) AND textually (the middleware
+   names both exemptions). Pre-fix the bare /ui worked by registration-order
+   luck and the connection POST 401'd — the measured lockout (deviation
+   (c)).
+2. **Fixtures drive the SHIPPED readers**: `checkBuyRisk` (the actual money
+   gate at TradeExecutionService.executeBuy:723), `killSwitchOn`,
+   `maxDeployedSol`/`maxDailyLossSol`, the `/desk` + `/settings` +
+   `/setup/summary` + `/setup/connection` routes. Structural parity derived
+   from `SETTINGS_REPOINT` (the 39d-4 export lesson, applied on day one):
+   the fixture iterates the shipped map, never a hand list.
+NOT touched: the other (b)-rows (pool_drop_pct, slippage web surface,
+max_concurrent web surface, MAX_TRENDING/MAX_TOP_TRADERS), the STALL_SEC
+schema defect, 39c observability, `/ui/` trailing-slash 500, settings.db.
+
+## NEXT-PROMPT — 39f (OPERATIVE — 39e CLOSED green 2026-12-13; start only
+after the 39e architect review PASSES)
+
+**Scope (regenerated at the 39e close from the knobs actually unwired at
+close — 39a table re-read against the 39e tree, plus what 39e measured):**
+1. **Finish the (b)-rows** — the remaining plane-keyed-but-no-web-input
+   knobs: `SLIPPAGE_BPS`, `MAX_CONCURRENT_POSITIONS`, `POOL_DROP_PCT`,
+   `MAX_TRENDING_TOKENS`, `MAX_TOP_TRADERS` (all five ARE plane keys with
+   LIVE readers today; none has a settings input) — plus **re-verify the
+   39a FAKE verdicts** (`MIN_LIQUIDITY_USD`, `MAX_TRENDING_TOKENS`/
+   `MAX_TOP_TRADERS`, `JITO_TIP_LAMPORTS`): 39d-1..39e moved MANY readers
+   onto the plane, so several 39a verdicts are stale on their face —
+   re-measure every reader, do not recall the table. One census pass, one
+   patch pass, one fixture pass (the 39d-4 discipline: enumerate every
+   authority before wiring anything).
+2. **STALL_SEC** (39a DEFECT row): undeclared in EnvSchema yet read by
+   PMS:348 — adding it to the schema CHANGES live behavior (45s fallback →
+   operator's intended 0=off). Decide + ship with an honest before/after
+   boot measurement; it is its own decision, not an audit drive-by.
+3. **Comment-vs-behavior audit**: the `127.0.0.1` auth comment vs the
+   measured `0.0.0.0` bind (open thread 39e), and any other "the comment
+   says X" load-bearing claim in app.ts/interlock.ts. Cheap, and this repo
+   has been burned by stale prose twice.
+**Bindings:** Deviations 39d-3 (a)-(i), 39d-4 (a)-(k), 39e (a)-(d).
+**Baseline at open:** 305 pass / 0 fail (1,019 expects, 36 files);
+`bun run build` 1,716,759 B byte-exact; plane 4 rows; journal HALT rows 0.
+**Flags:** anti-vacuity = throwaway worktree at the 39e code sha with
+node_modules + `.env` symlinked, FINAL test files, report the broken-state
+count at the FINAL tree, probe `CREATED_KEYS` derived from what the probe
+ACTUALLY writes; deploy-proof = quartet marker timestamped AFTER the final
+src edit (full timestamps, `find -printf '%TY-%Tm-%Td %TH:%TM:%TS'`);
+plane restored to exactly 4 rows before commit; a fixture firing an
+auditing engine path deletes its journal rows; never POST /dev/restart
+from a fixture against the live desk.
+**Close:** STATUS.md in the same commit, plane re-measured, worktrees
+pruned, secrets grepped, commit `phase-3f...`, push, stop.

@@ -121,12 +121,21 @@ export function maxTradeSizeSol(): number {
   return configService.getNumberSafe("MAX_TRADE_SIZE_SOL", getMaxTradeSizeSol());
 }
 
+/**
+ * 39e item 1 (the 39a rows (b) 39b/39d left behind): these two caps join
+ * the config plane. The readers now follow the cache (HOT — re-read every
+ * checkBuyRisk, so a UI change bites the next buy with no restart), with
+ * the env snapshot as the fail-safe fallback if the plane read fails — the
+ * exact 39d-2 maxTradeSizeSol shape. Descriptors seed from the same env
+ * getters, so a fresh plane (no row) resolves to the identical number the
+ * env-only reader returned: boot risk posture byte-identical.
+ */
 export function maxDeployedSol(): number {
-  return getMaxDeployedSol();
+  return configService.getNumberSafe("MAX_DEPLOYED_SOL", getMaxDeployedSol());
 }
 
 export function maxDailyLossSol(): number {
-  return getMaxDailyLossSol();
+  return configService.getNumberSafe("MAX_DAILY_LOSS_SOL", getMaxDailyLossSol());
 }
 
 /**

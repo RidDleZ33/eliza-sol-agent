@@ -143,11 +143,13 @@ describe("39d-4: index.html routes every API call through the auth wrapper", () 
     // The wrapper's own two raw fetches (first try + one retry) are the ONLY
     // raw fetches in the file: a new call site that bypasses the wrapper is
     // a regression this catches. Pre-fix: wrapper absent, 44 raw sites.
+    // 39e: the kill-switch toggle added a 45th wrapped call site (count is
+    // the contract — a new raw call site still fails this pin).
     const rawInBlock = block.split("await fetch(").length - 1;
     const rawTotal = html.split("await fetch(").length - 1;
     expect(rawInBlock).toBe(2);
     expect(rawTotal - rawInBlock).toBe(0);
-    expect(html.split("await deskFetch(").length - 1).toBe(44);
+    expect(html.split("await deskFetch(").length - 1).toBe(45);
     // Header contract + prompt-once guard + single retry.
     expect(block.includes('h["Authorization"] = "Bearer " + _deskAuthToken')).toBe(true);
     expect(block.includes("res.status === 401 && !_deskAuthPromptOpen")).toBe(true);

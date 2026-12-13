@@ -16,6 +16,10 @@ import {
   getSlippageBps,
   getJitoTipLamports,
   getMaxConcurrentPositions,
+  // 39e item 1: seeds for the MAX_DEPLOYED_SOL / MAX_DAILY_LOSS_SOL
+  // descriptors (env snapshot = the fresh-plane default).
+  getMaxDeployedSol,
+  getMaxDailyLossSol,
   getTakeProfitPct,
   getStopLossPct,
   getTrailingStopPct,
@@ -57,6 +61,12 @@ export type ConfigKey =
   | "SLIPPAGE_BPS"
   | "JITO_TIP_LAMPORTS"
   | "MAX_CONCURRENT_POSITIONS"
+  // 39e item 1 (the 39a rows (b) 39b/39d left behind): MAX_DEPLOYED_SOL and
+  // MAX_DAILY_LOSS_SOL join the plane — live readers in risk.ts, web-wired
+  // via the /settings repoint, seeded from the env snapshot so boot is
+  // byte-identical (39d-3 (a) discipline).
+  | "MAX_DEPLOYED_SOL"
+  | "MAX_DAILY_LOSS_SOL"
   | "DRY_RUN_MODE"
   | "TAKE_PROFIT_PCT"
   | "STOP_LOSS_PCT"
@@ -248,6 +258,26 @@ const DEFAULT_CONFIG: ConfigEntry[] = [
     description: "Maximum number of open positions at once",
     defaultValue: String(getMaxConcurrentPositions()),
     validate: (v) => !isNaN(parseInt(v)) && parseInt(v) > 0 && parseInt(v) <= 20
+  },
+  // 39e item 1: env-seeded (String(getter)) like every other numeric — the
+  // fresh-plane default EQUALS the env value under the operator's .env, so
+  // promoting these to plane authority changed NOTHING at boot (39d-3 (a):
+  // enumerate every existing authority first; no plane-invented opinion).
+  {
+    key: "MAX_DEPLOYED_SOL",
+    value: "",
+    category: "RISK",
+    description: "Maximum total SOL deployed across open positions",
+    defaultValue: String(getMaxDeployedSol()),
+    validate: (v) => !isNaN(parseFloat(v)) && parseFloat(v) >= 0
+  },
+  {
+    key: "MAX_DAILY_LOSS_SOL",
+    value: "",
+    category: "RISK",
+    description: "Session realized-PnL halt threshold (SOL)",
+    defaultValue: String(getMaxDailyLossSol()),
+    validate: (v) => !isNaN(parseFloat(v)) && parseFloat(v) >= 0
   },
   {
     key: "DRY_RUN_MODE",
@@ -946,6 +976,11 @@ export class ConfigService {
         return z.coerce.number().int().min(0);
       case "MAX_CONCURRENT_POSITIONS":
         return z.coerce.number().int().min(1).max(20);
+      // 39e item 1: explicit despite the z.string() fallthrough — the
+      // numeric caps deserve the coercion + floor, not a free-form string.
+      case "MAX_DEPLOYED_SOL":
+      case "MAX_DAILY_LOSS_SOL":
+        return z.coerce.number().min(0);
       case "DRY_RUN_MODE":
         return z.enum(["true", "false"]);
       case "RECIPES_ENABLED":

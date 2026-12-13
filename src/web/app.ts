@@ -12,9 +12,13 @@ import { aggregateBook } from "../services/TradeBookService.ts";
 import { watchlistService } from "../services/WatchlistService.ts";
 import { getHouseSolBalance, getHouseKeypair } from "../utils/wallet.ts";
 import { tradeExecutionService } from "../services/TradeExecutionService.ts";
+// 39e: /swarm/status kill_switch mirrors the SHIPPED gate (killSwitchOn =
+// plane cache OR env fail-safe), the 39d-1 single-source rule 39a pinned
+// for dry_run — the UI must never show "off" while the gate halts buys.
+import { killSwitchOn } from "../execution/risk.ts";
 // 39d-1: isDryRun() no longer read here — the desk/status routes mirror
 // tradeExecutionService.paperMode() (persisted cache is the single source).
-import { getMaxTradeSizeSol } from "../utils/env.ts";
+import { getMaxTradeSizeSol, getMaxDeployedSol, getMaxDailyLossSol } from "../utils/env.ts";
 import { configService } from "../services/ConfigService.ts";
 import { loadRecipeById } from "../recipes/db.ts";
 import { cuRouter } from "./cu.ts";
@@ -79,8 +83,18 @@ app.get("/ui/*", async (c) => {
 app.use("*", (c, next) => {
   const webToken = configService.effectiveWebToken();
   if (webToken) {
-    // Skip auth for static UI files
-    if (c.req.path.startsWith("/ui/")) {
+    // 39e item 2a: the auth-exempt set is EXPLICIT, not registration-order
+    // luck. (a) The static subtree /ui/* and the bare /ui dashboard shell
+    // — the HTML holds no secrets since rpc_url got masked (39d-4), and
+    // pre-fix /ui escaped auth only because its route is registered above
+    // this middleware. (b) POST /setup/connection — the adoption path for
+    // the FIRST token: requiring the token to set the token is a
+    // chicken-and-egg lockout (measured pre-fix: 401 without header).
+    // Everything else stays gated.
+    if (c.req.path.startsWith("/ui/") || c.req.path === "/ui") {
+      return next();
+    }
+    if (c.req.path === "/setup/connection") {
       return next();
     }
     const auth = c.req.header("Authorization");
@@ -869,7 +883,7 @@ app.get("/book", async (c) => {
 //   secret OPENAI_API_KEY; masked on every read surface.
 const SETTINGS_DB_KEYS = ["virtual_wallet_sol", "rebuy_cooldown_sec"];
 // settings.db input → engine plane key (repoint map, 39a table A/C)
-const SETTINGS_REPOINT: Record<string, string> = {
+export const SETTINGS_REPOINT: Record<string, string> = {
   max_trade_size_sol: "MAX_TRADE_SIZE_SOL",
   default_tp_pct: "TAKE_PROFIT_PCT",
   default_stop_pct: "STOP_LOSS_PCT",
@@ -882,6 +896,11 @@ const SETTINGS_REPOINT: Record<string, string> = {
   // the ConfigReconciler consumes the change event and flips the matcher
   // through the shipped 38c-scoped seams. GET shows the engine value.
   recipes_enabled: "RECIPES_ENABLED",
+  // 39e item 1: the 39a (b)-rows 39b/39d left behind. risk.ts re-reads the
+  // cache per checkBuyRisk, so all three are HOT — no restart badge needed.
+  max_deployed_sol: "MAX_DEPLOYED_SOL",
+  max_daily_loss_sol: "MAX_DAILY_LOSS_SOL",
+  kill_switch: "KILL_SWITCH",
 };
 const SETTINGS_SECRET_KEYS: Record<string, string> = {
   llm_api_key: "OPENAI_API_KEY",
@@ -1200,7 +1219,9 @@ app.get("/setup/summary", async (c) => {
       },
       run_mode: {
         dry_run: dryRun,
-        kill_switch: configService.getBooleanSafe("KILL_SWITCH", false),
+        // 39e: execution truth, not the cache alone — an env trip keeps
+        // the card honest (fail-safe OR stays visible where it lives).
+        kill_switch: killSwitchOn(),
         recipes_enabled: configService.getBooleanSafe("RECIPES_ENABLED", false),
         matching: recipesEvaluator.isMatching(),
         // 39d-3: the honest scope of the running matcher — "auto_start"
@@ -1643,7 +1664,12 @@ app.get("/desk", async (c) => {
         mode: walletMode,
         // 39d-1: header mode pill + LIVE-confirm inputs, all engine-sourced
         address: walletAddress,
-        max_trade_size_sol: getMaxTradeSizeSol(),
+        max_trade_size_sol: configService.getNumberSafe("MAX_TRADE_SIZE_SOL", getMaxTradeSizeSol()),
+        // 39e item 1: effective caps the risk gate actually enforces
+        // (plane cache, env fail-safe) — the desk strip can no longer
+        // disagree with checkBuyRisk the way the 39a table recorded.
+        max_deployed_sol: configService.getNumberSafe("MAX_DEPLOYED_SOL", getMaxDeployedSol()),
+        max_daily_loss_sol: configService.getNumberSafe("MAX_DAILY_LOSS_SOL", getMaxDailyLossSol()),
         // 39d-3: effective URL (plane wins, env fallback) — /desk shows
         // the endpoint the engine is actually calling.
         rpc_host: (() => {
