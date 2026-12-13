@@ -4216,4 +4216,4 @@ plane restored to exactly 4 rows before commit; a fixture firing an
 auditing engine path deletes its journal rows; never POST /dev/restart
 from a fixture against the live desk.
 **Close:** STATUS.md in the same commit, plane re-measured, worktrees
-pruned, secrets grepped, commit `phase-3f...`, push, stop.
+pruned, secrets grepped, commit `phase-39f: ...`, push, stop.
