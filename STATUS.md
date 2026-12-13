@@ -8,6 +8,105 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
 `RECORDER_SCHEMA.MD`.
 
 ## Last verified green
+- **39d-4 close (2026-12-12), last-green CODE sha = THIS commit.** The
+  ritual's "clean tree" at open means no drift: STATUS.md rides the same
+  commit as the code, so `git log -1 -- src` == `git log -1` here (39d-3's
+  stack of ledger-only commits on top of `cb59ade` is what produced two
+  sessions of sha confusion; do not reproduce it).
+  `bun test` **296 pass / 0 fail** (**951** expects, **35** files, ~5.9s),
+  re-measured on the FINAL tree after the last src edit. Baseline (39d-3)
+  278/0 (818, 34); delta = **+18 tests / +133 expects / +1 file**, and it
+  balances to the expect: in a clean worktree at `3e319d4` with `.env`
+  symlinked, `tests/config-reconciler-39d3.test.ts` measured **83** expects
+  pre-fix and **88** on the final tree (its honesty loop iterates the
+  summary's ingests map, which grew 5→10 rows), and
+  `tests/hot-config-39d4.test.ts` = **18 tests / 128 expects** ⇒
+  818 − 83 + 88 + 128 = **951 exactly**. No pre-existing assertion was
+  edited. Two traps while establishing this: a worktree WITHOUT `.env` read
+  80, because `bun test` injects `.env` and these counts are env-dependent
+  (symlink it and re-measure); and the **937 an earlier revision of this
+  close entry recorded was true of an EARLIER tree**, not this one — see
+  Deviation 39d-4 (i). `bun run build` **1,715,414 B = 1.72 MB — NEW BASELINE** (was
+  1,713,594; **+1,820 B** = maskRpcUrl + `rpc_url_masked` + the restart
+  posture block + the 3 INGEST_* descriptors + the exported
+  `INGEST_FLAG_KEYS` + the per-poll BULLISH reader + the 44-site UI
+  wrapper; deleting WalletMirrorService cost ~0 B because nothing ever
+  imported it). **Every future phase compares against 1,715,414 B
+  byte-exact.** This number moved TWICE during this close (1,713,594 →
+  1,715,272 → 1,715,414), each time because a RED test found more work to
+  ship: **a build baseline is only final after the last RED closes.**
+  **Anti-vacuity (FINAL files; pre-fix worktree `/tmp/pre39d4` at the
+  39d-3-close sha `3e319d4` = ledger-only commits over `cb59ade`, so the
+  source is truly pre-fix; node_modules AND `.env` symlinked):** the shipped
+  fixture is an **import-level RED — 0 pass / 1 fail — `SyntaxError: Export
+  named 'INGEST_FLAG_KEYS' not found`**. (The import RED moved off
+  `maskRpcUrl` when the structural parity test imported the exported hot
+  list — an import-level RED names whatever the newest seam is, which is
+  exactly why the behavioral probe, not the fixture, is what carries
+  facts.) The probe: **0 pass / 8 fail** on pre-fix, one test per
+  shipped-then-absent surface (RED1 the 3 registry flags have no plane key →
+  `Configuration key not found: INGEST_MIGRATION_EDGE`; RED2+3 the summary
+  omits trio+BULLISH and `/setup/feeds` cannot write them; RED4 zero auth
+  wrapper, 44 bare fetch sites; RED5 `/dev/restart` names no posture; RED6
+  WALLET_MIRROR still on the plane, service+accessor alive; RED7 no
+  twice-typed confirm, no masked-prefill guard; RED8 the summary ships the
+  credential RAW with no masked flag; **RED9 the summary lists 5 of the 9
+  registry flags and 400s writes for the rest**). Same probe on the phase
+  tree: **8 pass / 0 fail**. It lives in /tmp only, NOT in the suite — a
+  second copy of a fact buys no evidence, only expect-count.
+  **Deploy-proof (final tree):** newest src = `src/web/app.ts`
+  **23:46:27.16**, and the quartet (`persisted config loaded {rows:4}` +
+  `boot mode: PAPER` + `reconciler online (configUpdated consumer)` +
+  `web API listening 0.0.0.0:3000`) printed at **23:46:27** — causal, and
+  `bun --watch` re-exec'd on that content in the same second. Nothing under
+  `src/` changed after 23:46:27 (the only later edits were `.env.example` and
+  this file), so that marker is also the proof for the COMMITTED tree. Boot
+  registrations UNCHANGED at `[ds_boost, ds_profile, mig_edge]`, and the
+  live flag posture read back over HTTP matches `.env` exactly (BOOSTS +
+  PROFILES + MIGRATION_EDGE on, the other seven off) — item 2's
+  boot-identity requirement, proven live AND structurally in the fixture.
+  The reconciler boot line now logs **13** hot keys (was 10). The earlier
+  `index.html` patch (22:21:02) produced **no** boot line — correct, it is a
+  static asset served from disk; that class proves differently and was
+  verified that way: `GET /ui` == the file **byte-for-byte**, new copy
+  present in the served body. **Standing rules:** a `.ts` edit proves via
+  the marker quartet; an asset edit via served-vs-disk equality; and when
+  you compute "newest src", print the FULL timestamp — `find -printf
+  '%TH:%TM:%TS'` sorts by CLOCK time ignoring the DATE, and I nearly
+  certified a bogus marker because `LoggerService.ts` (mtime **2026-09-28**
+  23:47:10) outranked a December file (the file was last touched 2026-09-28).
+  **Live proof, zero restarts:** `GET /setup/summary` on the running desk
+  returns `rpc_url: https://solana-mainnet.g.alchemy.com/v2/…no8h` with
+  `rpc_url_masked: true` (the operator's REAL credential masked, host
+  visible — the LAN leak the 39d-3 review found is closed on production),
+  and lists **10** feed flags — all 9 `SOURCE_REGISTRY` flags (the trio and
+  `INGEST_BIRDEYE_TOP_TRADERS` included) plus the `_TRENDING_BULLISH`
+  modifier. `GET /ui` is
+  byte-identical to disk with 45 `deskFetch` occurrences (44 call sites +
+  the declaration) and the confirm copy present: the shipped browser can
+  finally carry the token the engine has honored since 39d-3.
+  **Operator dbs after the phase:** the plane holds EXACTLY the 4 rows it
+  held at open (DRY_RUN_MODE, LLM_BASE_URL, LLM_MODEL, SLIPPAGE_BPS),
+  re-measured after cleanup. **Four leak events, all caught and deleted:** 2
+  rows from an ad-hoc `bun -e` WEB_TOKEN probe (a script has no `afterAll`),
+  2 from the first probe run, and — the expensive one — **10 rows from the
+  FINAL probe run in the MAIN tree**, because RED9 POSTs every registry flag
+  `false` through `/setup/feeds` and those rows say `false` where the
+  operator's `.env` says `true` (BOOSTS/PROFILES/MIGRATION_EDGE), so they
+  would have MOVED BOOT at the next re-exec. **Standing rule: run a
+  plane-writing probe in a worktree, or re-read the plane immediately after
+  running it in the main tree.** Silver lining: those rows proved hot-flip
+  safety by accident — 10 writes landed while the desk was live and the
+  running watchers were NOT stopped, because the reconciler compares
+  EFFECTIVE values and no flag's effective value actually changed. The
+  shipped fixture's own cleanup is honest: run standalone from a clean
+  4-row plane it leaves 4 rows (measured). settings.db / recipes.db
+  untouched; the anti-vacuity worktree has its OWN `.eliza/`, so pre-fix
+  runs never touch the operator plane. 0 secrets in the diff (grepped).
+  **`.env` was never edited** — the stale `WALLET_MIRROR_INTERVAL_MS=20000`
+  row (line 45) stays, and a fixture pins its inertness (EnvSchema is a
+  plain `z.object`, so an unknown key is stripped, not rejected; deleting an
+  operator's line is an operator act).
 - **39d-3 close (2026-12-11), last-green CODE sha `cb59ade` — the newest
   src-touching commit (`git log --oneline -1 -- src` is the check at open).
   The ledger-only commits above it carry STATUS.md text with ZERO src
@@ -444,7 +543,18 @@ keypair in the launcher env, honest).
   is ever copied plane→env or env→plane, and readers that still boot from
   env carry the RESTART PENDING badge instead of a fake hot promise).
 
-## Current phase: 39d-4 — token plumbing + feed-flag parity — **OPERATIVE**
+## Current phase: 39d-4 — token plumbing + feed-flag parity — **CLOSED green 2026-12-12**
+(suite **296 pass / 0 fail**, 951 expects, 35 files; build **1,715,414 B** =
+new byte-exact baseline; anti-vacuity BOTH halves re-measured with the FINAL
+test files, **0/8 pre-fix vs 8/8 phase**; deploy-proof quartet at
+**23:46:27** causal; operator plane re-measured at exactly **4 rows** after
+FOUR measured leak events; live desk **PID
+20469** PAPER/DARK, never restarted by this phase). The operative
+NEXT-PROMPT is **39e** at the foot of this file, GATED on an architect
+review of 39d-4. The section below is this phase's OPENING record, kept
+verbatim for provenance — every "re-measure at open" instruction in it is
+answered by the close entry under ## Last verified green. The opening record
+follows below, exactly as this phase was handed it:
 (39d-3 review PASS 2026-12-12: 278/0 (818, 34) + 1,713,594 B re-measured;
 anti-vacuity BOTH halves reproduced (import-RED + 0/5 probe → 5/5 GREEN);
 deploy-proof quartet at 22:29:52 causal; 38c scope pin untouched; live
@@ -1069,7 +1179,7 @@ same delay — both measure pool age at the same clock+delay moment.
 | 39d-1 | **Config-plane foundation + the user-named switch** (locked decision above): boot precedence env-default → **persisted-override** (fixes recorded "persistence is a lie": config_settings written but never re-read at boot); schema **secret class** shipped IN THE SAME slice (redacted in the `Updated K = V` line, redacted on `configUpdated`, masked in every GET — measured: logs are UNTRACKED at HEAD since 36b-2, so the leak vector is operator log-paste/support screenshot + the UI event, not a git diff; precedence lets secrets live in the DB only once redaction lands); **dry-run single source BOTH directions** (persisted `DRY_RUN_MODE` wins, env `DRY_RUN` becomes a fail-closed seed only — kills the memoized one-way toggle the 39a table recorded; carries 39b-1) surfaced as an always-visible **header mode pill** with an explicit paper→live confirm naming size/network/wallet + typed "LIVE"; `KILL_SWITCH` hot via a cache read in risk.ts (carries 39b-3, the 39a "anti-safety" urgent row); `index.ts:205` RECIPES_ENABLED boot read moves to the cache (persisted UI value wins AT BOOT; the live flip is 39d-3) | A value set in the browser SURVIVES a restart and WINS over env; paper→live works live with a warning; no secret reaches a log line, an event, or a GET body |
 | 39d-2 | **/setup wizard + absorb + repoint** (the "organized place"): Connection (RPC / wallet pubkey / WEB_TOKEN status), Model (base URL, name, key, TEST CONNECTION probe — the user's "model endpoint for recipe/strategy/backtest help"), Wallet (pubkey + address + balance, read-only), Data feeds (GMGN/Birdeye/RugCheck keys + INGEST_* toggles), Run mode; **absorb `llm_*` out of settings.db** (idempotent boot migration — its per-request hot-read is already the right pattern — then deprecate that store); repoint the 4 DEAD /settings inputs (max_trade_size_sol, default_tp_pct, default_stop_pct, default_clock_sec — all measured zero engine-readers) onto their real ConfigService keys + whitelist POST /settings (carries 39b-2); orphan-key decisions asked per-key (carries 39b-5); `INGESTION_INTERVAL_MS` split-brain unified (carries 39b-6); honest RESTART PENDING badges where 39d-3 hasn't landed | A stranger can run the whole desk from the browser; .env is bootstrap-only |
 | 39d-3 | Hot-reload reconciler: consumers subscribe to `configUpdated` and reschedule (ingestion/alpha timers, position-check loop, watcher registration); `RECIPES_ENABLED` becomes a live-flippable UI switch (boot read already moves to the cache in 39d-1; the hot flip + watcher start/stop is here) — this is what finally deletes the `=1`/`=true` footgun's live half; one-click restart affordance; WEB_TOKEN hot-change lockout-safe story | Every value honored live; "restart required" mostly gone |
-| 39d-4 | **Finish the hot-config promise** (the last honesty gaps 39d-3 exposed, all measured at its close): (1) browser token plumbing — index.html sends ZERO Authorization headers, so a WEB_TOKEN (env OR the new plane row) 401s the whole dashboard; one auth-attaching fetch wrapper + 401 re-prompt + the twice-typed write confirm (that card's restart_required:false is already true FOR THE ENGINE since 39d-3 — it is the CLIENT that cannot carry a token); (2) feed-flag plane-key PARITY — `INGEST_MIGRATION_EDGE`/`_DEXSCREENER_BOOSTS`/`_DEXSCREENER_PROFILES` have no ConfigKey (boot-only reconciliation, no event can ever fire) while `INGEST_DEXSCREENER_TRENDING_BULLISH` has a key + hot-set membership but is absent from FEED_FLAGS; seed the three from env/registry default (Deviation 39d-3 (a)) and re-prove boot identical; (3) `/dev/restart` posture — it re-execs the PARENT's argv with stdio:ignore, dropping `--watch` and the log redirect (killed the ledger's PID 13049): launch from a fixed command file or say so plainly; (4) `WALLET_MIRROR_INTERVAL_MS` — a knob with ZERO importers behind a live-looking tg `/config` line: resurrect the service or delete the knob + the line | A token set in the browser does not lock the browser out; every feed flag is writable AND hot; no knob ships without an engine |
+| 39d-4 | (done, this commit — **CLOSED green 2026-12-12**: 296/0, 951 expects, 35 files; build 1,715,414 B = new baseline; anti-vacuity both halves on the final files 0/8 pre-fix vs 8/8 phase; deploy-proof 23:46:27; plane back to exactly 4 rows after 4 measured leak events; live desk PID 20469 PAPER/DARK throughout; item 2 needed a SECOND pass after a structural parity test found a hand-list survivor — Deviations 39d-4 (i)) **Finish the hot-config promise** (the last honesty gaps 39d-3 exposed, all measured at its close): (1) browser token plumbing — index.html sends ZERO Authorization headers, so a WEB_TOKEN (env OR the new plane row) 401s the whole dashboard; one auth-attaching fetch wrapper + 401 re-prompt + the twice-typed write confirm (that card's restart_required:false is already true FOR THE ENGINE since 39d-3 — it is the CLIENT that cannot carry a token); (2) feed-flag plane-key PARITY — `INGEST_MIGRATION_EDGE`/`_DEXSCREENER_BOOSTS`/`_DEXSCREENER_PROFILES` have no ConfigKey (boot-only reconciliation, no event can ever fire) while `INGEST_DEXSCREENER_TRENDING_BULLISH` has a key + hot-set membership but is absent from FEED_FLAGS; seed the three from env/registry default (Deviation 39d-3 (a)) and re-prove boot identical; (3) `/dev/restart` posture — it re-execs the PARENT's argv with stdio:ignore, dropping `--watch` and the log redirect (killed the ledger's PID 13049): launch from a fixed command file or say so plainly; (4) `WALLET_MIRROR_INTERVAL_MS` — a knob with ZERO importers behind a live-looking tg `/config` line: resurrect the service or delete the knob + the line | A token set in the browser does not lock the browser out; every feed flag is writable AND hot; no knob ships without an engine |
 | 39b | **SUPERSEDED at the 39d design (2026-12-11, user product direction)** — items carried: 1 dry-run→39d-1, 3 kill-switch→39d-1, 2 repoint→39d-2, 4 boot-load→39d-1 (precedence), 5 orphans→39d-2, 6 interval→39d-2; observability half (DEFER reasons, matching state) stays as **39c** | Full control + observability from :3000 — now by design, not by accretion |
 | 40a | **Unify behind gamma** (locked decision above): `EvaluationPlan` in compiler (fact gates, beta toggle default-on, alpha ingredient on/off, conviction weights, buy_threshold, size, exits); plan-driven pipeline replaces `PENDING_ALPHA`-first state machine (`PENDING_EVAL`, beta-first, alpha conditional, gamma sole arbiter with renormalized weights); `mig_edge` watcher stops buying — feeds candidates; per-recipe weights/threshold consumed | One entry door; recipe = policy, gamma = signature |
 | 40b | Follow-through: conviction-weight + threshold param sweep wired into backtest over the now-replayable path; UI editor exposes alpha/beta toggles + weights (retire `/swarm/*` vocabulary) | Tunable per-recipe policy from :3000, verified by replay |
@@ -1101,7 +1211,7 @@ ConfigService cache is hot)
 | INGESTION_INTERVAL_MS | env.ts:33 | SPLIT-BRAIN: watchers' scheduleNext via ConfigService (DexScreenerLatest:41/TopTrader:37/Trending:50/Phantom:34/BirdeyeNewListing:41) re-read per cycle = **HOT**; but index.ts:245 + AlphaNarrativeEvaluator:47 + IngestionManager:35 + Boosts:49/Profiles:45/MigrationEdge:74 use the env GETTER = boot-cold | no web input | **(b)** unify on ConfigService; today /set moves only half the cadences |
 | MIN_LIQUIDITY_USD | env.ts:60 | BetaContractEvaluator:73 getter LIVE; ConfigService entry = **FAKE** (AdminBot /config shows it, engine ignores) | no web input | **(b)** + resolve the fake (setter→getter's source, or delete entry) |
 | MAX_TRENDING_TOKENS / MAX_TOP_TRADERS | env.ts:29/30 | getters LIVE per poll (DexScreenerLatest:97/Trending:107/Boosts:77/Profiles:72/BirdeyeNewListing:28); WatchlistService:114–115 boot-cache; ConfigService entries **FAKE** | none | **(b)** |
-| WALLET_MIRROR_INTERVAL_MS | env.ts:58 | WalletMirrorService:47/50 getter LIVE per loop; ConfigService entry **FAKE** | none | **(b)** |
+| WALLET_MIRROR_INTERVAL_MS | ~~env.ts:58~~ **DELETED 39d-4** | WalletMirrorService:47/50 — but the service had ZERO importers, so 39a's "getter LIVE per loop" described a loop NO boot ever started | none | **DEAD → deleted 39d-4** (service + key + descriptor + accessor + tg row; the stale `.env` row is stripped by EnvSchema and pinned inert by a fixture) |
 | JITO_TIP_LAMPORTS / JITO_SELL / PRIORITY_FEE_MAX_LAMPORTS | env.ts:64–66 | TES:191 / TES:187 / jupiterApi getter LIVE; ConfigService JITO entry **FAKE** | none | **(c)** tx-plumbing until a bundle UI exists |
 | LOG_LEVEL + 11 LOG_LEVEL_* | ConfigService only | LoggerService:37/47 per-call getString = **HOT**; setters = AdminBot /config only | no web input | **(a)** via Telegram; web surface = 39b option |
 | MAX_CONCURRENT_POSITIONS | env.ts:67 | TES:690 + WatchlistService:1239 via ConfigService = **HOT** | no web input | **(b)** |
@@ -1182,18 +1292,48 @@ ConfigService cache is hot)
   the badge can't fix a client that never sends the header. Fix = a token
   holder in the page (prompt once, attach to every fetch, 401 → re-prompt)
   + the twice-typed write confirm the 39d-3 prompt asked for.
-  Highest-priority 39d-4 item.
+  Highest-priority 39d-4 item. **CLOSED in 39d-4:** ONE `deskFetch` wrapper
+  (sessionStorage holder, prompt-once, 401 re-prompt, the WHY in the copy);
+  all 44 call sites routed through it, 0 raw call sites left (grep-pinned);
+  a token WRITE adopts the typed value for the NEXT request (no 401
+  round-trip); and the twice-typed write confirm that Deviation 39d-3 (i)
+  deferred to this phase shipped as an ATOMIC pre-POST abort. Pinned by
+  `tests/hot-config-39d4.test.ts`. Known gap: the AI-streaming path uses
+  XMLHttpRequest and is OUTSIDE the wrapper — Deviations 39d-4 (e).
 - **`/dev/restart` drops the supervisor + the log redirect (39d-3,
   measured):** it execs the PARENT's argv with `stdio:"ignore"`, so a desk
   launched as `bun --watch src/index.ts >> swarm.log.1` returns bare,
   unwatched and logging to /dev/null (how the ledger's PID 13049 died).
   Either launch from a fixed command file instead of `process.argv`, or
   document the button as "relaunch + prove via boot_at_ms" (the copy does
-  the latter today). Do NOT use it as the operator's relaunch mechanism.
+  the latter today). Do NOT use it as the operator's relaunch mechanism. **CLOSED in 39d-4
+  via the honesty option** (no supervisor file invented): `RESTART_CMD` is
+  honored when set, and when it is absent the response + the UI copy NAME
+  the degradation and the payload carries `supervisor:false, degraded:true`
+  — the button can no longer imply a re-exec it cannot perform.
+  `boot_at_ms` proof untouched and re-pinned. Scope judgment, recorded
+  because the route body was read to make it: the fixture pins the contract
+  from source and drives `boot_at_ms` through `app.request`, but does NOT
+  POST /dev/restart in-suite — the route SIGTERMs every sibling desk pid
+  and exits, so a suite POST would kill the live desk (PID 20469) and leave
+  the next test file racing a restarting process. Same reason 39d-3 never
+  exercised the bare-argv degradation in-suite.
 - **Feed-flag plane-key parity (39d-3):** the 3 flags named above have no
   `ConfigKey` (boot-only reconciliation) and `_TRENDING_BULLISH` has a key
   but is not in `FEED_FLAGS`. Close = add + seed the 3 (env/registry
   default per Deviation (a)), widen `FEED_FLAGS`, re-prove boot identical.
+  **CLOSED in 39d-4:** the 3 keys exist and seed via `flagSeed(env ?? the
+  engine's OWN registry default)` (Deviation 39d-3 (a) discipline),
+  `FEED_FLAGS` + the summary map cover ALL 10 (the 9 registry flags +
+  BULLISH), parity asserted STRUCTURALLY against `sourceRegistry()` after a
+  hand-list survivor was found at close (Deviations 39d-4 (i)), and boot
+  identity was
+  re-proved twice — the live boot logged the same [ds_boost, ds_profile,
+  mig_edge] and the fixture asserts a fresh plane's registrations equal
+  today's set, plus a per-flag register+start → stop+unregister round trip
+  through the SHIPPED reconciler. `BULLISH` also stopped being a
+  constructor snapshot: `DexScreenerTrendingWatcher.bullishOn()` reads the
+  plane per poll (the same staleness class the reconciler exists to fix).
 - **`WALLET_MIRROR_INTERVAL_MS` is a live-looking DEAD knob (39d-3,
   measured):** `WalletMirrorService` has ZERO importers, so nothing
   reschedules on it — yet the tg `/config` forensics panel still prints
@@ -1611,6 +1751,124 @@ operator already holds the value they typed), the fixture pins it, and a
 twice-typed confirm is worthless until the browser can even SEND a token —
 so it moves to 39d-4 with the client plumbing instead of shipping a second
 confirmation box for a write no client can make.
+- 39d-4: **scope judgments, two prompt claims corrected, and four
+  self-inflicted defects found and fixed in phase** (all measured):
+  (a) **Item 1's display policy, decided inside the prompt's fork — the
+  finding stays OPEN until the architect review ratifies it.** The prompt
+  offered "mask host+tail vs raw-behind-auth" and forbade secret-classing
+  the key; it did not prescribe a shape. Shipped: a credential-SHAPED mask
+  (`[A-Za-z0-9_-]{20,}`) applied to the **path+query tail only**, so the
+  scheme+authority survives. Measured basis: the operator's URL is 66 B with
+  exactly one 26-char run at path-segment lengths [2, 26], and its longest
+  host label is 14 — a length threshold ON THE TAIL is therefore a
+  credential detector, not a guess, while masking the authority would break
+  the card's edit/paste UX and misread a cloud-generated host as a secret.
+  Deliberate properties, each pinned: self-hosted URLs display RAW (no long
+  run exists — correct, there is no credential); the masked form stays
+  PASTEABLE (regex, never URL re-serialization, which percent-encodes the
+  ellipsis); the class excludes `/` and `.` so a mask can never merge
+  segments; query-string credentials are covered. The route ALSO ships
+  `rpc_url_masked: <bool>`: the client must know whether it holds the whole
+  value or a display form, because the wizard PREFILLS an editable field
+  from that exact string (the coupling this ledger flagged — a masked
+  prefill invites a lossy write-back). UI consequence, pinned: a masked
+  endpoint leaves the box EMPTY (= keep current, the shipped contract) and
+  the status line names what is live; a masked string can never be POSTed
+  back as a write.
+  (b) **The 39d-3 review's `INTERVAL_KEYS` instruction was stale, and is
+  corrected rather than satisfied.** It said to remove
+  `WALLET_MIRROR_INTERVAL_MS` from `INTERVAL_KEYS`; measured at `cb59ade`
+  line 49 read `[INGESTION_INTERVAL_MS, POSITION_CHECK_INTERVAL_MS]` — the
+  key was never there (the reconciler landed AFTER the 39a audit row was
+  written). Nothing to remove; the tg `/config` row, the plane descriptor,
+  the env schema field, the accessor and the service file all went.
+  (c) **Item 4 deleted the whole orphan set, not just the knob.**
+  `WalletMirrorService.ts` (147 lines, ZERO importers — re-grepped
+  case-insensitively across src+tests) is gone. Its body was Eliza residue
+  (`this.runtime.getRoom("warmroom")` — an API not on the live path), which
+  is the honest reason the service could not be RESURRECTED rather than
+  deleted. Also gone: the EnvSchema field, `getWalletMirrorInterval()`, the
+  DEFAULT_CONFIG descriptor, the tg Mirror-Interval row. The operator's
+  `.env` row was left in place and pinned inert.
+  (d) **The twice-typed confirm moved from declined to shipped.** Deviation
+  39d-3 (i) had declined it as "worthless until the browser can even SEND a
+  token" and explicitly deferred it HERE; 39d-4 shipped it: a pre-POST
+  `window.prompt` that aborts the ENTIRE save on mismatch or cancel
+  (measured: both abort sites precede the connection POST, so a cancel
+  cannot leave a half-saved wizard). Server-side semantics unchanged from
+  39d-3: blank = keep current, tail-only echo, and the lockout rule intact
+  (env owns the token until a write lands).
+  (e) **One UI fetch surface is deliberately OUTSIDE the wrapper:** the
+  AI-streaming path uses `XMLHttpRequest`, which a `fetch` wrapper cannot
+  serve. It 401s the moment a `WEB_TOKEN` exists. Recorded as a KNOWN GAP
+  rather than silently counted as covered. Honest fix (a token-adding
+  open/send patch, or migrate it to fetch) is a phase of its own.
+  (f) **Four self-inflicted defects, recorded because three are the SAME
+  mistake and one is the 39a class this ledger bans:** (1) TWICE a patch
+  script called its `once()` helper without assigning the result back, so
+  the write silently NO-OPPED while printing OK — caught only because the
+  on-disk byte count disagreed with the expectation. Every patch since
+  re-reads the file and asserts its needles are present (POST-WRITE VERIFY),
+  now the standing convention. (2) A plane cleanup `DELETE` issued through
+  Python's `sqlite3` without `commit()`: the delete rolled back at close,
+  while the same connection's own SELECT still saw its uncommitted write and
+  printed "4 rows" — the plane actually held 6. Fixed by an explicit commit
+  plus an INDEPENDENT re-measurement. (3) A newly-written assertion was
+  **vacuous** — `expect(masked).toBe(cond ? masked : masked)` is a tautology,
+  the 39a fake-verdict class — replaced with a real invariant measured
+  against `configService.effectiveSolRpcUrl()`. (4) A per-line
+  no-stragglers scan inflated the suite to **12,794** expects for ONE fact;
+  collapsed to one assertion over a collected offender list (937).
+  **Lesson: an `expect()` inside a line loop measures LINES, not facts.**
+  (g) **Process fact worth keeping:** `git diff --stat` counts changed
+  LINES, not bytes — a 177-line diff on this HTML file looked like a
+  double-apply until bytes were compared directly, and "bytes" themselves
+  differ from character counts on a file with multi-byte copy. Size claims
+  in this ledger are BYTES; the cheap decisive check is served-vs-disk
+  equality (`GET /ui` == the file), which also proves the running desk
+  ships the final UI.
+  (h) **Deliberately NOT done:** 39c observability; the
+  MAX_DEPLOYED/MAX_DAILY_LOSS/KILL_SWITCH rows (named NOT-scope by the
+  prompt — that is 39e); no supervisor command file for `/dev/restart`;
+  no secret-class on SOLANA_RPC_URL (the prompt forbade it and the card's
+  edit UX depends on the value being visible-when-raw).
+  (i) **I closed item 2 prematurely and a structural assertion caught it ~4
+  minutes later — the anti-vacuity rule working on ME, recorded because the
+  ledger is allowed to be wrong but not to stay wrong.** The 23:28 close
+  entry declared item 2 DONE at 294/0 (937, 35) / 1,715,272 B. While
+  VERIFYING its own proof column ("every feed flag is writable AND hot") I
+  diffed `FEED_FLAGS` (9) against the reconciler's `INGEST_FLAG_KEYS` (10)
+  and found **`INGEST_BIRDEYE_TOP_TRADERS` carried a ConfigKey + a zod
+  schema case + hot membership but was in NEITHER hand-enumerated list**: no
+  summary row → no checkbox, and `/setup/feeds` would 400 it. That is the
+  identical class the 39d-3 review named for the trio (key ≠ writable), and
+  it was PRE-EXISTING — pre-fix `FEED_FLAGS` had 5 entries and never
+  contained it. Shipped in-phase: added to `FEED_FLAGS` + the summary map,
+  and `INGEST_FLAG_KEYS` EXPORTED so parity is asserted by DERIVING from the
+  engine's own `sourceRegistry()` instead of trusting a third hand-list.
+  Proof the new test is not decorative: run BEFORE the app.ts fix it went
+  **RED naming that exact flag** (`notListed = ["INGEST_BIRDEYE_TOP_TRADERS"]`),
+  and RED9 joined the probe (0/8 pre-fix → 8/8 phase). Two general lessons:
+  **a hand-enumerated list of another module's exports is a bug factory** —
+  assert against the source of truth (second occurrence in two phases: the
+  39d-3 trio, then this); and **"suite green" ≠ "scope done"** — the suite
+  was green at 294 while item 2 was still open, because no test derived the
+  flag set from the engine.
+  (j) **I re-created this repo's OWN documented dotenv footgun in `.env.example`,
+  and my dedup attempt then silently no-opped.** Item 2 added a
+  `INGEST_MIGRATION_EDGE` row — but the file ALREADY had one, with an accurate
+  comment, so the example env shipped a duplicate key. That is exactly the
+  `DRY_RUN`/`DRY_RUN_MODE` last-wins trap the ledger warns about, and the
+  RECIPES_ENABLED deviation's "keep exactly one line" rule. Worse, my first
+  dedup patch searched with a **CRLF** pattern; `.env.example` is **LF**, so it
+  found 0 matches, wrote the file back unchanged and printed a success-looking
+  report (Deviation (f) again — a patch that computes and never lands). Fixed by
+  removing MY row and keeping the pre-existing, more accurate one, then
+  re-measuring the whole file for duplicate keys: **NONE** (5,497 B, 2-line
+  comment-only diff). Two rules to carry: **grep for a key BEFORE adding an env
+  row** (the same enumerate-every-authority lesson as 39d-3's flagSeed), and
+  **treat `.env.example` as LF while STATUS.md was CRLF for 39d-3** — line
+  endings are per-file, verify bytes before anchoring.
 - 39d-2: **scope judgments + process lessons** (all four user-locked
   decisions honored verbatim: DELETE ×5 orphans, RETIRE the dry_run
   dropdown, MIGRATE the 2 llm rows, feeds = STATUS ONLY no copies).
@@ -2060,6 +2318,12 @@ confirmation box for a write no client can make.
   the watcher sentinel is the live proof today).
 
 ## Draft NEXT-PROMPTs (starting points — the operative one is always regenerated at close)
+
+**39e — kill or wire the three knobs 39a left FAKE/urgent** (`KILL_SWITCH`,
+`MAX_DEPLOYED_SOL`, `MAX_DAILY_LOSS_SOL`) — DRAFTED at the 39d-4 close
+2026-12-12; the OPERATIVE prompt is the fenced block at the foot of this
+file. **Do NOT start it before the 39d-4 architect review PASSES.** 39c is
+deliberately not promoted — see "What 39d-4 did NOT touch".
 
 **37b — rules decision.** Corrected path: the rules engine is
 `src/rules/engine.ts` (NOT `src/execution/rule-engine.ts` — that ledger path
@@ -2810,9 +3074,12 @@ CORRECT THE TABLE in the ledger with a dated note — the table is the
 contract now, not a chat message.
 ```
 
-## NEXT-PROMPT — 39d-4 (OPERATIVE — 39d-3 CLOSED 2026-12-11 + review PASS
-2026-12-12, amended WITH the review's corrections; re-measure every ops fact
-below before trusting them)
+## NEXT-PROMPT — 39d-4 (CLOSED 2026-12-12 — kept as the phase record for the
+architect diff; the operative prompt is 39e at the foot of this file. The
+text below is the prompt AS ISSUED, amended with the 39d-3 review's
+corrections; two of its measured claims turned out stale — the
+`INTERVAL_KEYS` one and the 156,783 B `index.html` size — and are corrected
+in Deviations 39d-4 (b) and the close entry)
 
 ```
 CONTEXT: eliza-sol-agent, Bun repo at /home/user/eliza-sol-agent, branch
@@ -3493,3 +3760,108 @@ boot`; push; stop. Secrets never in diffs. Architect review of 38a happens
 BEFORE this phase's close regenerates the next NEXT-PROMPT (completed
 phases get reviewed before the next prompt goes operative).
 ```
+
+## NEXT-PROMPT — 39e (OPERATIVE at the 39d-4 close 2026-12-12 — **GATED: do
+not start before the 39d-4 architect review PASSES**; regenerate this block
+at close from the knobs that are actually DEAD at that time)
+
+```
+CONTEXT: eliza-sol-agent, Bun repo at /home/user/eliza-sol-agent, branch
+master. Read STATUS.md top to bottom before editing — Decisions ("Config is
+the control plane; .env is bootstrap-only"), the 39a knob audit table, and
+Deviations 39d-3 (a)-(i) + 39d-4 (a)-(j) are binding. Baseline: bun test
+**296 pass / 0 fail (951 expects, 35 files)**; build **1,715,414 B = 1.72 MB
+byte-exact** (39d-4 moved it from 1,713,594 in THREE steps as REDs kept
+finding work — a baseline is only final after the last RED closes; do not
+re-baseline again without accounting the bytes). Last-green CODE sha = the 39d-4 commit; the
+ledger rides the SAME commit, so a clean tree is the drift check.
+Live desk: `bun --watch src/index.ts`, **PID 20469** (pidfile
+/tmp/ridsolbot.pid agrees; RE-MEASURE at open, drift is routine), live log
+handle `swarm.log.1` **at the repo root, NOT logs/** (measured: fds
+1/2/183/205 all point there; `logs/swarm.NN.log` is a separate rotated set —
+reading the wrong one cost a session's orientation). Liveness signal =
+quartet `persisted config loaded` + `boot mode:` + `reconciler online
+(configUpdated consumer)` + `web API listening`; the reconciler line logs 13
+hot keys. The desk hot-reloads src edits continuously, so deploy-proof is
+routine here — still mandatory, and a bare `touch` does NOT re-exec (CONTENT
+change only). NEVER `sed -i '$ d'` on a file whose trailing newline you have
+not verified.
+
+MEASURED (trust, re-verify cheaply):
+- Operator plane = EXACTLY 4 rows (DRY_RUN_MODE, LLM_BASE_URL, LLM_MODEL,
+  SLIPPAGE_BPS); boot history: 2 rows before 39d-1, 4 since the LLM absorb.
+  39d-4 leaked THREE times (twice from ad-hoc `bun -e` scripts, once from a
+  probe run in the main tree). Discipline: an AD-HOC script that writes the
+  plane needs its own cleanup, and a Python sqlite3 write WITHOUT commit()
+  rolls back silently while your own SELECT still shows it (39d-4 (f)). The
+  anti-vacuity worktree has its own `.eliza/`, so pre-fix runs are isolated
+  from the operator plane already.
+- EnvSchema is a plain `z.object`: an UNDECLARED env var is stripped, not
+  rejected, so a stale `.env` line is inert (39d-4 pinned that). NEVER edit
+  the operator's `.env` to make a test pass.
+- `.env` posture (no secrets): DRY_RUN=true, RECIPES_ENABLED=1, WEB_TOKEN
+  ABSENT, INGEST_MIGRATION_EDGE=true, _DEXSCREENER_BOOSTS=true, _PROFILES=true,
+  everything else false. Boot registers EXACTLY [ds_boost, ds_profile,
+  mig_edge]; anything that changes that list is a regression, not a feature
+  (39d-3 (a) + 39d-4's boot-identity fixture).
+- All 9 SOURCE_REGISTRY feed flags are plane keys, listed in FEED_FLAGS AND in
+  the summary's ingests map (10 entries with the BULLISH modifier), and hot
+  through the reconciler; `BULLISH` reads per poll, not at construction.
+  Parity is asserted by DERIVING from `sourceRegistry()` — add a feed and
+  that test names the hand-list you forgot. Do NOT re-design
+  the reconciler's hot set without a measured consumer.
+- `/dev/restart` is HONEST but still degraded by default: no `RESTART_CMD` is
+  set on this box, so the button relaunches BARE and unwatched and the
+  operator's log redirect dies (it killed the ledger's PID 13049). Introducing
+  a command file is a product decision, not a drive-by.
+- The AI-streaming fetch path uses XMLHttpRequest, OUTSIDE the 39d-4 auth
+  wrapper (Deviations 39d-4 (e)): it 401s the moment a WEB_TOKEN exists. If
+  this phase touches the UI's auth surface, close it or say plainly why not.
+- risk.ts reads knobs through env getters today (`:109/113/121` are per-check
+  reads) — moving a value to the plane means moving the READER to
+  ConfigService, and enumerating EVERY existing authority for that value
+  FIRST (env snapshot, spec default, zod default): 39d-3's costliest mistake
+  was inventing a plane default that flipped three feeds ON.
+
+DO (one phase, nothing more):
+1. Kill or wire the three knobs 39a named FAKE/urgent that 39b/39d left
+   behind: **KILL_SWITCH** (39a: a kill switch needing a `.env` edit +
+   restart is anti-safety), **MAX_DEPLOYED_SOL** and **MAX_DAILY_LOSS_SOL**
+   (LIVE getters in risk.ts, no web input). Per knob: plane+web, or stays-env
+   with a one-line reason. If it joins the plane, follow the 39d-3/39d-4
+   seeding discipline EXACTLY — seed from the env snapshot / the engine's own
+   default so boot is byte-identical.
+2. Pin each with a fixture that drives the SHIPPED reader (never a copy), and
+   re-measure that a fresh boot's risk posture is IDENTICAL to today's under
+   the operator's .env. Anti-vacuity: worktree at the PREVIOUS close's sha,
+   FINAL test files, a behavioral probe if the fixture is import-level RED,
+   node_modules symlinked.
+3. Close per ritual: suite green vs ledger ON THE FINAL TREE (>= 296/0 and
+   account every expect delta), byte-exact build vs **1,715,414 B",,
+   deploy-proof quartet after the final src edit, plane re-read and restored
+   to 4 rows, STATUS.md rewrite IN THE SAME COMMIT as the code + commit
+   `phase-39e: ...` + push + engraphis handoff. Secrets never in diffs; smokes
+   stay PAPER; a patch script must POST-WRITE VERIFY (re-read, assert needles)
+   before you believe its own OK line (39d-4 (f)).
+NOT scope: settings.db retirement (wallet key STAYS, 39d-3 verdict); tape
+knobs; MAX_TRADE_SIZE_SOL (already web-wired); the 39c observability half;
+40a's unification; do NOT re-baseline the build without accounting the bytes.
+```
+
+## What 39d-4 did NOT touch (recorded so the next session does not guess)
+- **39c (observability: dashboard DEFER reasons, matching state) is still
+  unqueued.** The 39d line said "39d-4 then 39c"; this close promotes 39e
+  because finishing "nothing important needs a .env edit" is LOCKED Decisions
+  scope, while 39c is a new surface. Reorder at review if the architect
+  disagrees — the gate is the review, not this preference.
+- MAX_DEPLOYED_SOL / MAX_DAILY_LOSS_SOL / KILL_SWITCH stayed untouched
+  because the 39d-4 prompt named them NOT-scope. That is exactly 39e's list.
+- `virtual_wallet_sol` (39d-3 thread) stays; its two readers did not need to
+  move. The settings.db retirement verdict stands (wallet key STAYS).
+- **`index.html` is LF, not CRLF** (measured CR count 0). The 39d-4 prompt's
+  "156,783 B" was the pre-phase figure; the file is now **161,708 B**. A CRLF-
+  anchored patch there cannot match — that is how one 39d-4 patch failed
+  outright, and it is the third stale line-ending belief this project has
+  produced, so it is now written down as a fact rather than a memory.
+- The operator's `.env` still carries `WALLET_MIRROR_INTERVAL_MS=20000`
+  (line 45): inert by design, pinned by a fixture.

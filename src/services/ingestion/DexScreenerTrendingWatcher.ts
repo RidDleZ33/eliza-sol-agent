@@ -23,12 +23,25 @@ export class DexScreenerTrendingWatcher implements IngestionWatcher {
   private maxBackoffMs = 60000;
   private chainId: string;
   private period: string;
-  private includeBullish: boolean;
 
   constructor() {
     this.chainId = getDexscreenerChain();
     this.period = getDexscreenerTrendingPeriod();
-    this.includeBullish = ingestFlag("INGEST_DEXSCREENER_TRENDING_BULLISH");
+    // 39d-4 (item 2): includeBullish is NO LONGER a constructor snapshot —
+    // the flag is re-read per poll below (plane row wins, env snapshot
+    // fallback), which is what makes its /setup/feeds badge
+    // restart_required:false TRUE rather than a promise. The env flag
+    // still decides the FIRST poll's behavior (same seed value), so boot
+    // is identical; only a live flip lands mid-life, hot.
+  }
+
+  /** 39d-4: effective per-poll read — plane cache wins, env snapshot is
+   * the bootstrap fallback (the 39d-3 effective-value pattern). */
+  private bullishOn(): boolean {
+    return configService.getBooleanSafe(
+      "INGEST_DEXSCREENER_TRENDING_BULLISH",
+      ingestFlag("INGEST_DEXSCREENER_TRENDING_BULLISH")
+    );
   }
 
   private buildTrendingUrl(): string {
@@ -40,7 +53,7 @@ export class DexScreenerTrendingWatcher implements IngestionWatcher {
   }
 
   start() {
-    logger.info("INGESTION", this.name, "Starting", { period: this.period, includeBullish: this.includeBullish });
+    logger.info("INGESTION", this.name, "Starting", { period: this.period, includeBullish: this.bullishOn() });
     this.poll();
     this.scheduleNext();
   }
@@ -77,7 +90,7 @@ export class DexScreenerTrendingWatcher implements IngestionWatcher {
       let raw = await fetchDexJson(trendingUrl);
       let pairs = pairsFromUnknown(raw);
 
-      if (this.includeBullish) {
+      if (this.bullishOn()) {
         const bullishUrl = this.buildBullishUrl();
         logger.info("INGESTION", this.name, "Polling bullish", { url: bullishUrl });
         try {

@@ -196,7 +196,21 @@ app.post("/dev/restart", async (c) => {
 
     // Spawn a detached shell that waits for the old process to release the port
     // then execs the desk. Sleep gives the old process time to exit and free the port.
-    const cmd = "sleep 1; exec " + process.argv.map(a => `'${a.replace(/'/g, "'\\''")}'`).join(" ");
+    // 39d-4 (item 3): the honesty fix. Re-execing process.argv inherits the
+    // PARENT's launch line, so under `bun --watch src/index.ts >> swarm.log.1`
+    // the child LOSES --watch and the log redirect (Deviation 39d-3 (b) —
+    // that is how the ledger's PID 13049 died). Two supported postures now:
+    //   - RESTART_CMD (env) set: exec THAT exact command, so an operator
+    //     whose launch line carries --watch + the redirect keeps the
+    //     supervisor and the log (the fixed-command option the 39d-4 prompt
+    //     allowed).
+    //   - Unset: argv re-exec, and the response says plainly it is a BARE
+    //     relaunch (`supervisor:false` + `degraded:true` + the message).
+    // boot_at_ms on /setup/summary stays the only proof either way.
+    const restartCmd = (process.env.RESTART_CMD || "").trim();
+    const cmd = restartCmd
+      ? "sleep 1; exec " + restartCmd
+      : "sleep 1; exec " + process.argv.map(a => `'${a.replace(/'/g, "'\\''")}'`).join(" ");
     const child = Bun.spawn(["sh", "-c", cmd], {
       cwd: process.cwd(),
       stdio: ["ignore", "ignore", "ignore"],
@@ -204,7 +218,15 @@ app.post("/dev/restart", async (c) => {
     });
     child.unref();
 
-    const resp = c.json({ ok: true, message: "restarting", shell_pid: child.pid });
+    const resp = c.json({
+      ok: true,
+      message: restartCmd
+        ? "restarting via RESTART_CMD (supervisor preserved)"
+        : "relaunching BARE from the current argv: --watch and any log redirect of the parent are NOT preserved (set RESTART_CMD to your full launch line to keep them)",
+      supervisor: !!restartCmd,
+      degraded: !restartCmd,
+      shell_pid: child.pid,
+    });
     setTimeout(() => process.exit(0), 100);
     return resp;
   } catch (e: any) {
@@ -1001,6 +1023,32 @@ function secretStatus(key: any): { set: boolean; tail: string } {
   }
 }
 
+// 39d-4 (39d-3 review finding): the effective RPC URL often embeds the
+// operator's credential IN THE PATH (Alchemy-style https://host/v2/<token>).
+// WEB_TOKEN may be unset and the API binds 0.0.0.0, so an unauthenticated
+// LAN GET /setup/summary used to read the key straight off the card. Fix:
+// the summary shows the URL raw UNLESS a path segment looks like a
+// credential (>= 20 opaque chars — an alch_/glive_-class token; ordinary
+// path words like /v1 or /my-rpc stay visible, so plain self-hosted URLs
+// display RAW, exactly like the non-secret class they are). The key is
+// deliberately NOT secret-classed (the review says so — secret classing
+// would strip the card's editability); this is display-side masking only.
+export function maskRpcUrl(raw: string): string {
+  if (!raw || raw === "unset") return raw;
+  // Mask ONLY the path+query tail. Credentials ride the path (Alchemy-style
+  // /v2/<token>; the operator's measured shape is host 28 + /v2 + a 26-char
+  // run) or the query; the scheme+authority is never touched, so the host
+  // stays visible (the review's "mask host+tail" shape) even when a
+  // cloud-generated host label itself exceeds 20 chars, and a plain
+  // self-hosted URL with no long run displays RAW. Regex (not URL
+  // re-serialization): the masked form must stay PASTEABLE — URL.toString()
+  // percent-encodes the ellipsis — and the class excludes '/' and '.' so a
+  // mask can never merge two segments.
+  const sep = raw.indexOf("/", raw.indexOf("//") + 2);
+  if (sep < 0) return raw;
+  return raw.slice(0, sep) + raw.slice(sep).replace(/[A-Za-z0-9_-]{20,}/g, (m) => `…${m.slice(-4)}`);
+}
+
 // 39d-3: process uptime marker for the honest "restart" affordance —
 // routes can promise a restart, but only the boot marker trio proves the
 // new code/config booted. The UI compares its page-open time against this.
@@ -1009,6 +1057,7 @@ const BOOT_AT_MS = Date.now();
 app.get("/setup/summary", async (c) => {
   // Connection
   let rpcHost: string;
+  const effRpcUrl = configService.effectiveSolRpcUrl() || "unset";
   try {
     rpcHost = new URL(configService.effectiveSolRpcUrl()).host;
   } catch {
@@ -1066,8 +1115,14 @@ app.get("/setup/summary", async (c) => {
       connection: {
         rpc_host: rpcHost,
         // 39d-3: the full effective URL for the editable field (the host
-        // alone can't be pasted back losslessly).
-        rpc_url: configService.effectiveSolRpcUrl() || "unset",
+        // alone can't be pasted back losslessly). 39d-4 (review): MASKED —
+        // a credential-bearing path never crosses the wire anymore; host-only
+        // and plain-path fixtures stay byte-identical through the mask.
+        rpc_url: maskRpcUrl(effRpcUrl),
+        // 39d-4: the client must KNOW whether it received the whole value or
+        // a display form — prefilling an editable field with a masked URL
+        // invites a lossy write-back. false = the string is raw-safe.
+        rpc_url_masked: maskRpcUrl(effRpcUrl) !== effRpcUrl,
         wallet_pubkey: walletAddress,
         // 39d-3: BOTH fields now editable + hot for the desk process
         // (/setup/connection → plane; per-request token read, per-call
@@ -1126,7 +1181,21 @@ app.get("/setup/summary", async (c) => {
           INGEST_DEXSCREENER_TRENDING: { on: ingFlag("INGEST_DEXSCREENER_TRENDING"), restart_required: false },
           INGEST_BIRDEYE_TRENDING: { on: ingFlag("INGEST_BIRDEYE_TRENDING"), restart_required: false },
           INGEST_BIRDEYE_NEW_LISTING: { on: ingFlag("INGEST_BIRDEYE_NEW_LISTING"), restart_required: false },
+          // 39d-4: the LAST writable-list gap, found by asserting parity
+          // STRUCTURALLY against the engine's own sourceRegistry() at close.
+          // This flag already had a key + schema + hot membership; it was
+          // simply never listed here (pre-existing: FEED_FLAGS never had it
+          // either), so the UI never offered it. The UI renders this map
+          // dynamically, so the checkbox and the write path come free.
+          INGEST_BIRDEYE_TOP_TRADERS: { on: ingFlag("INGEST_BIRDEYE_TOP_TRADERS"), restart_required: false },
           INGEST_PHANTOM: { on: ingFlag("INGEST_PHANTOM"), restart_required: false },
+          // 39d-4 parity trio + the now-writable BULLISH modifier (the
+          // pre-39d-4 comment "flags without a plane key never appear here,
+          // so no fake coverage" is obsolete — every flag has a key now).
+          INGEST_MIGRATION_EDGE: { on: ingFlag("INGEST_MIGRATION_EDGE"), restart_required: false },
+          INGEST_DEXSCREENER_BOOSTS: { on: ingFlag("INGEST_DEXSCREENER_BOOSTS"), restart_required: false },
+          INGEST_DEXSCREENER_PROFILES: { on: ingFlag("INGEST_DEXSCREENER_PROFILES"), restart_required: false },
+          INGEST_DEXSCREENER_TRENDING_BULLISH: { on: ingFlag("INGEST_DEXSCREENER_TRENDING_BULLISH"), restart_required: false },
         },
       },
       run_mode: {
@@ -1169,12 +1238,30 @@ const FEED_KEYS: Record<string, string> = {
 const FEED_URLS: Record<string, string> = {
   rugcheck_url: "RUGCHECK_API_URL",
 };
+// 39d-4 (item 2): PARITY — every SOURCE_REGISTRY flag is now a plane key
+// (the trio INGEST_MIGRATION_EDGE/_DEXSCREENER_BOOSTS/_DEXSCREENER_PROFILES
+// joined ConfigService; INGEST_DEXSCREENER_TRENDING_BULLISH had a key since
+// 39d-3 but was absent here, so nothing could write it). All TEN entries
+// (the 9 registry flags + the BULLISH modifier) are writable here AND
+// hot. PARITY IS DERIVED, NOT ASSUMED: a fixture asserts this list, the
+// summary's ingests map and the reconciler's INGEST_FLAG_KEYS against the
+// engine's own sourceRegistry() — both lists are hand-enumerated, which is
+// exactly how INGEST_BIRDEYE_TOP_TRADERS stayed unusable after item 2.
+// Mechanism: the trio flips watcher registration
+// through the reconciler; BULLISH flips the ds_trending watcher's mode on
+// its next poll (per-poll plane read, DexScreenerTrendingWatcher.bullishOn).
+// restart_required:false is therefore TRUE, not a promise.
 const FEED_FLAGS = [
   "INGEST_DEXSCREENER_LATEST",
   "INGEST_DEXSCREENER_TRENDING",
+  "INGEST_DEXSCREENER_TRENDING_BULLISH",
   "INGEST_BIRDEYE_TRENDING",
   "INGEST_BIRDEYE_NEW_LISTING",
+  "INGEST_BIRDEYE_TOP_TRADERS",
   "INGEST_PHANTOM",
+  "INGEST_MIGRATION_EDGE",
+  "INGEST_DEXSCREENER_BOOSTS",
+  "INGEST_DEXSCREENER_PROFILES",
 ];
 app.post("/setup/feeds", async (c) => {
   const body = await c.req.json().catch(() => null as any);

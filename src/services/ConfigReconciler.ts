@@ -47,10 +47,17 @@ import type { ConfigKey } from "./ConfigService.ts";
 // The interval keys the reconciler owns. Adding a hot-schedulable loop =
 // one entry here + one branch in apply().
 const INTERVAL_KEYS = ["INGESTION_INTERVAL_MS", "POSITION_CHECK_INTERVAL_MS"] as const;
-// The full INGEST_* plane set (ConfigKey members; SOURCE_REGISTRY flags
-// without a plane key — INGEST_MIGRATION_EDGE, BOOSTS, PROFILES — keep the
-// env snapshot + honest RESTART PENDING badge until they join the plane).
-const INGEST_FLAG_KEYS: ConfigKey[] = [
+// The full INGEST_* plane set. 39d-4 (item 2): PARITY — every
+// SOURCE_REGISTRY flag now has a ConfigKey, so every feed flip is hot;
+// the pre-fix comment "INGEST_MIGRATION_EDGE, BOOSTS, PROFILES keep the
+// env snapshot + RESTART PENDING badge until they join the plane" is now
+// obsolete (they joined). Boot stays identical because each new key seeds
+// via flagSeed(env ?? the engine's OWN registry default) — Deviation
+// 39d-3 (a) discipline, pinned in tests/hot-config-39d4.test.ts.
+// 39d-4: exported so a fixture can assert PARITY STRUCTURALLY against the
+// engine's own sourceRegistry() — the two hand-enumerated lists (here and
+// app.ts FEED_FLAGS) are what let a flag be hot-but-unwritable twice.
+export const INGEST_FLAG_KEYS: ConfigKey[] = [
   "INGEST_DEXSCREENER_LATEST",
   "INGEST_DEXSCREENER_TRENDING",
   "INGEST_DEXSCREENER_TRENDING_BULLISH",
@@ -58,6 +65,9 @@ const INGEST_FLAG_KEYS: ConfigKey[] = [
   "INGEST_BIRDEYE_NEW_LISTING",
   "INGEST_BIRDEYE_TOP_TRADERS",
   "INGEST_PHANTOM",
+  "INGEST_MIGRATION_EDGE",
+  "INGEST_DEXSCREENER_BOOSTS",
+  "INGEST_DEXSCREENER_PROFILES",
 ];
 
 export interface ReconcilerDeps {
@@ -223,7 +233,9 @@ export class ConfigReconciler {
         return this.cs.getBoolean(spec.flag as ConfigKey);
       }
     } catch {
-      // key not on the plane (e.g. INGEST_MIGRATION_EDGE): env class below
+      // key not on the plane: env class below. (39d-4: every SOURCE_REGISTRY
+      // flag now HAS a key, so this is the defensive path, not the parity
+      // gap it was pre-39d-4 — the fixture pins both directions anyway.)
     }
     const raw = process.env[spec.flag] ?? spec.defaults?.[spec.flag];
     return isTruthyFlag(raw);

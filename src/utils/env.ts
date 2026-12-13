@@ -55,8 +55,9 @@ export const EnvSchema = z.object({
   PA_MAX_PEAK_DROP_PCT: z.string().default("-40"),
   PA_VWAP_DEFER_RATIO: z.string().default("0"),
   TWITTER_BEARER_TOKEN: z.string().optional(),
-  WALLET_MIRROR_INTERVAL_MS: z.string().default("20000"),
-  RUGCHECK_API_URL: z.string().default("https://api.rugcheck.xyz/v1/tokens"),
+  // 39d-4 (item 4): WALLET_MIRROR_INTERVAL_MS schema field deleted with its
+  // key + service. A stale .env row (the operator's line 45) is IGNORED by
+  // zod's default object behavior — boot unchanged, value simply unread.
   MIN_LIQUIDITY_USD: z.string().default("10000"),
   MAX_TOP10_CONCENTRATION_PCT: z.string().default("25"),
   JITO_SELL: z.string().default("false"),
@@ -195,9 +196,9 @@ export function getTwitterBearerToken(): string | undefined {
   return env.TWITTER_BEARER_TOKEN;
 }
 
-export function getWalletMirrorInterval(): number {
-  return parseInt(env.WALLET_MIRROR_INTERVAL_MS);
-}
+// 39d-4 (item 4): getWalletMirrorInterval deleted — zero callers after the
+// key + WalletMirrorService went away (grep-verified in
+// tests/hot-config-39d4.test.ts; re-add WITH a consumer).
 
 export function getRugcheckApiUrl(): string {
   return env.RUGCHECK_API_URL;

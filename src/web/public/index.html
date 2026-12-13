@@ -721,6 +721,53 @@
     </div>
 
     <script>
+
+        // ============================================================
+        // --- 39d-4 AUTH WRAPPER BEGIN (token plumbing) ---
+        // ONE fetch path for every API call on this page. Attaches
+        // Authorization from a PAGE-LEVEL token holder only. The token is
+        // deliberately NOT persisted in localStorage: a secret there
+        // survives logout, sits on disk, and any XSS can read it — the
+        // operator re-enters it once per page load instead, and the 401
+        // handler below is the recovery path.
+        // The holder seeds EMPTY and the desk is OPEN until a WEB_TOKEN
+        // exists (lockout rule: never require what .env owns), so on an
+        // open desk these requests carry no header and nothing changes.
+        let _deskAuthToken = "";
+        function setDeskAuthToken(t) { _deskAuthToken = (t || "").trim(); }
+        function deskAuthTokenSet() { return !!_deskAuthToken; }
+        let _deskAuthPromptOpen = false; // prompt once per request, never loop
+        async function deskFetch(url, opts) {
+          const o = Object.assign({}, opts || {});
+          if (_deskAuthToken) {
+            const h = Object.assign({}, o.headers || {});
+            h["Authorization"] = "Bearer " + _deskAuthToken;
+            o.headers = h;
+          }
+          let res = await fetch(url, o);
+          // 401 = the token exists server-side and we don't hold it (or it
+          // went stale). Prompt ONCE, retry once; refusing the prompt (or a
+          // second 401) surfaces the status honestly rather than looping.
+          if (res.status === 401 && !_deskAuthPromptOpen) {
+            _deskAuthPromptOpen = true;
+            try {
+              const t = window.prompt("This desk API is token-protected (WEB_TOKEN). Enter the token:");
+              if (t && t.trim()) {
+                setDeskAuthToken(t);
+                const h = Object.assign({}, o.headers || {});
+                h["Authorization"] = "Bearer " + _deskAuthToken;
+                o.headers = h;
+                res = await fetch(url, o);
+              }
+            } finally {
+              _deskAuthPromptOpen = false;
+            }
+          }
+          return res;
+        }
+        // --- 39d-4 AUTH WRAPPER END ---
+        // ============================================================
+
         let btChart = null;
         let consoleInterval = null;
         let swarmInterval = null;
@@ -755,7 +802,7 @@
 
         async function refreshModePill() {
             try {
-                const res = await fetch('/swarm/status');
+                const res = await deskFetch('/swarm/status');
                 const data = await res.json();
                 if (data.ok) {
                     modePillPaper = !!data.dry_run;
@@ -774,7 +821,7 @@
 
         async function openLiveConfirm() {
             try {
-                const res = await fetch('/desk');
+                const res = await deskFetch('/desk');
                 const data = await res.json();
                 const w = (data && data.wallet) || {};
                 // Engine-sourced fields only (v1.2 mapper rule on the server;
@@ -808,7 +855,7 @@
 
         async function setDryRun(paper) {
             try {
-                const res = await fetch('/swarm/dryrun', {
+                const res = await deskFetch('/swarm/dryrun', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ paper: paper })
@@ -895,7 +942,7 @@
 
         async function refreshDesk() {
             try {
-                const res = await fetch('/desk');
+                const res = await deskFetch('/desk');
                 const data = await res.json();
                 if (!data.ok) return;
                 renderDesk(data);
@@ -1004,7 +1051,7 @@
 
         async function loadIngredients() {
             try {
-                const res = await fetch('/ingredients');
+                const res = await deskFetch('/ingredients');
                 const data = await res.json();
                 if (data.ok) {
                     ingredients = data.ingredients;
@@ -1433,7 +1480,7 @@
         async function selectStrategy(id) {
             if (!id) return;
             try {
-                const res = await fetch('/strategies/' + id);
+                const res = await deskFetch('/strategies/' + id);
                 const data = await res.json();
                 if (data.ok && data.strategy) {
                     currentStrategyId = id;
@@ -1452,7 +1499,7 @@
         async function editStrategy(id) {
             if (!id) return;
             try {
-                const res = await fetch('/strategies/' + id);
+                const res = await deskFetch('/strategies/' + id);
                 const data = await res.json();
                 if (data.ok && data.strategy) {
                     currentRecipe = data.strategy.recipe;
@@ -1493,7 +1540,7 @@
 
         async function loadStrategies() {
             try {
-                const res = await fetch('/strategies');
+                const res = await deskFetch('/strategies');
                 const data = await res.json();
                 const list = document.getElementById('strategy-list');
                 if (data.ok && data.strategies.length > 0) {
@@ -1569,7 +1616,7 @@
                     return;
                 }
 
-                const res = await fetch('/strategies', {
+                const res = await deskFetch('/strategies', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(recipe)
@@ -1595,13 +1642,13 @@
         }
 
         async function enableStrategy(id) {
-            const res = await fetch('/strategies/' + id + '/enable', { method: 'POST' });
+            const res = await deskFetch('/strategies/' + id + '/enable', { method: 'POST' });
             const data = await res.json();
             if (data.ok) loadStrategies();
         }
 
         async function disableStrategy(id) {
-            const res = await fetch('/strategies/' + id + '/disable', { method: 'POST' });
+            const res = await deskFetch('/strategies/' + id + '/disable', { method: 'POST' });
             const data = await res.json();
             if (data.ok) loadStrategies();
         }
@@ -1611,7 +1658,7 @@
         // is untouched, same as the server-side route.
         async function toggleAutoStart(id, on) {
             try {
-                const res = await fetch('/strategies/' + id + '/auto-start', {
+                const res = await deskFetch('/strategies/' + id + '/auto-start', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ auto_start: on })
@@ -1727,7 +1774,7 @@
                 } else {
                     body.overrides = overrides;
                 }
-                const res = await fetch('/backtest', {
+                const res = await deskFetch('/backtest', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(body)
@@ -1760,7 +1807,7 @@
                 }
 
                 try {
-                    const res = await fetch('/backtest/' + jobId);
+                    const res = await deskFetch('/backtest/' + jobId);
                     const data = await res.json();
                     if (data.ok && data.job) {
                         if (data.job.status === 'running') {
@@ -1942,7 +1989,7 @@
 
         async function loadSwarmStatus() {
             try {
-                const res = await fetch('/swarm/status');
+                const res = await deskFetch('/swarm/status');
                 const data = await res.json();
                 const status = document.getElementById('swarm-status');
                 if (data.ok) {
@@ -1967,7 +2014,7 @@
         async function swarmStart() {
             const msg = document.getElementById('swarm-msg');
             try {
-                const res = await fetch('/swarm/start', { method: 'POST' });
+                const res = await deskFetch('/swarm/start', { method: 'POST' });
                 const data = await res.json();
                 msg.innerHTML = data.ok ? '<span class="success-msg">Started</span>' : '<span class="error">' + data.error + '</span>';
                 loadSwarmStatus();
@@ -1979,7 +2026,7 @@
         async function swarmStop() {
             const msg = document.getElementById('swarm-msg');
             try {
-                const res = await fetch('/swarm/stop', { method: 'POST' });
+                const res = await deskFetch('/swarm/stop', { method: 'POST' });
                 const data = await res.json();
                 msg.innerHTML = data.ok ? '<span class="success-msg">Stopped</span>' : '<span class="error">' + data.error + '</span>';
                 loadSwarmStatus();
@@ -1991,7 +2038,7 @@
         async function swarmRestart() {
             const msg = document.getElementById('swarm-msg');
             try {
-                const res = await fetch('/swarm/restart', { method: 'POST' });
+                const res = await deskFetch('/swarm/restart', { method: 'POST' });
                 const data = await res.json();
                 msg.innerHTML = data.ok ? '<span class="success-msg">Restarted</span>' : '<span class="error">' + data.error + '</span>';
                 loadSwarmStatus();
@@ -2002,7 +2049,7 @@
 
         async function loadConsole() {
             try {
-                const res = await fetch('/logs/tail?n=100');
+                const res = await deskFetch('/logs/tail?n=100');
                 const data = await res.json();
                 const output = document.getElementById('console-output');
                 if (data.ok) {
@@ -2085,7 +2132,7 @@
 
             let strategies = [];
             try {
-                const listRes = await fetch('/strategies');
+                const listRes = await deskFetch('/strategies');
                 const listData = await listRes.json();
                 if (listData.ok) {
                     strategies = listData.strategies;
@@ -2098,7 +2145,7 @@
                 const controller = new AbortController();
                 const timeout = setTimeout(() => controller.abort(), 15000);
 
-                const res = await fetch('/ai/chat', {
+                const res = await deskFetch('/ai/chat', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
@@ -2136,7 +2183,7 @@
 
                                     // Save and update UI
                                     try {
-                                        const saveRes = await fetch('/strategies', {
+                                        const saveRes = await deskFetch('/strategies', {
                                             method: 'POST',
                                             headers: { 'Content-Type': 'application/json' },
                                             body: JSON.stringify(tr.result.recipe)
@@ -2197,7 +2244,7 @@
 
         async function loadSettings() {
             try {
-                const res = await fetch('/settings');
+                const res = await deskFetch('/settings');
                 const data = await res.json();
                 if (data.ok) {
                     const s = data.settings;
@@ -2235,7 +2282,7 @@
                     body.llm_api_key = apiKey;
                 }
 
-                const res = await fetch('/settings', {
+                const res = await deskFetch('/settings', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(body)
@@ -2262,7 +2309,7 @@
 
         async function loadSetup() {
             try {
-                const res = await fetch('/setup/summary');
+                const res = await deskFetch('/setup/summary');
                 const data = await res.json();
                 if (!data.ok) throw new Error(data.error || 'summary failed');
                 setupSummary = data.sections;
@@ -2272,8 +2319,15 @@
                 // Connection (39d-3: editable + hot; the status line is
                 // the honest dual-source contract — plane owns it once
                 // written here, otherwise it comes from .env)
-                document.getElementById('setup-rpc_host').value = (s.connection.rpc_url && s.connection.rpc_url !== 'unset') ? s.connection.rpc_url : '';
-                document.getElementById('setup-rpc_host-status').textContent = s.connection.rpc_url && s.connection.rpc_url !== 'unset' ? '(host ' + (s.connection.rpc_host || '') + ' — hot for the desk; boot-cached daemons apply at their next restart)' : '(unset)';
+                const rpcShown = s.connection.rpc_url && s.connection.rpc_url !== 'unset';
+                // 39d-4: when the endpoint carries a path credential the API
+                // ships a MASKED display form (rpc_url_masked). Prefilling a
+                // masked string into an editable field invites a lossy
+                // write-back, so the box stays EMPTY (blank = keep current,
+                // the shipped contract) and the status line names what is
+                // actually live. A plain host still prefills losslessly.
+                document.getElementById('setup-rpc_host').value = (rpcShown && !s.connection.rpc_url_masked) ? s.connection.rpc_url : '';
+                document.getElementById('setup-rpc_host-status').textContent = rpcShown ? ('current: ' + s.connection.rpc_url + (s.connection.rpc_url_masked ? ' (masked — type a full URL to replace)' : '') + ' — host ' + (s.connection.rpc_host || '') + ', hot for the desk; boot-cached daemons apply at their next restart') : '(unset)';
                 document.getElementById('setup-web_token').value = '';
                 const wt = s.connection.web_token || {};
                 document.getElementById('setup-web_token-status').textContent = wt.set
@@ -2337,7 +2391,7 @@
                 '<tr><td>Matcher now</td><td>' + (rm.matching ? scopeLabel : 'stopped') + '</td></tr>' +
                 '</table>' +
                 '<div style="margin-top:8px;"><button onclick="applyRestart()">Apply via Restart</button>' +
-                ' <span style="font-size:0.75em;color:#888;">relaunches the desk (picks up boot-order values: log levels, tape daemon). Proof = a NEW boot marker below, never a promise. Note: /dev/restart re-execs the bare launch command, so if you run the desk under <code>bun --watch</code> with a redirected log, that supervisor + log handle follow your launch line, not this button.</span>' +
+                ' <span style="font-size:0.75em;color:#888;">relaunches the desk (picks up boot-order values: log levels, tape daemon). Proof = a NEW boot marker below, never a promise. 39d-4: set <code>RESTART_CMD</code> in the desk's environment to your full launch line (watch flags + log redirect included) and this button execs THAT; unset, it relaunches BARE from the current argv and the response says so (<code>degraded:true</code>) — the supervisor you launched with is not resurrected either way.</span>' +
                 ' <span id="setup-restart-msg" style="font-size:0.85em;"></span></div>';
         }
 
@@ -2348,7 +2402,7 @@
             const msg = document.getElementById('setup-recipes-msg');
             if (msg) msg.textContent = 'saving…';
             try {
-                const res = await fetch('/settings', {
+                const res = await deskFetch('/settings', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ recipes_enabled: on ? 'true' : 'false' })
@@ -2376,7 +2430,7 @@
             const before = setupBootAtMs;
             if (msg) msg.innerHTML = '<span style="color:#888;">restarting…</span>';
             try {
-                const res = await fetch('/dev/restart', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) });
+                const res = await deskFetch('/dev/restart', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) });
                 const data = await res.json();
                 if (!data.ok) throw new Error(data.error || 'restart failed');
             } catch (e) {
@@ -2388,7 +2442,7 @@
             restartWaitTimer = setInterval(async () => {
                 tries++;
                 try {
-                    const res = await fetch('/setup/summary');
+                    const res = await deskFetch('/setup/summary');
                     const data = await res.json();
                     if (data.ok && data.boot_at_ms && (!before || data.boot_at_ms > before)) {
                         clearInterval(restartWaitTimer); restartWaitTimer = null;
@@ -2408,7 +2462,7 @@
             const msg = document.getElementById('setup-model-test-msg');
             msg.innerHTML = '<span style="color:#888;">Testing…</span>';
             try {
-                const res = await fetch('/setup/model/test', { method: 'POST' });
+                const res = await deskFetch('/setup/model/test', { method: 'POST' });
                 const data = await res.json();
                 if (data.passed) {
                     msg.innerHTML = '<span class="success-msg">✓ ' + data.model + ' replied in ' + data.latency_ms + 'ms</span>';
@@ -2440,11 +2494,36 @@
                 let connectionNote = '';
                 const connBody = {};
                 const rpc = document.getElementById('setup-rpc_host').value.trim();
-                if (rpc && rpc !== ((setupSummary && setupSummary.connection.rpc_url) || '')) connBody.rpc_host = rpc;
+                // 39d-4: '…' only ever comes from the server's display mask,
+                // so a value carrying it is a display form, not an intent.
+                if (rpc && rpc.indexOf('…') < 0 && rpc !== ((setupSummary && setupSummary.connection.rpc_url) || '')) connBody.rpc_host = rpc;
                 const tok = document.getElementById('setup-web_token').value;
-                if (tok) connBody.web_token = tok;
+                if (tok) {
+                    // 39d-4 (the deferred twice-typed confirm): writing a
+                    // token locks EVERY API call on this page behind it, so
+                    // a silent typo is a lockout — and the page that fixes a
+                    // lockout is this one, which the lockout cannot reach.
+                    // Confirm before writing; nothing has been POSTed yet, so
+                    // a mismatch or a cancel aborts the whole save atomically.
+                    const again = window.prompt('Confirm the new WEB_TOKEN — it locks every API call, including this page:');
+                    if (again === null) {
+                        msg.innerHTML = '<span class="error">token confirm cancelled — nothing was saved</span>';
+                        return;
+                    }
+                    if (again !== tok) {
+                        msg.innerHTML = '<span class="error">token confirm mismatch — nothing was saved</span>';
+                        return;
+                    }
+                    connBody.web_token = tok;
+                }
                 if (Object.keys(connBody).length) {
-                    const rC = await fetch('/setup/connection', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(connBody) });
+                    const rC = await deskFetch('/setup/connection', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(connBody) });
+                    // 39d-4: if THIS save carried a new token, adopt it into
+                    // the holder immediately — the next request (the
+                    // loadSetup() reload below) must honor it without a 401
+                    // round-trip. The response echoed only the tail; the
+                    // value we typed IS the one the operator just set.
+                    if (rC.ok && connBody.web_token) setDeskAuthToken(connBody.web_token);
                     const dC = await rC.json();
                     results.push(dC);
                     if (dC.ok && dC.token_tail) connectionNote = ' token now ' + dC.token_tail;
@@ -2462,10 +2541,10 @@
                         if (box && box.checked !== setupSummary.data_feeds.ingests[k].on) feedsBody[k] = box.checked;
                     }
                 }
-                const r1 = await fetch('/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(modelBody) });
+                const r1 = await deskFetch('/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(modelBody) });
                 results.push(await r1.json());
                 if (Object.keys(feedsBody).length) {
-                    const r2 = await fetch('/setup/feeds', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(feedsBody) });
+                    const r2 = await deskFetch('/setup/feeds', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(feedsBody) });
                     const d2 = await r2.json();
                     results.push(d2);
                 }
@@ -2504,7 +2583,7 @@
             }
             try {
                 msg.innerHTML = '<span class="loading">Resetting...</span>';
-                const res = await fetch('/settings/reset-db', { method: 'POST' });
+                const res = await deskFetch('/settings/reset-db', { method: 'POST' });
                 const text = await res.text();
                 let data;
                 try {
@@ -2537,7 +2616,7 @@
 
         async function loadDevProcesses() {
             try {
-                const res = await fetch('/dev/processes');
+                const res = await deskFetch('/dev/processes');
                 const data = await res.json();
                 if (data.ok) {
                     document.getElementById('dev-current-pid').textContent = data.current_pid;
@@ -2568,7 +2647,7 @@
         async function killProcess(pid) {
             const msg = document.getElementById('dev-msg');
             try {
-                const res = await fetch('/dev/kill', {
+                const res = await deskFetch('/dev/kill', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ pid })
@@ -2588,7 +2667,7 @@
         async function killOtherProcesses() {
             const msg = document.getElementById('dev-msg');
             try {
-                const res = await fetch('/dev/kill', {
+                const res = await deskFetch('/dev/kill', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ all: true })
@@ -2608,7 +2687,7 @@
         async function restartWatcher() {
             const msg = document.getElementById('dev-msg');
             try {
-                const res = await fetch('/dev/restart', {
+                const res = await deskFetch('/dev/restart', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ keep_others: false })
@@ -2628,7 +2707,7 @@
             const msg = document.getElementById('tape-msg');
             msg.innerHTML = '<span class="loading">' + action + 'ing...</span>';
             try {
-                const res = await fetch('/dev/tape/' + action, { method: 'POST' });
+                const res = await deskFetch('/dev/tape/' + action, { method: 'POST' });
                 const data = await res.json();
                 if (data.ok) {
                     msg.innerHTML = '<span class="success-msg">' + escapeHtml(data.output) + '</span>';
@@ -2643,7 +2722,7 @@
 
         async function loadTapeStatus() {
             try {
-                const res = await fetch('/dev/tape/status');
+                const res = await deskFetch('/dev/tape/status');
                 const data = await res.json();
                 const el = document.getElementById('tape-status');
                 if (data.ok) {
@@ -2659,7 +2738,7 @@
 
         async function exportStrategy(id) {
             try {
-                const res = await fetch('/strategies/' + id + '/export');
+                const res = await deskFetch('/strategies/' + id + '/export');
                 const data = await res.json();
                 if (data.ok === false) {
                     alert('Export failed: ' + data.error);
@@ -2696,7 +2775,7 @@
             try {
                 const payload = JSON.parse(json);
                 const body = payload.recipe ? payload : { recipe: payload };
-                const res = await fetch('/strategies/import', {
+                const res = await deskFetch('/strategies/import', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(body)
@@ -2722,7 +2801,7 @@
             const note = document.getElementById('cu-note');
             note.innerHTML = '<span class="loading">Estimating...</span>';
             try {
-                const res = await fetch('/cu/estimate', {
+                const res = await deskFetch('/cu/estimate', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
@@ -2752,7 +2831,7 @@
             }
             msg.innerHTML = '<span class="loading">Activating...</span>';
             try {
-                const res = await fetch('/referral/activate', {
+                const res = await deskFetch('/referral/activate', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ code })
@@ -2796,7 +2875,7 @@
             if (strategyId) url += '&strategy_id=' + strategyId;
 
             try {
-                const res = await fetch(url);
+                const res = await deskFetch(url);
                 const data = await res.json();
                 if (data.ok) {
                     renderBookSummary(data.summary);

@@ -23,7 +23,9 @@ import {
   getPositionCheckIntervalMs,
   getRugcheckApiUrl,
   getMinLiquidityUsd,
-  getWalletMirrorInterval,
+  // 39d-4: getWalletMirrorInterval import removed with its key (item 4:
+  // WALLET_MIRROR_INTERVAL_MS had ZERO engine readers — the 39a fake-
+  // verdict class. The .env row stays harmless (schema default).)
   getExitAtrK,
   getExitClockSec,
   seedDryRunMode,
@@ -37,7 +39,11 @@ export type ConfigKey =
   | "MAX_TOP_TRADERS"
   | "INGESTION_INTERVAL_MS"
   | "MIN_LIQUIDITY_USD"
-  | "WALLET_MIRROR_INTERVAL_MS"
+  // 39d-4 (item 4): WALLET_MIRROR_INTERVAL_MS DELETED — WalletMirrorService
+  // has zero importers (measured: only self-references + its own
+  // `walletMirrorService(null)` export, and the Eliza runtime that would
+  // have driven it was detached in 36a). Knob without an engine; the tg
+  // line that printed it as if live is gone too. Re-add WITH a consumer.
   // 39d-2: repointed dead-input targets + absorbed llm_* keys. The five
   // 39a orphans (MIN_TRADER_PNL_USD, MIN_NARRATIVE_SCORE, ALPHA_EVAL_
   // INTERVAL_MS, RUGCHECK_MAX_SCORE, MAX_TOP10_CONCENTRATION_PCT) were
@@ -77,6 +83,16 @@ export type ConfigKey =
   | "INGEST_BIRDEYE_NEW_LISTING"
   | "INGEST_BIRDEYE_TOP_TRADERS"
   | "INGEST_PHANTOM"
+  // 39d-4 (item 2): feed-flag PARITY — the three flags the reconciler could
+  // never hot-flip (no key = no plane row = no event) join the plane, and
+  // INGEST_DEXSCREENER_TRENDING_BULLISH (key since 39d-3 but unwritable —
+  // absent from FEED_FLAGS) becomes writable. All four now writable via
+  // /setup/feeds AND hot via ConfigReconciler (the flagSeed discipline
+  // below keeps boot identical: env wins, then the engine's OWN registry
+  // default — which for these three equals the zod schema default).
+  | "INGEST_MIGRATION_EDGE"
+  | "INGEST_DEXSCREENER_BOOSTS"
+  | "INGEST_DEXSCREENER_PROFILES"
   // 39d-1: config-plane foundation keys
   | "RECIPES_ENABLED"
   | "KILL_SWITCH"
@@ -197,14 +213,8 @@ const DEFAULT_CONFIG: ConfigEntry[] = [
   },
   // 39d-2: MAX_TOP10_CONCENTRATION_PCT deleted (39a orphan — top10 lives
   // in recipe gates since 37a-2).
-  {
-    key: "WALLET_MIRROR_INTERVAL_MS",
-    value: "",
-    category: "FORENSICS",
-    description: "How often to mirror top trader wallets (ms)",
-    defaultValue: String(getWalletMirrorInterval()),
-    validate: (v) => !isNaN(parseInt(v)) && parseInt(v) > 10000
-  },
+  // 39d-4 (item 4): WALLET_MIRROR_INTERVAL_MS descriptor deleted — see the
+  // ConfigKey-union comment for the measurement.
 
   // Gamma Execution & Risk Guardrails (Module 5)
   {
@@ -481,6 +491,35 @@ const DEFAULT_CONFIG: ConfigEntry[] = [
     category: "INGESTION",
     description: "Enable Phantom explore trending (parked in 6A)",
     defaultValue: flagSeed("INGEST_PHANTOM", "false"),
+    validate: (v) => v === "true" || v === "false"
+  },
+  // 39d-4 (item 2): parity trio. flagSeed registry defaults copied from
+  // each watcher's spec.defaults (MigrationEdgeWatcher.ts:526,
+  // DexScreenerBoostsWatcher.ts:225, DexScreenerProfilesWatcher.ts:211 —
+  // all "false", identical to the zod schema defaults in env.ts:43-44,526),
+  // so promoting these keys to plane authority flips NOTHING at boot.
+  {
+    key: "INGEST_MIGRATION_EDGE",
+    value: "",
+    category: "INGESTION",
+    description: "Enable the migration-edge watcher (candidate feed since 40a prep)",
+    defaultValue: flagSeed("INGEST_MIGRATION_EDGE", "false"),
+    validate: (v) => v === "true" || v === "false"
+  },
+  {
+    key: "INGEST_DEXSCREENER_BOOSTS",
+    value: "",
+    category: "INGESTION",
+    description: "Enable DexScreener token-boosts watcher",
+    defaultValue: flagSeed("INGEST_DEXSCREENER_BOOSTS", "false"),
+    validate: (v) => v === "true" || v === "false"
+  },
+  {
+    key: "INGEST_DEXSCREENER_PROFILES",
+    value: "",
+    category: "INGESTION",
+    description: "Enable DexScreener enhanced-profiles watcher",
+    defaultValue: flagSeed("INGEST_DEXSCREENER_PROFILES", "false"),
     validate: (v) => v === "true" || v === "false"
   }
 ];
@@ -893,11 +932,10 @@ export class ConfigService {
       // 39d-2: the orphan cases (MIN_TRADER_PNL_USD / MIN_NARRATIVE_SCORE /
       // ALPHA_EVAL_INTERVAL_MS / RUGCHECK_MAX_SCORE / MAX_TOP10_..._PCT)
       // went away with their keys.
-      // Beta Forensics & Wallet Mirroring
+      // Beta Forensics (39d-4: WALLET_MIRROR_INTERVAL_MS case deleted with
+      // its key — item 4, knob-without-engine)
       case "MIN_LIQUIDITY_USD":
         return z.coerce.number().min(0);
-      case "WALLET_MIRROR_INTERVAL_MS":
-        return z.coerce.number().int().min(10000);
 
       // Gamma Execution & Risk Guardrails
       case "MAX_TRADE_SIZE_SOL":

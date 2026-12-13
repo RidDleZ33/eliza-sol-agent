@@ -516,8 +516,10 @@ export class TelegramAdminBot {
             // 39a orphans (ContractForensics hardcodes its pass logic;
             // top10 lives in recipe gates since 37a-2; user decision:
             // delete).
-            `• Min Liquidity: $${configService.getNumber("MIN_LIQUIDITY_USD")}\n` +
-            `• Mirror Interval: ${configService.getNumber("WALLET_MIRROR_INTERVAL_MS")}ms`
+            // 39d-4 (item 4): Mirror Interval row deleted — WALLET_MIRROR_
+            // INTERVAL_MS was a knob with ZERO engine readers (39a fake-
+            // verdict class); the key + the dead service are gone.
+            `• Min Liquidity: $${configService.getNumber("MIN_LIQUIDITY_USD")}`
           );
           return;
         }
