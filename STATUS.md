@@ -8,11 +8,13 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
 `RECORDER_SCHEMA.MD`.
 
 ## Last verified green
-- **39d-4 close (2026-12-12), last-green CODE sha = THIS commit.** The
-  ritual's "clean tree" at open means no drift: STATUS.md rides the same
-  commit as the code, so `git log -1 -- src` == `git log -1` here (39d-3's
-  stack of ledger-only commits on top of `cb59ade` is what produced two
-  sessions of sha confusion; do not reproduce it).
+- **39d-4 close (2026-12-12), last-green CODE sha `5e2eea2`** (the phase
+  commit; code + STATUS.md rode it together, so the ritual's "clean tree"
+  at open held and drift was impossible). **Pinned to src-touching history
+  on purpose:** the ledger-only commit now above it is exactly the 39d-3
+  shape that cost two sessions of sha confusion, so the open check is
+  `git log -1 -- src` == `5e2eea2`, NOT `git log -1`, and the suite counts
+  below are what certify that sha green.
   `bun test` **296 pass / 0 fail** (**951** expects, **35** files, ~5.9s),
   re-measured on the FINAL tree after the last src edit. Baseline (39d-3)
   278/0 (818, 34); delta = **+18 tests / +133 expects / +1 file**, and it
@@ -52,8 +54,14 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
   twice-typed confirm, no masked-prefill guard; RED8 the summary ships the
   credential RAW with no masked flag; **RED9 the summary lists 5 of the 9
   registry flags and 400s writes for the rest**). Same probe on the phase
-  tree: **8 pass / 0 fail**. It lives in /tmp only, NOT in the suite — a
-  second copy of a fact buys no evidence, only expect-count.
+  tree: **8 pass / 0 fail**. It was NEVER committed, and its only copies
+  lived inside the two throwaway worktrees (`cb59ade`, `3e319d4`), both
+  **pruned at close** — so as of this commit RED1–RED9 exist ONLY as the
+  text above, and re-running the proof means re-deriving the probe (cheap:
+  one test per shipped-then-absent surface). Two traps decide whether the
+  REDs are real or environmental: symlink **node_modules** into the
+  worktree, and symlink **`.env`** too — `bun test` injects `.env`, so the
+  expect COUNTS move without it (one file read 83 with, 80 without).
   **Deploy-proof (final tree):** newest src = `src/web/app.ts`
   **23:46:27.16**, and the quartet (`persisted config loaded {rows:4}` +
   `boot mode: PAPER` + `reconciler online (configUpdated consumer)` +
@@ -1869,6 +1877,21 @@ confirmation box for a write no client can make.
   row** (the same enumerate-every-authority lesson as 39d-3's flagSeed), and
   **treat `.env.example` as LF while STATUS.md was CRLF for 39d-3** — line
   endings are per-file, verify bytes before anchoring.
+  (k) **…and the same trap on the OTHER end of a patch: a newline-SENSITIVE
+  post-write verifier produces FALSE failures on a hard-wrapped file.** Three
+  times in this close a patch had landed correctly and my own verification then
+  reported FAILURE, because the needle spanned a line break the file did not
+  contain (`Boot registrations UNCHANGED` is wrapped as `Boot\n  registrations`;
+  a `// All TEN entries` needle missed because the real line began `…write it).
+  All TEN`). Each false alarm cost a full diagnostic round, and the risk is not
+  only wasted time: a needle tuned until it passes by accident can certify an
+  edit that never happened — the 39a fake-verdict class, arriving through the
+  verifier instead of the product. Rule to carry: **match anchors with exact
+  bytes (line endings measured first), and verify results NEWLINE-INSENSITIVELY**
+  (`re.sub(r"\s+", " ", text)`) plus one exact-bytes needle for the shape that
+  matters. Cheap corollary, also true this close: an aborted `once()` guard
+  leaves the file UNCHANGED, so "the patch failed" and "the file was edited"
+  must be re-read from disk, never inferred from which script ran last.
 - 39d-2: **scope judgments + process lessons** (all four user-locked
   decisions honored verbatim: DELETE ×5 orphans, RETIRE the dry_run
   dropdown, MIGRATE the 2 llm rows, feeds = STATUS ONLY no copies).
@@ -3769,12 +3792,14 @@ at close from the knobs that are actually DEAD at that time)
 CONTEXT: eliza-sol-agent, Bun repo at /home/user/eliza-sol-agent, branch
 master. Read STATUS.md top to bottom before editing — Decisions ("Config is
 the control plane; .env is bootstrap-only"), the 39a knob audit table, and
-Deviations 39d-3 (a)-(i) + 39d-4 (a)-(j) are binding. Baseline: bun test
+Deviations 39d-3 (a)-(i) + 39d-4 (a)-(k) are binding. Baseline: bun test
 **296 pass / 0 fail (951 expects, 35 files)**; build **1,715,414 B = 1.72 MB
 byte-exact** (39d-4 moved it from 1,713,594 in THREE steps as REDs kept
 finding work — a baseline is only final after the last RED closes; do not
-re-baseline again without accounting the bytes). Last-green CODE sha = the 39d-4 commit; the
-ledger rides the SAME commit, so a clean tree is the drift check.
+re-baseline again without accounting the bytes). Last-green CODE sha =
+`5e2eea2`; CHECK IT WITH `git log -1 -- src` (NOT `git log -1` — a
+ledger-only commit sits on top, the 39d-3 shape), and a clean tree is
+then the drift check.
 Live desk: `bun --watch src/index.ts`, **PID 20469** (pidfile
 /tmp/ridsolbot.pid agrees; RE-MEASURE at open, drift is routine), live log
 handle `swarm.log.1` **at the repo root, NOT logs/** (measured: fds
