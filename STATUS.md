@@ -4251,9 +4251,25 @@ close — 39a table re-read against the 39e tree, plus what 39e measured):**
    `MAX_TRENDING_TOKENS`, `MAX_TOP_TRADERS`. **39e-review census (measured,
    trust over recall):** SLIPPAGE + MAX_CONCURRENT are plane keys WITH real
    per-call plane readers (TES:118/395/729, TES:703, WLS:1242) — these two
-   need an INPUT only; MAX_TRENDING/MAX_TOP_TRADERS are plane keys whose
+   need an INPUT only; the 2026-12-22 pre-flight census found THREE more
+   knobs in that same input-only class the prompt missed (verified: plane
+   key + HOT per-call plane reader, zero web input, tg card only):
+   `TRAILING_STOP_PCT` (PMS:194), `EXIT_ATR_K` (PMS:200),
+   `STALE_POSITION_MINUTES` (PMS:93) — all three are 39a (b)-rows whose
+   repoint half shipped in 39d-2 with only tp/stop/clock inputs; AND
+   `POSITION_CHECK_INTERVAL_MS` (plane key, PMS:40 reads the cache at
+   start(), reconciler already reschedules the loop via stop()/start() —
+   the 39a row's "restart-required" verdict is STALE, its reschedule half
+   shipped in 39d-3) — also input-only. Decide whether the four belong in
+   this phase's UI slice or get an honest DEFER with reason; do NOT silently
+   narrow the (b)-set again. MAX_TRENDING/MAX_TOP_TRADERS are plane keys whose
    only plane reader is the tg display card while the engine reads env
-   getters, four of them at CONSTRUCTION time (WLS:116-117, BNLW:31) —
+   getters — the review's "four of them at CONSTRUCTION time" conflates
+   two classes, re-grepped at the 2026-12-22 architect pre-flight: THREE
+   constructor-cached reads (WLS:116 `maxTokens`, WLS:117 `maxTraders`,
+   BNLW:31 `maxTokens`) plus FOUR per-poll env reads (DexScreenerLatest:104,
+   DexScreenerTrending:127, DexScreenerBoosts:85, DexScreenerProfiles:81).
+   All seven authority sites read env; the plane row feeds only the tg card.
    REPOINT the engine readers to the plane (call-time, `getNumberSafe`
    shape) BEFORE wiring inputs, or the input lies; **POOL_DROP_PCT is NOT
    a plane key at all** (ConfigService hits 0; env.ts:74 default "30" +
@@ -4262,12 +4278,11 @@ close — 39a table re-read against the 39e tree, plus what 39e measured):**
    (`MIN_LIQUIDITY_USD`, `JITO_TIP_LAMPORTS`): measured at review —
    MIN_LIQ plane reader = tg display only, engine floor reads
    `getMinLiquidityUsd()` (BetaContractEvaluator.ts:73); JITO plane reader
-   = tg display, engine reads `getJitoTipLamports()` (TES:204). Same
+   = tg display, engine reads `getJitoTipLamports()` (TES:207 — re-grepped;
+   the review's :204 was off by 3). Same
    REPOINT-first shape. One census pass, one patch pass, one fixture pass
    (the 39d-4 discipline: enumerate every authority before wiring
-   anything). One census pass, one
-   patch pass, one fixture pass (the 39d-4 discipline: enumerate every
-   authority before wiring anything).
+   anything).
 2. **STALL_SEC** (39a DEFECT row; 39e-review measurement sharpens it):
    undeclared in EnvSchema, zod STRIPS it (env.ts:82), yet `getStallSec()`
    reads `env.STALL_SEC` (env.ts:390) — `.env:78` currently holds
@@ -4284,12 +4299,35 @@ close — 39a table re-read against the 39e tree, plus what 39e measured):**
    exemption (app.ts:97 — new review finding: on a token-SET box an
    unauthenticated client could rewrite RPC_HOST or set WEB_TOKEN), and
    any other "the comment says X" load-bearing claim in app.ts/interlock.ts.
-   Cheap, and this repo has been burned by stale prose twice.
+   Cheap, and this repo has been burned by stale prose twice. TWO more
+   surfaces measured for this item at the 2026-12-22 architect pre-flight:
+   (i) a SECOND, orphaned web entrypoint — `src/web/server.ts` (13 lines,
+   zero importers under src/, reached only via the unused `bun run web`
+   script) duplicates the bind with its own `WEB_HOST || "127.0.0.1"` and
+   NO EnvSchema parse, so it skips the boot interlock entirely; delete it or
+   make it the documented entry, don't leave two binds disagreeing. (ii)
+   interlock.ts floors refuse-live on `env.MAX_TRADE_SIZE_SOL` while the
+   engine honors the plane key (39e wired it): after a UI resize of that
+   key, the NEXT boot's refuse-live decision reads stale env — same
+   comment-vs-behavior class, decide honestly, and interlock prose names
+   which source it reads.
 **Bindings:** Deviations 39d-3 (a)-(i), 39d-4 (a)-(k), 39e (a)-(d).
 **Baseline at open:** 305 pass / 0 fail (1,019 expects, 36 files);
 `bun run build` 1,716,759 B byte-exact; plane 4 rows; journal HALT rows 0
 — ALL four re-measured TRUE by the 39e architect review at HEAD `932d743`
-(last-green CODE sha `4f5f8d7`; open check `git log -1 -- src`).
+(last-green CODE sha `4f5f8d7`; open check `git log -1 -- src`), AND re-measured
+TRUE AGAIN at the 2026-12-22 architect pre-flight at HEAD `70468ee` ==
+origin/master, `git log -1 -- src` still `4f5f8d7`, clean tree: 305/0 (1,019,
+36) in 3.94s, `dist/index.js` exactly 1,716,759 B, plane exactly 4 rows,
+HALT-signature journal rows 0 (10,665 total: PRUNED 10,483 + BUY_INTENT/
+BUY_EXECUTED 91+91). **Live-desk identities MOVED: the box restarted
+2026-12-19 and every "PID 20469" claim in the ledger is dead history —
+desk = PID 7 (`bun --watch src/index.ts`), tape = PID 52, pidfile
+`/tmp/ridsolbot.pid` holds 7 (match verified).** Boot quartet re-logged
+2026-12-19T20:20:45 with identical posture (rows:4, PAPER, reconciler 13
+hot keys, watchers [ds_boost, ds_profile, mig_edge], `web API listening on
+0.0.0.0:3000`); `/proc/7/environ` confirms WEB_HOST=0.0.0.0 with STALL_SEC
+absent. Item 2's before-half therefore still stands on the live desk.
 **Flags:** anti-vacuity = throwaway worktree at the 39e code sha with
 node_modules + `.env` symlinked, FINAL test files, report the broken-state
 count at the FINAL tree, probe `CREATED_KEYS` derived from what the probe
