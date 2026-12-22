@@ -31,6 +31,8 @@ import {
   // WALLET_MIRROR_INTERVAL_MS had ZERO engine readers — the 39a fake-
   // verdict class. The .env row stays harmless (schema default).)
   getExitAtrK,
+  getPoolDropPct,
+  getStallSec,
   getExitClockSec,
   seedDryRunMode,
   isTruthyFlag,
@@ -74,6 +76,14 @@ export type ConfigKey =
   | "TRAILING_STOP_PCT"
   | "STALE_POSITION_MINUTES"
   | "POSITION_CHECK_INTERVAL_MS"
+  // 39f item 1: POOL_DROP_PCT joins the plane (the 39a census measured
+  // ConfigService hits 0 — env-only while every sibling exit knob is a key);
+  // PMS:240 now reads getNumberSafe(KEY, env) per check, HOT.
+  | "POOL_DROP_PCT"
+  // 39f item 2: STALL_SEC joins the plane. Declared in EnvSchema FIRST, so
+  // the seed honors the operator's .env value (the pre-39f bug: zod stripped
+  // the key, getStallSec() always fell back to 45s).
+  | "STALL_SEC"
   | "LOG_LEVEL"
   | "LOG_LEVEL_INGESTION"
   | "LOG_LEVEL_EXECUTION"
@@ -433,6 +443,28 @@ const DEFAULT_CONFIG: ConfigEntry[] = [
     description: "How often to check position prices for exits (ms)",
     defaultValue: String(getPositionCheckIntervalMs()),
     validate: (v) => !isNaN(parseInt(v)) && parseInt(v) > 1000
+  },
+  // 39f item 1: the last env-only exit knob joins the plane; PMS reads it
+  // via getNumberSafe per check (HOT), env snapshot as fail-safe fallback.
+  {
+    key: "POOL_DROP_PCT",
+    value: "",
+    category: "EXITS",
+    description: "Fast-rug exit: sell when pool quote SOL drops this % below entry (0 = off; overridden by recipe exits)",
+    defaultValue: String(getPoolDropPct()),
+    validate: (v) => !isNaN(parseFloat(v)) && parseFloat(v) >= 0 && parseFloat(v) <= 100
+  },
+  // 39f item 2: stall window joins the plane (0 = off). Seed is the SHIPPED
+  // getter output, so the fresh-plane default is the effective value the
+  // engine used before this key existed (45 on a stripped .env, 0 when the
+  // operator declared 0 after the schema fix).
+  {
+    key: "STALL_SEC",
+    value: "",
+    category: "EXITS",
+    description: "Stall exit for untagged positions: sell if no new high for this many seconds (0 = off)",
+    defaultValue: String(getStallSec()),
+    validate: (v) => !isNaN(parseFloat(v)) && parseFloat(v) >= 0
   },
   // 39d-2: the real key behind the settings.db `default_clock_sec` dead
   // input (39a table A EXIT_CLOCK_SEC row — engine read PMS:124 was env
@@ -1000,6 +1032,11 @@ export class ConfigService {
         return z.coerce.number().int().min(5);
       case "POSITION_CHECK_INTERVAL_MS":
         return z.coerce.number().int().min(1000);
+      // 39f: exit knobs deserve explicit numeric coercion + floors, not the
+      // free-form string fallthrough (39e discipline).
+      case "POOL_DROP_PCT":
+      case "STALL_SEC":
+        return z.coerce.number().min(0);
       case "EXIT_CLOCK_SEC":
         return z.coerce.number().int().min(0);
       case "RUGCHECK_API_URL":

@@ -124,7 +124,7 @@ export class DexScreenerTrendingWatcher implements IngestionWatcher {
             volume24h: tok.volume24h,
           });
         }
-        if (discovered.length >= getMaxTrendingTokens()) break;
+        if (discovered.length >= configService.getNumberSafe("MAX_TRENDING_TOKENS", getMaxTrendingTokens())) break;
       }
 
       let newCount = 0;

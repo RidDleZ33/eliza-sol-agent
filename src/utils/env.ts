@@ -77,6 +77,11 @@ export const EnvSchema = z.object({
   TAPE_KEEPALIVE_HOURS: z.string().default("1"),
   TAPE_DECISIONS: z.string().default("false"),
   CLOCK_SEC_MIG_EDGE: z.string().optional(),
+  // 39f item 2: STALL_SEC was read by getStallSec() but NEVER declared, so
+  // zod stripped it and env.STALL_SEC was always undefined -> NaN -> the 45s
+  // fallback (the operator's .env STALL_SEC=0 was silently ignored). Declaring
+  // it makes the operator's explicit value actually reach the getter.
+  STALL_SEC: z.string().optional(),
 });
 
 export const env = EnvSchema.parse(process.env);

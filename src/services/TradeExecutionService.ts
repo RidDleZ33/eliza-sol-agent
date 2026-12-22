@@ -201,7 +201,10 @@ export class TradeExecutionService {
         const jitoSig = await sendJitoSellBundle(
           decoded,
           keypair,
-          getJitoTipLamports()
+          // 39f item 1 (repair of the 39e review census: TES:204, not :207):
+          // the tip followed the env snapshot; the plane row fed only the tg
+          // risk card. Call-time plane read (HOT), env fail-safe.
+          configService.getNumberSafe("JITO_TIP_LAMPORTS", getJitoTipLamports())
         );
         if (jitoSig) {
           logger.info("EXECUTION", "TradeExecution", "[LIVE] SELL sent via jito", {

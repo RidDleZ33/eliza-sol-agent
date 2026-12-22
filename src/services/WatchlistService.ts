@@ -104,17 +104,22 @@ const DB_PATH = join(__dirname, "../../.eliza/watchlist.db");
 
 class WatchlistService {
   private db: Database.Database;
-  private maxTokens: number;
-  private maxTraders: number;
+  // 39f item 1 (repoint class): caps followed a constructor-cached env read,
+  // so the plane row fed ONLY the tg card and a UI change never bit. The
+  // fields are now accessors re-reading the plane cache per call (HOT), env
+  // snapshot as fail-safe.
+  private get maxTokens(): number {
+    return configService.getNumberSafe("MAX_TRENDING_TOKENS", getMaxTrendingTokens());
+  }
+  private get maxTraders(): number {
+    return configService.getNumberSafe("MAX_TOP_TRADERS", getMaxTopTraders());
+  }
 
   constructor() {
     const dbDir = join(__dirname, "../../.eliza");
     if (!existsSync(dbDir)) {
       mkdirSync(dbDir, { recursive: true });
     }
-
-    this.maxTokens = getMaxTrendingTokens();
-    this.maxTraders = getMaxTopTraders();
 
     this.db = new Database(DB_PATH);
     this.db.pragma("journal_mode = WAL");

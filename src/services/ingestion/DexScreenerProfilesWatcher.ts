@@ -78,7 +78,7 @@ export class DexScreenerProfilesWatcher implements IngestionWatcher {
 
       const profiles: ProfileEntry[] = await response.json();
 
-      const maxTokens = getMaxTrendingTokens();
+      const maxTokens = configService.getNumberSafe("MAX_TRENDING_TOKENS", getMaxTrendingTokens());
       const discovered: { address: string; symbol: string; volume24h: number }[] = [];
       const now = Date.now();
       const maxAgeMs = this.MAX_AGE_HOURS * 60 * 60 * 1000;

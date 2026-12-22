@@ -82,7 +82,7 @@ export class DexScreenerBoostsWatcher implements IngestionWatcher {
       const boosts: BoostEntry[] = await response.json();
 
       // Filter by chain and cap
-      const maxTokens = getMaxTrendingTokens();
+      const maxTokens = configService.getNumberSafe("MAX_TRENDING_TOKENS", getMaxTrendingTokens());
       const discovered: { address: string; symbol: string; volume24h: number; dexId: string; ageH: number; pair?: any }[] = [];
       const now = Date.now();
       const maxAgeMs = this.MAX_AGE_HOURS * 60 * 60 * 1000;

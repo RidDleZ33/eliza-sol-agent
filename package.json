@@ -16,7 +16,6 @@
     "tape:grid": "bun src/tape/migrationGrid.ts",
     "replay": "bun src/replay/replay.ts",
     "grid": "bun src/replay/grid.ts",
-    "web": "bun src/web/server.ts",
     "test": "bun test"
   },
   "engines": {

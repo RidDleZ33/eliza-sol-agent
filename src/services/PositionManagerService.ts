@@ -237,7 +237,9 @@ export class PositionManagerService {
 
     // Phase 23A: Pool drop exit (fast-rug signal) — check before stop-loss
     // Recipe pool_drop_pct overrides env
-    const envPoolDropPct = getPoolDropPct();
+    // 39f item 1: pool-drop follows the plane cache (HOT per check), env
+    // snapshot as fail-safe — the 39d-2 maxTradeSizeSol shape.
+    const envPoolDropPct = configService.getNumberSafe("POOL_DROP_PCT", getPoolDropPct());
     const poolDropPct = exits && exits.pool_drop_pct !== undefined ? exits.pool_drop_pct : envPoolDropPct;
     if (poolDropPct > 0) {
       let initialQuote = this.positionPoolQuotes.get(mint);
@@ -284,7 +286,10 @@ export class PositionManagerService {
         }
         // else stallSec stays null → stall off for this tagged position
       } else {
-        stallSec = getStallSec();
+        // 39f item 2: the untagged stall window follows the plane (HOT). The
+        // EnvSchema declaration makes .env reach the getter seed; the plane
+        // row can then be changed live from the browser.
+        stallSec = configService.getNumberSafe("STALL_SEC", getStallSec());
       }
       if (stallSec !== null && stallSec > 0) {
         const lastHighMs = this.positionLastHighMs.get(mint) || Date.now();

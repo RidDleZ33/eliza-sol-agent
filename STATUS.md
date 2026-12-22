@@ -8,6 +8,67 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
 `RECORDER_SCHEMA.MD`.
 
 ## Last verified green
+- **39f close (2026-12-22), last-green CODE sha = this commit** (code +
+  STATUS.md ride together; the open check at the next session is
+  `git log -1 -- src` == the sha this entry is pushed with).
+  `bun test` **322 pass / 0 fail** (**1,134** expects, **37** files, ~3.0s),
+  re-measured on the FINAL tree after the last src edit. Baseline (39e)
+  305/0 (1,019, 36); delta = **+17 tests / +115 expects / +1 file** —
+  exactly `tests/knob-wiring-39f.test.ts` standalone (17 pass / 115 expects,
+  measured); no pre-existing assertion was edited (the 45-site `deskFetch`
+  pin STILL HOLDS — 39f added zero new fetch sites, all 12 inputs ride the
+  existing load/save arrays). `bun run build` **1,719,167 B = 1.72 MB — NEW
+  BASELINE** (was 1,716,759; **+2,408 B** = 2 new descriptors + union lines
+  + 2 zod cases + the interlock plane read + the connection-handler guard
+  + the method-strict middleware + 12 SETTINGS_REPOINT entries + the
+  Beta/TES/watcher getNumberSafe sites + 2 WLS accessors + the tg exits
+  lines + index.html inputs/arrays + server.ts deletion; comments stripped
+  by the bundler, delta is code-only). **Anti-vacuity (FINAL files;
+  throwaway worktree `/tmp/av39f` at the 39e CODE sha `4f5f8d7`, node_modules
+  + `.env` symlinked, worktree-own `.eliza/`):** the shipped fixture measured
+  **1 pass / 16 fail** at the pre-fix tree — the single pre-fix GREEN is the
+  cache-side set/get pin on PRE-EXISTING keys (MAX_TRENDING/MIN_LIQ plane
+  rows always resolved; the repoint class is carried by the RED source-
+  contract pins — honest division, documented in the fixture header). On the
+  phase tree: **17 pass / 0 fail** — every RED flipped. Worktree pruned at
+  close. **Deploy-proof (final tree):** newest .ts = `src/services/
+  TelegramAdminBot.ts` **2026-12-22 06:46:37.7062** (index.html 06:46:37.7080
+  is a static asset — proven via served-vs-disk equality per the standing
+  rule), and the quartet (`persisted config loaded {rows:4}` + `boot mode:
+  PAPER` + `reconciler online (13 hot keys)` + `web API listening 0.0.0.0:3000`)
+  printed at **06:46:37** — causal; `bun --watch` (PID 7, pidfile match)
+  re-exec'd on the content; `boot_at_ms` **1797921997840 = 06:46:37.840** ≥
+  every src edit. Boot registrations UNCHANGED `[ds_boost, ds_profile,
+  mig_edge]`; hot_keys still **13** (the new knobs are per-request/
+  per-poll, deliberately NOT hot-registered — the reconciler already owns
+  the one reschedulable loop among them, POSITION_CHECK_INTERVAL_MS).
+  **Boot posture byte-identical, proven live:** live `GET /settings` returns
+  all 12 new keys at EXACTLY the `.env` values (slippage 50, max_concurrent
+  **4** = operator env not schema default 3, trailing 10, atr_k 1.5, stale
+  30, check 5000, trending 10, traders 15, min_liq 10000, jito 100000,
+  pool_drop **20** = .env not schema 30, stall **0** = the declared .env) —
+  because no new plane rows exist and every descriptor seeds from the env
+  getters (39d-3 (a) discipline); live `/desk` caps still 0.07/2/0.5.
+  **Item 2's before/after measured:** before = `.env:78 STALL_SEC=0` NEVER
+  reached the getter (zod stripped the undeclared key) → every untagged
+  position ran the 45s stall fallback though the operator asked OFF (39a
+  DEFECT row); after = live `stall_sec = 0` → stall OFF for untagged
+  positions as asked (all live positions are tagged `recipe:`, so the
+  behavior delta is untagged-only — decided, shipped, recorded).
+  `GET /ui` == disk byte-identical, 45 `deskFetch` sites; live `/ui` 200,
+  `/setup/summary` 200 (no token on this box). The token-set auth boundary
+  (item 2a) is proven in-fixture: header-free POST rewrites ONLY web_token;
+  `rpc_host` without the bearer 401s and writes NOTHING to the plane; GET
+  /setup/connection is no longer exempt (method-strict). **Operator dbs:**
+  plane holds EXACTLY the 4 baseline rows, re-measured after every run —
+  **zero leak events this phase** (the fixture's CREATED_KEYS list is
+  derived from what it actually writes, 13 keys incl. the rpc_host test
+  row; the SLIPPAGE_BPS OPERATOR row is restored to its captured value,
+  never deleted). HALT-signature journal rows **0** (39f fixtures fire no
+  auditing engine path). settings.db / recipes.db untouched; 0 secrets in
+  the diff (grepped — only identifier/comment token words); CR count 0 on
+  all 17 touched files (working tree verified uniformly LF — the `\r` in
+  tool output is the log-transport artifact the 39e review demonstrated).
 - **39e close (2026-12-13), last-green CODE sha = this commit** (code +
   STATUS.md ride together; the open check at the next session is
   `git log -1 -- src` == the sha this entry is pushed with).
@@ -630,7 +691,10 @@ from a tool escaping \r\n in its own error text — the review injected 4 CR
 bytes doing exactly that and stripped them, live demonstration). The
 operative NEXT-PROMPT is **39f** at the foot of this file (39e CLOSED
 green 2026-12-13; its prompt stays below verbatim for the architect review
-diff). The section below
+diff). UPDATE 2026-12-22: 39f CLOSED green (322/0, 1,134, 37; build
+1,719,167 B new baseline) — the operative prompt for the NEXT phase is
+**40a** at the foot of this file, OPERATIVE once the 39f architect review
+PASSes; the 39f prompt stays verbatim above it for the review diff. The section below
 is this phase's OPENING record, kept
 verbatim for provenance — every "re-measure at open" instruction in it is
 answered by the close entry under ## Last verified green. The opening record
@@ -1262,7 +1326,8 @@ same delay — both measure pool age at the same clock+delay moment.
 | 39d-4 | (done, this commit — **CLOSED green 2026-12-12**: 296/0, 951 expects, 35 files; build 1,715,414 B = new baseline; anti-vacuity both halves on the final files 0/8 pre-fix vs 8/8 phase; deploy-proof 23:46:27; plane back to exactly 4 rows after 4 measured leak events; live desk PID 20469 PAPER/DARK throughout; item 2 needed a SECOND pass after a structural parity test found a hand-list survivor — Deviations 39d-4 (i)) **Finish the hot-config promise** (the last honesty gaps 39d-3 exposed, all measured at its close): (1) browser token plumbing — index.html sends ZERO Authorization headers, so a WEB_TOKEN (env OR the new plane row) 401s the whole dashboard; one auth-attaching fetch wrapper + 401 re-prompt + the twice-typed write confirm (that card's restart_required:false is already true FOR THE ENGINE since 39d-3 — it is the CLIENT that cannot carry a token); (2) feed-flag plane-key PARITY — `INGEST_MIGRATION_EDGE`/`_DEXSCREENER_BOOSTS`/`_DEXSCREENER_PROFILES` have no ConfigKey (boot-only reconciliation, no event can ever fire) while `INGEST_DEXSCREENER_TRENDING_BULLISH` has a key + hot-set membership but is absent from FEED_FLAGS; seed the three from env/registry default (Deviation 39d-3 (a)) and re-prove boot identical; (3) `/dev/restart` posture — it re-execs the PARENT's argv with stdio:ignore, dropping `--watch` and the log redirect (killed the ledger's PID 13049): launch from a fixed command file or say so plainly; (4) `WALLET_MIRROR_INTERVAL_MS` — a knob with ZERO importers behind a live-looking tg `/config` line: resurrect the service or delete the knob + the line | A token set in the browser does not lock the browser out; every feed flag is writable AND hot; no knob ships without an engine |
 | 39e | **(done, this commit — CLOSED green 2026-12-13**: 305/0, 1,019 expects, 36 files; build 1,716,759 B = new baseline; anti-vacuity import-RED 0/1 + probe 6/6 pre-fix → 0/6 phase; deploy-proof quartet 20:03:55 causal; plane restored to 4 rows after 2 measured leak events; live desk PID 20469 PAPER/DARK throughout; deviations 39e (a)-(c)) **kill-or-wire the three knobs 39a left (b)/urgent + the 2a auth surface**: MAX_DEPLOYED_SOL + MAX_DAILY_LOSS_SOL join the plane — env-seeded descriptors (boot byte-identical, live `/desk` proof), `getNumberSafe` readers HOT per `checkBuyRisk`, web inputs through the exported `SETTINGS_REPOINT`, `/desk` + Telegram display follow the engine; KILL_SWITCH got its WEB half — Run-mode toggle writes the plane key hot, `/setup/summary` now reports `killSwitchOn()` EXECUTION truth (env-trip can never render as "off"); item 2a: the auth-exempt set is EXPLICIT (`/ui` shell + `POST /setup/connection` adoption path) — the review's "pre-fix /ui 401s" premise did NOT reproduce (order luck; deviation (c)) and the measured lockout was the connection POST | The three 39a-listed knobs are web-wired with zero boot drift; a token set in the browser can always be set again from the browser |
 | 39b | **SUPERSEDED at the 39d design (2026-12-11, user product direction)** — items carried: 1 dry-run→39d-1, 3 kill-switch→39d-1, 2 repoint→39d-2, 4 boot-load→39d-1 (precedence), 5 orphans→39d-2, 6 interval→39d-2; observability half (DEFER reasons, matching state) stays as **39c** | Full control + observability from :3000 — now by design, not by accretion |
-| 40a | **Unify behind gamma** (locked decision above): `EvaluationPlan` in compiler (fact gates, beta toggle default-on, alpha ingredient on/off, conviction weights, buy_threshold, size, exits); plan-driven pipeline replaces `PENDING_ALPHA`-first state machine (`PENDING_EVAL`, beta-first, alpha conditional, gamma sole arbiter with renormalized weights); `mig_edge` watcher stops buying — feeds candidates; per-recipe weights/threshold consumed | One entry door; recipe = policy, gamma = signature |
+| 39f | **(done, this commit — CLOSED green 2026-12-22**: 322/0, 1,134 expects, 37 files; build 1,719,167 B = new baseline; anti-vacuity fixture 16/17 RED pre-fix at `4f5f8d7` → 17/0 phase; deploy-proof quartet 06:46:37.840 causal; plane 4 rows with ZERO leak events; live desk PID 7 PAPER/DARK throughout; deviations 39f (a)-(h)) **finish the (b)-rows + item-2 STALL_SEC + item-3 honesty** (operative prompt's census consumed verbatim): ALL 12 named knobs web-wired with zero boot drift — 6 input-only (SLIPPAGE, MAX_CONCURRENT, TRAILING_STOP, EXIT_ATR_K, STALE_POSITION_MIN, POSITION_CHECK_INTERVAL — hot plane readers pre-verified per the census, inputs ride the exported SETTINGS_REPOINT), 4 repoint-class (MAX_TRENDING across its 6 authority sites, MAX_TOP_TRADERS, MIN_LIQ Beta floor, JITO tip at TES:204 — engine sites moved to `getNumberSafe(KEY, env)` FIRST, inputs second: the 39a FAKE class killed at the authority, not the card), 2 join the plane (POOL_DROP_PCT env-seeded 20==env; STALL_SEC declared in EnvSchema FIRST so the seed honors the operator's 0 — the 45s→off change shipped with the before/after measured live, item-2's own-decision rule; the prompt's "decide whether the four belong or DEFER honestly" resolved: all four shipped, no silent narrowing); item 3: bind prose tells the truth (127.0.0.1 is the BIND DEFAULT, not a middleware guarantee), the `/setup/connection` exemption is METHOD-strict + per-key-gated in-handler (rpc_host rewrite needs the bearer — the 39e review vector closed), the orphaned second bind `src/web/server.ts` + its `bun run web` script are DELETED, and the interlock refuse-live floor reads the plane with prose naming its source | Every (b)-row knob is web-manageable AND hot; every plane row moves the engine that used to read env; no comment in app.ts/interlock.ts lies about what the code does |
+| 40a | (locked decision above): `EvaluationPlan` in compiler (fact gates, beta toggle default-on, alpha ingredient on/off, conviction weights, buy_threshold, size, exits); plan-driven pipeline replaces `PENDING_ALPHA`-first state machine (`PENDING_EVAL`, beta-first, alpha conditional, gamma sole arbiter with renormalized weights); `mig_edge` watcher stops buying — feeds candidates; per-recipe weights/threshold consumed | One entry door; recipe = policy, gamma = signature |
 | 40b | Follow-through: conviction-weight + threshold param sweep wired into backtest over the now-replayable path; UI editor exposes alpha/beta toggles + weights (retire `/swarm/*` vocabulary) | Tunable per-recipe policy from :3000, verified by replay |
 
 ## 39a knob audit (2026-12-10; every row measured against HEAD at close —
@@ -1281,21 +1346,21 @@ ConfigService cache is hot)
 | MAX_DEPLOYED_SOL | env.ts:24 | risk.ts:113 getter LIVE per checkBuyRisk | none | **(b) → WIRED 39e**: plane key (env-seeded), settings input, `getNumberSafe` reader HOT |
 | MAX_DAILY_LOSS_SOL | env.ts:25 | risk.ts:117 getter LIVE | none | **(b) → WIRED 39e**: plane key (env-seeded), settings input, `getNumberSafe` reader HOT |
 | KILL_SWITCH | env.ts:26 | risk.ts:121 getter LIVE per checkBuyRisk | none | **(b)** urgent — a kill switch needing .env edit + restart is anti-safety (snapshot means env can never hot-flip; needs a ConfigService-backed risk check) → **engine hot 39d-1 (cache ∪ env fail-safe OR); web half 39e** (settings toggle + summary execution-truth read) |
-| SLIPPAGE_BPS | env.ts:27 (dflt 50) | TradeExecutionService:105/382/716 via ConfigService — **HOT** (per-trade cache read); Telegram /set works (post-fix) | no web input | **(b)** web surface |
+| SLIPPAGE_BPS | env.ts:27 (dflt 50) | TradeExecutionService:105/382/716 via ConfigService — **HOT** (per-trade cache read); Telegram /set works (post-fix) | no web input | **(b) → WIRED 39f**: settings input through the repoint; TES readers already plane-backed (input-only class) |
 | DRY_RUN / DRY_RUN_MODE | env.ts:100 isDryRun() memoized | TES:718 `isDryRun() \|\| config DRY_RUN_MODE`; PMS:60 ConfigService only | settings `dry_run` dropdown → settings.db — **ZERO readers = DEAD input**; /swarm/status field was FAKE (FIXED this phase); AdminBot /dryrun toggles ConfigService | **(b)** 39b owns single-source: while env DRY_RUN=true the tg toggle is ONE-WAY (TES ORs the memoized env truth — can never go LIVE); the dead dropdown should become that switch |
-| POSITION_CHECK_INTERVAL_MS | env.ts:85 (.env 5000) | PMS:40 via ConfigService — read ONCE at start() → **restart-required** (setter updates cache, timer never reschedules) | no web input | **(b)** wire + document restart, or configUpdated→reschedule |
-| TAKE_PROFIT_PCT / STOP_LOSS_PCT / TRAILING_STOP_PCT / EXIT_ATR_K / STALE_POSITION_MINUTES | env.ts:77–84 | PMS:189/200/197/191/93 via ConfigService — **HOT** per position check; recipe exits override per-position (PMS:95–280) | settings `default_tp_pct`/`default_stop_pct` inputs → **ZERO readers = DEAD** | **(b)** repoint the dead inputs at the ConfigService keys |
+| POSITION_CHECK_INTERVAL_MS | env.ts:85 (.env 5000) | PMS:40 via ConfigService — read ONCE at start() → **restart-required** (setter updates cache, timer never reschedules) | no web input | **(b) → WIRED 39f**: the reschedule half SHIPPED in 39d-3 (reconciler stop()/start() — the audit row's verdict was stale, pre-flight re-measured); 39f added the settings input, hot with no restart |
+| TAKE_PROFIT_PCT / STOP_LOSS_PCT / TRAILING_STOP_PCT / EXIT_ATR_K / STALE_POSITION_MINUTES | env.ts:77–84 | PMS:189/200/197/191/93 via ConfigService — **HOT** per position check; recipe exits override per-position (PMS:95–280) | settings `default_tp_pct`/`default_stop_pct` inputs → **ZERO readers = DEAD** | **(b)** repoint the dead inputs at the ConfigService keys → **tp/stop/clock 39d-2; TRAILING/ATR_K/STALE inputs 39f** (input-only class: readers were already plane-backed) |
 | EXIT_CLOCK_SEC | env.ts:81 | PMS:124 getter LIVE (recipe `clock_sec` overrides) | settings `default_clock_sec` → **ZERO readers = DEAD** | **(b)** |
-| POOL_DROP_PCT | env.ts:82 | PMS:237 getter LIVE | none | **(b)** |
+| POOL_DROP_PCT | env.ts:82 (dflt 30; .env 20) | PMS:237 getter LIVE | none | **(b) → WIRED 39f**: joins the plane (env-seeded 20==env, live-proven), PMS reads `getNumberSafe` per check (HOT), settings input, tg exits card follows |
 | CLOCK_SEC_MIG_EDGE | env.ts:90 | PMS:132 getter LIVE | none | **(c)** niche per-source override |
-| STALL_SEC | **NOT in EnvSchema** (undeclared; env.ts:348 reads it anyway) | PMS:284 getter LIVE — measured: `.env:78 STALL_SEC=0` is NEVER read (key absent from snapshot) ⇒ getStallSec() returns the 45 fallback, stall exit ACTIVE though operator set OFF | none | **(b) + DEFECT**: one-line schema addition CHANGES live behavior (45s → 0=off) — own decision, not an audit drive-by |
+| STALL_SEC | **NOT in EnvSchema** (undeclared; env.ts:348 reads it anyway) | PMS:284 getter LIVE — measured: `.env:78 STALL_SEC=0` is NEVER read (key absent from snapshot) ⇒ getStallSec() returns the 45 fallback, stall exit ACTIVE though operator set OFF | none | **(b) + DEFECT** → **FIXED 39f** (decided + shipped with before/after measured live): declared in EnvSchema so the operator's 0 reaches the getter, plane key seeded from the SHIPPED getter, PMS reads hot; live after = stall 0/off (untagged-only delta — every live position is recipe-tagged) |
 | INGESTION_INTERVAL_MS | env.ts:33 | SPLIT-BRAIN: watchers' scheduleNext via ConfigService (DexScreenerLatest:41/TopTrader:37/Trending:50/Phantom:34/BirdeyeNewListing:41) re-read per cycle = **HOT**; but index.ts:245 + AlphaNarrativeEvaluator:47 + IngestionManager:35 + Boosts:49/Profiles:45/MigrationEdge:74 use the env GETTER = boot-cold | no web input | **(b)** unify on ConfigService; today /set moves only half the cadences |
-| MIN_LIQUIDITY_USD | env.ts:60 | BetaContractEvaluator:73 getter LIVE; ConfigService entry = **FAKE** (AdminBot /config shows it, engine ignores) | no web input | **(b)** + resolve the fake (setter→getter's source, or delete entry) |
-| MAX_TRENDING_TOKENS / MAX_TOP_TRADERS | env.ts:29/30 | getters LIVE per poll (DexScreenerLatest:97/Trending:107/Boosts:77/Profiles:72/BirdeyeNewListing:28); WatchlistService:114–115 boot-cache; ConfigService entries **FAKE** | none | **(b)** |
+| MIN_LIQUIDITY_USD | env.ts:60 | BetaContractEvaluator:73 getter LIVE; ConfigService entry = **FAKE** (AdminBot /config shows it, engine ignores) | no web input | **(b) + FAKE → REPAIRED 39f**: Beta floor reads `getNumberSafe(MIN_LIQ, env)` per eval (HOT) — the plane row now moves the engine that used to ignore it; settings input added |
+| MAX_TRENDING_TOKENS / MAX_TOP_TRADERS | env.ts:29/30 | getters LIVE per poll (DexScreenerLatest:97/Trending:107/Boosts:77/Profiles:72/BirdeyeNewListing:28); WatchlistService:114–115 boot-cache; ConfigService entries **FAKE** | none | **(b) → REPAIRED 39f**: all 6 authority sites (4 per-poll watchers + BNLW + WLS cap/trader fields → plane-backed accessors) now read `getNumberSafe(KEY, envGetter)` per call; inputs added; the FAKE verdict died at the AUTHORITY, not the card |
 | WALLET_MIRROR_INTERVAL_MS | ~~env.ts:58~~ **DELETED 39d-4** | WalletMirrorService:47/50 — but the service had ZERO importers, so 39a's "getter LIVE per loop" described a loop NO boot ever started | none | **DEAD → deleted 39d-4** (service + key + descriptor + accessor + tg row; the stale `.env` row is stripped by EnvSchema and pinned inert by a fixture) |
-| JITO_TIP_LAMPORTS / JITO_SELL / PRIORITY_FEE_MAX_LAMPORTS | env.ts:64–66 | TES:191 / TES:187 / jupiterApi getter LIVE; ConfigService JITO entry **FAKE** | none | **(c)** tx-plumbing until a bundle UI exists |
+| JITO_TIP_LAMPORTS / JITO_SELL / PRIORITY_FEE_MAX_LAMPORTS | env.ts:64–66 | TES:191 / TES:187 / jupiterApi getter LIVE; ConfigService JITO entry **FAKE** | none | **split 39f**: TIP (the 39e-review census surface, TES:204 — re-grepped, not :207) **REPAIRED** — call-time `getNumberSafe` + settings input, FAKE verdict dead. JITO_SELL (no plane key, boolean) + PRIORITY_FEE_MAX_LAMPORTS (no plane key) stay **(c)** tx-plumbing — no key, no card, no lie (39f deviation (a)) |
 | LOG_LEVEL + 11 LOG_LEVEL_* | ConfigService only | LoggerService:37/47 per-call getString = **HOT**; setters = AdminBot /config only | no web input | **(a)** via Telegram; web surface = 39b option |
-| MAX_CONCURRENT_POSITIONS | env.ts:67 | TES:690 + WatchlistService:1239 via ConfigService = **HOT** | no web input | **(b)** |
+| MAX_CONCURRENT_POSITIONS | env.ts:67 (.env 4) | TES:690 + WatchlistService:1239 via ConfigService = **HOT** | no web input | **(b) → WIRED 39f**: settings input (input-only class; readers already plane-backed; live /settings shows 4 == env) |
 | TAPE_RETAIN_DAYS / TAPE_KEEPALIVE_HOURS / TAPE_DECISIONS | env.ts:86–88 | tape/filelist.ts:5, tape/recorder.ts:16, tape/pollers/dexscreener.ts:13, tape/decisions.ts:7 — getters, LIVE but in the **tape daemon** (separate process, separate snapshot) | none | **(c)** — desk UI can't hot-set another process's snapshot |
 
 ### B. ConfigService plane — structural findings
@@ -1363,6 +1428,35 @@ ConfigService cache is hot)
    dashboard DEFER-reason work per plan row.
 
 ## Open threads (parking lot — discoveries, NOT scope)
+
+### 39f close (2026-12-22)
+- **CLOSED this phase:** the app.ts "open on 127.0.0.1 only" comment thread
+  (prose now tells the truth: 127.0.0.1 is the BIND DEFAULT in index.ts,
+  the operator box binds 0.0.0.0); the unconditional `/setup/connection`
+  exemption (now method-strict POST + in-handler per-key gate: rpc_host /
+  pubkey writes need the bearer, web_token stays the reset path); the
+  orphaned second bind `src/web/server.ts` + `bun run web` (deleted); the
+  interlock stale-env floor (reads the plane, prose names its source); the
+  STALL_SEC DEFECT (declared + live stall_sec=0 measured); every (b)-row.
+- **`/ui/` trailing-slash 500** ("Directories cannot be read like files")
+  — still pre-existing, untouched; the /ui/ EXEMPTION in the middleware now
+  makes the 500 reachable header-free even with a token set. Cosmetic,
+  cheap fix for any future phase that touches the static handler.
+- **JITO_SELL + PRIORITY_FEE_MAX_LAMPORTS stay (c)**: no plane key, no tg
+  card, env-only tx-plumbing — honest as-is (Deviation 39f (a)). If a
+  bundle UI ever lands, give them keys AND readers in one slice.
+- **POSITION_CHECK_INTERVAL_MS hot-with-no-restart is now TRUE end to end**
+  (39d-3 reconciler + 39f input); a save through /settings while the desk
+  runs re-schedules the position loop via stop()/start() — never exercised
+  against the LIVE desk from a fixture (standing rule: never /dev/restart
+  from a fixture; the reschedule is pinned in the 39d-3 reconciler fixture).
+- Browser token adoption STILL never exercised by the OPERATOR (WEB_TOKEN
+  unset on this box); 39f's per-key gate makes adoption strictly safer,
+  still fixture-only e2e.
+- 39c observability half (DEFER reasons, matching state) still unqueued.
+- Plane-row leak discipline held at ZERO leaks this phase — the rule from
+  39d-4/39e ("CREATED_KEYS derived from what the probe ACTUALLY writes")
+  is now load-bearing; keep re-deriving whenever keys are added.
 
 ### 39e close (2026-12-13)
 - **`WEB_HOST` binds `0.0.0.0` in production while the app.ts auth comment
@@ -1801,6 +1895,62 @@ ConfigService cache is hot)
   exposure is theoretical.
 
 ## Deviations from plan
+
+### 39f (2026-12-22)
+- (a) **JITO row split, not shipped whole**: the 39a row bundles
+  JITO_TIP_LAMPORTS / JITO_SELL / PRIORITY_FEE_MAX_LAMPORTS under one
+  verdict. Only the TIP has a plane key (the FAKE card row); SELL and
+  PRIORITY_FEE have none and no card — wiring inputs for them would have
+  MEANT inventing two new plane keys + readers nobody asked for. TIP
+  repaired (call-time `getNumberSafe` + input at the TES:204 bundle site —
+  the 39e-review census line, re-grepped); the other two stay env (c) with
+  this reason recorded. The prompt's re-verify-FAKE mandate is satisfied
+  for exactly the FAKE keys (MIN_LIQ, JITO_TIP): both had cards lying
+  about plane authority; both now tell the truth.
+- (b) **"Decide whether the four belong or DEFER honestly" resolved: all
+  four shipped** (TRAILING_STOP_PCT, EXIT_ATR_K, STALE_POSITION_MINUTES,
+  POSITION_CHECK_INTERVAL_MS) — hot readers verified BEFORE the inputs, so
+  no DEFER was owed and the (b)-set was not narrowed (the 39e-review
+  correction the operative prompt embeds).
+- (c) **Path correction: the interlock lives at `src/boot/interlock.ts`**
+  (the prompt's bare "interlock.ts"; every earlier ledger mention resolves
+  to this file). Its MAX_TRADE_SIZE_SOL refuse-live floor now reads
+  `configService.getNumberSafe("MAX_TRADE_SIZE_SOL", parseFloat(env.
+  MAX_TRADE_SIZE_SOL))` — the comment-vs-behavior class the prompt named,
+  closed with prose naming the source. init()-before-interlock ordering
+  verified against index.ts (line 17 import, :210 call, after ConfigService
+  boot-load).
+- (d) **The /setup/connection exemption was never method-strict**: pre-39f
+  `c.req.path === "/setup/connection"` exempted EVERY method; GET 404'd
+  only because no GET route existed, and POST rewrote rpc_host
+  unauthenticated (200). 39f shipped `c.req.method === "POST"` at the
+  gate + an in-handler guard (defense in depth): with a token set, any
+  body key other than web_token requires the bearer. The 39e fixture's
+  textual pin `c.req.path === "/setup/connection"` STILL MATCHES (as a
+  substring of the method-strict condition) — the 39e test was untouched.
+- (e) **WLS/BNLW cap fields became private TS getters** over the cache
+  (constructor-cached fields deleted). The call sites (WLS:921/985,
+  BNLW:124) are unchanged source-wise; per-call reads are the point. The
+  39f fixture pins both the accessor contracts and the absence of the old
+  constructor writes.
+- (f) **Tooling-class fixture bugs found by the first run, not by review**:
+  better-sqlite3 `.get()` yields `undefined` for no row (NOT null —
+  `!row ||` is the correct guard); `Bun.file()` needs the `.pathname`
+  before `.text()`/`.exists()` (passing a URL object builds a file whose
+  methods differ). Both are silent-green traps; both now fixed and pinned
+  implicitly by passing tests.
+- (g) **Anti-vacuity honesty budget**: 1 of the 17 shipped tests was GREEN
+  at pre-fix (the cache-side set/get pin on MAX_TRENDING/MIN_LIQ — those
+  plane rows always resolved; pre-fix the CARD read them and the engine
+  didn't). The repoint-class contract lives in the source-contract pins,
+  which measured RED. The fixture header records this split; 16/17 RED →
+  17/17 GREEN is the phase's real number.
+- (h) **Env-identity proof rides the .env values that DISAGREE with the
+  zod/schema defaults** (MAX_CONCURRENT_POSITIONS 4≠3, POOL_DROP_PCT
+  20≠30, STALL_SEC 0≠45-fallback): live /settings returning 4/20/0 with a
+  4-row plane proves the descriptors seed from the ENV GETTERS, not from
+  schema opinions — the strongest available boot-identity evidence short
+  of a fresh-process diff.
 
 - 39d-3: **scope judgments + process lessons** (nothing below changes a
   locked decision). (a) **The plane must not invent a third opinion on feed
@@ -4241,8 +4391,10 @@ unauthenticated POST. Tolerable only while adopting the FIRST token; the
 39f auth-honesty audit (item 3) decides whether to gate it once a token
 exists. Thread added to the parking lot.
 
-## NEXT-PROMPT — 39f (OPERATIVE — 39e CLOSED green + architect review PASS
-2026-12-13, this commit)
+## NEXT-PROMPT — 39f (CLOSED 2026-12-22 — kept verbatim for the architect
+review diff; all 3 items + the pre-flight additions shipped; the "decide
+or DEFER" clause resolved to ship-all-four — Deviation 39f (b))
+(OPERATIVE at issue: 39e CLOSED green + architect review PASS 2026-12-13)
 
 **Scope (regenerated at the 39e close from the knobs actually unwired at
 close — 39a table re-read against the 39e tree, plus what 39e measured):**
@@ -4338,3 +4490,59 @@ auditing engine path deletes its journal rows; never POST /dev/restart
 from a fixture against the live desk.
 **Close:** STATUS.md in the same commit, plane re-measured, worktrees
 pruned, secrets grepped, commit `phase-39f: ...`, push, stop.
+
+---
+
+## NEXT-PROMPT — 40a (OPERATIVE once the 39f architect review PASSes —
+39f CLOSED green 2026-12-22, its prompt stays above verbatim for the diff)
+
+**Scope (from the plan's locked decision, 2026-12-09 "one entry door"):
+Unify behind gamma.** `EvaluationPlan` in the compiler (fact gates, beta
+toggle default-on, alpha ingredient on/off, conviction weights,
+buy_threshold, size, exits); the plan-driven pipeline replaces the
+`PENDING_ALPHA`-first state machine (`PENDING_EVAL`, beta-first, alpha
+CONDITIONAL on the recipe, gamma sole arbiter with renormalized weights);
+`mig_edge` watcher stops buying — feeds candidates; per-recipe
+weights/threshold consumed. Recipe = policy, gamma = signature.
+
+**Census-first bindings (non-negotiable — this phase's own lesson,
+generalized):** enumerate EVERY authority before touching ANY. Specifically
+re-measure at open, against HEAD, before drafting the patch: (1) the live
+state-machine transitions (who sets/clears PENDING_ALPHA, PENDING_EVAL's
+feasible home — MigrationEdgeWatcher fall-through path, RecipesEvaluator
+gate order, AlphaNarrativeEvaluator tick, gamma evaluateBuy callers); (2)
+the CURRENT shape of recipe rows (37b cut `rules` — weights/threshold do
+NOT exist yet in schema/compile/db: 40a must ADD the columns + compiler
+plumbing, or the "per-recipe weights consumed" clause has no host — check
+`src/recipes/{schema,compile,db}.ts` against the plan's assumption and
+record the delta in the opening record BEFORE patching); (3) the watcher's
+buy site vs the `no_strategy` path (38b shipped buys-only-via-recipe —
+confirm the candidate feed keeps that gate, not reintroduces the
+fallback); (4) backtest's evaluator coupling (backtest + tape replay
+MUST keep scoring identical policies — reuse the shipped `predicates.ts`
+gate map, do not fork a second scorer). The plan line predates 37a-2/38a-
+c/38b/39d — treat its file:line-era assumptions as hypotheses.
+
+**Baseline at open (re-measure ALL four; mismatch = stale tree, stop and
+report):** `bun test` **322 pass / 0 fail (1,134 expects, 37 files)**;
+`bun run build` **1,719,167 B byte-exact**; operator plane exactly **4
+rows** (DRY_RUN_MODE, LLM_BASE_URL, LLM_MODEL, SLIPPAGE_BPS); journal
+HALT-signature rows **0**. Live identities: desk PID **7** (`bun --watch
+src/index.ts`, pidfile /tmp/ridsolbot.pid), tape PID 52 — box restarted
+2026-12-19; re-verify pids at open. Boot posture: PAPER, watchers
+[ds_boost, ds_profile, mig_edge], matcher DARK (live /desk
+`matching.enabled:false` measured at this close; no RECIPES_ENABLED
+plane row), reconciler 13 hot keys. `git log -1 -- src` must equal the
+last-green sha this entry is pushed with (the close entry names it).
+**Flags:** anti-vacuity = throwaway worktree at the 39f code sha with
+node_modules + `.env` symlinked, FINAL test files, fixture `CREATED_KEYS`
+derived from what the probe ACTUALLY writes (new 40a recipe columns mean
+recipes.db cleanup too — a fixture that seeds recipes DELETES its recipe
+rows and any journal rows the fired engine paths append); deploy-proof =
+quartet marker timestamped AFTER the final src edit (full timestamps via
+`find -printf '%TY-%Tm-%Td %TH:%TM:%TS'`); a live PAPER buy/defer through
+the new pipeline is the phase's functional proof (dry-run default makes
+this safe — NEVER /dev/restart from a fixture); plane restored to 4 rows
+before commit; secrets never in diffs.
+**Close:** STATUS.md in the same commit, plane re-measured, worktrees
+pruned, secrets grepped, commit `phase-40a: ...`, push, stop.

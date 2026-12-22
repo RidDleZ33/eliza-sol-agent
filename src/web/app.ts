@@ -73,7 +73,13 @@ app.get("/ui/*", async (c) => {
   }
 });
 
-// Auth middleware: if WEB_TOKEN is set, require Bearer header. Otherwise open on 127.0.0.1 only.
+// Auth middleware: if WEB_TOKEN is set, require Bearer header. With NO
+// token the API is open — and "open" means open on the BIND ADDRESS, which
+// is 127.0.0.1 ONLY BY DEFAULT (index.ts: WEB_HOST = process.env.WEB_HOST ||
+// "127.0.0.1"); the operator box sets WEB_HOST=0.0.0.0 (measured
+// /proc environ), so an untokened desk is LAN- and internet-exposed.
+// 39f item 3: pre-fix this line claimed "Otherwise open on 127.0.0.1 only"
+// as if the bind guaranteed it; the bind DEFAULTS there at most.
 // 39d-3: the token is read PER REQUEST via effectiveWebToken() — plane
 // wins, .env is the bootstrap fallback. Until a /setup/connection write
 // persists a plane row, effectiveWebToken() === process.env.WEB_TOKEN, so
@@ -87,14 +93,20 @@ app.use("*", (c, next) => {
     // luck. (a) The static subtree /ui/* and the bare /ui dashboard shell
     // — the HTML holds no secrets since rpc_url got masked (39d-4), and
     // pre-fix /ui escaped auth only because its route is registered above
-    // this middleware. (b) POST /setup/connection — the adoption path for
-    // the FIRST token: requiring the token to set the token is a
-    // chicken-and-egg lockout (measured pre-fix: 401 without header).
-    // Everything else stays gated.
+    // this middleware. (b) POST /setup/connection — the adoption/reset path
+    // for the token: requiring the token to set the token is a
+    // chicken-and-egg lockout (measured pre-39e: 401 without header).
+    // 39f item 2a closes the over-broad half: the exemption is now
+    // METHOD-strict (POST only — GET /setup/connection is gated like every
+    // other data route) and the handler REQUIRES auth for every connection
+    // key other than web_token (an unauthenticated LAN client could
+    // otherwise rewrite RPC_HOST — the 39e review finding). A web_token
+    // overwrite stays header-free: it is a reset the operator can always
+    // undo from this same browser. Everything else stays gated.
     if (c.req.path.startsWith("/ui/") || c.req.path === "/ui") {
       return next();
     }
-    if (c.req.path === "/setup/connection") {
+    if (c.req.method === "POST" && c.req.path === "/setup/connection") {
       return next();
     }
     const auth = c.req.header("Authorization");
@@ -901,6 +913,26 @@ export const SETTINGS_REPOINT: Record<string, string> = {
   max_deployed_sol: "MAX_DEPLOYED_SOL",
   max_daily_loss_sol: "MAX_DAILY_LOSS_SOL",
   kill_switch: "KILL_SWITCH",
+  // 39f item 1: the rest of the 39a (b)-rows. Every target below was
+  // re-verified to have a HOT engine reader before its input shipped —
+  // either already plane-backed (SLIPPAGE TES:118/395/729; MAX_CONCURRENT
+  // TES:703 + WLS:1242; TRAILING/ATR_K/STALE/POSITION_CHECK_INTERVAL PMS)
+  // or repointed to the plane in this phase (watchlist caps, MIN_LIQ floor,
+  // JITO tip, POOL_DROP, STALL). Inputs-only would have LIED for the
+  // repoint class (the 39a "FAKE" verdict); repoint-only would have left
+  // the plane with no browser surface.
+  slippage_bps: "SLIPPAGE_BPS",
+  max_concurrent_positions: "MAX_CONCURRENT_POSITIONS",
+  trailing_stop_pct: "TRAILING_STOP_PCT",
+  exit_atr_k: "EXIT_ATR_K",
+  stale_position_minutes: "STALE_POSITION_MINUTES",
+  position_check_interval_ms: "POSITION_CHECK_INTERVAL_MS",
+  max_trending_tokens: "MAX_TRENDING_TOKENS",
+  max_top_traders: "MAX_TOP_TRADERS",
+  min_liquidity_usd: "MIN_LIQUIDITY_USD",
+  jito_tip_lamports: "JITO_TIP_LAMPORTS",
+  pool_drop_pct: "POOL_DROP_PCT",
+  stall_sec: "STALL_SEC",
 };
 const SETTINGS_SECRET_KEYS: Record<string, string> = {
   llm_api_key: "OPENAI_API_KEY",
@@ -1350,6 +1382,20 @@ app.post("/setup/connection", async (c) => {
   const unknown = Object.keys(body).filter((k) => !CONNECTION_INPUTS[k]);
   if (unknown.length) {
     return c.json({ ok: false, error: `unrecognized connection key(s): ${unknown.join(", ")}` }, 400);
+  }
+  // 39f item 2a: the middleware exempts this path for the token
+  // adoption/reset path; the handler enforces the boundary. With NO token
+  // everything is open (bootstrap). With a token set, ONLY web_token may be
+  // written header-free (a token overwrite is a reset the operator can undo
+  // from the same browser); every other connection key — RPC_HOST,
+  // SOLANA_PUBLIC_KEY — requires the Bearer the operator holds. Pre-fix an
+  // unauthenticated LAN client could rewrite RPC_HOST on a token-SET box
+  // (39e review finding).
+  const currentToken = configService.effectiveWebToken();
+  if (currentToken && Object.keys(body).some((k) => k !== "web_token")) {
+    if (c.req.header("Authorization") !== `Bearer ${currentToken}`) {
+      return c.json({ ok: false, error: "unauthorized: connection keys other than web_token require the bearer token" }, 401);
+    }
   }
   try {
     const saved: string[] = [];

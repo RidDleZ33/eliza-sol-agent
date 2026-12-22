@@ -477,7 +477,11 @@ export class TelegramAdminBot {
             `• Take Profit: ${configService.getNumber("TAKE_PROFIT_PCT")}%\n` +
             `• Stop Loss: ${configService.getNumber("STOP_LOSS_PCT")}%\n` +
             `• Trailing Stop: ${configService.getNumber("TRAILING_STOP_PCT")}%\n` +
-            `• Stale Timeout: ${configService.getNumber("STALE_POSITION_MINUTES")} min`
+            `• Stale Timeout: ${configService.getNumber("STALE_POSITION_MINUTES")} min\n` +
+            // 39f item 1/2: the two exit knobs that joined the plane print
+            // from the plane — display follows the engine (39e pattern).
+            `• Pool Drop: ${configService.getNumber("POOL_DROP_PCT")}%\n` +
+            `• Stall (untagged): ${configService.getNumber("STALL_SEC")}s`
           );
           return;
         }

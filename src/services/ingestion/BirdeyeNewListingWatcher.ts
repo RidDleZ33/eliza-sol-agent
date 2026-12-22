@@ -25,10 +25,10 @@ export class BirdeyeNewListingWatcher implements IngestionWatcher {
   private backoffMs = 1000;
   private maxBackoffMs = 60000;
   private noKeyLogged = false;
-  private maxTokens: number;
-
-  constructor() {
-    this.maxTokens = getMaxTrendingTokens();
+  // 39f item 1: per-call plane read (was constructor-cached env — the input
+  // would have lied).
+  private get maxTokens(): number {
+    return configService.getNumberSafe("MAX_TRENDING_TOKENS", getMaxTrendingTokens());
   }
 
   start() {

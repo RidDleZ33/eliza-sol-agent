@@ -32,7 +32,13 @@ export function runInterlock(): InterlockResult {
   const mode = dryRun ? "DRY_RUN" : "LIVE";
   const rpcUrl = process.env.SOLANA_RPC_URL || env.RPC_URL;
   const rpcHost = getRpcHost(rpcUrl);
-  const maxSol = parseFloat(env.MAX_TRADE_SIZE_SOL);
+  // 39f item 3 (comment-vs-behavior): the refuse-live floor now reads the
+  // SAME source the engine honors — the plane cache (init() has already
+  // loaded it when runInterlock() runs from index.ts), env snapshot as the
+  // fail-safe fallback. Pre-fix this read env.MAX_TRADE_SIZE_SOL while the
+  // engine followed the plane: a UI resize made the NEXT boot's live-floor
+  // decision read stale env (the 39e review finding).
+  const maxSol = configService.getNumberSafe("MAX_TRADE_SIZE_SOL", parseFloat(env.MAX_TRADE_SIZE_SOL));
   const elizaBoot = process.env.ELIZA_BOOT === "1" ? 1 : 0;
 
   // 39d-1 (carries 39b-3): an env kill switch also forces the DRY_RUN boot
@@ -66,7 +72,7 @@ export function runInterlock(): InterlockResult {
   }
 
   if (!Number.isFinite(maxSol) || maxSol <= 0) {
-    console.error(`[boot] REFUSE LIVE: MAX_TRADE_SIZE_SOL invalid (${env.MAX_TRADE_SIZE_SOL}).`);
+    console.error(`[boot] REFUSE LIVE: MAX_TRADE_SIZE_SOL invalid (effective=${maxSol}, env=${env.MAX_TRADE_SIZE_SOL}).`);
     process.exit(1);
   }
 

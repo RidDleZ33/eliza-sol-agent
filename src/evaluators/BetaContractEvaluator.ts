@@ -2,6 +2,7 @@ import { watchlistService } from "../services/WatchlistService.ts";
 import { contractForensicsService } from "../services/ContractForensicsService.ts";
 import { postWarRoomMessage } from "../services/WarRoomService.ts";
 import { getMinLiquidityUsd, getDexscreenerProfilesMaxAgeH } from "../utils/env.ts";
+import { configService } from "../services/ConfigService.ts";
 
 export type DecisionType = "PASS" | "FAIL" | "DISSENT";
 
@@ -70,7 +71,10 @@ export async function evaluateBetaContract(runtime: any) {
         runtime.logger.info(`[Beta] ${token.symbol} Verdict: ${verdict.decision} (${verdict.reasons.join("; ")})`);
 
         // Phase 12K+12L: refresh stale pair on re-eval, then apply MIN_LIQUIDITY_USD floor
-        const minLiquidity = getMinLiquidityUsd();
+        // 39f item 1 (repoint class): the floor followed the env snapshot
+        // while the plane row fed only the tg forensics card; now the
+        // evaluator reads the plane cache per eval (HOT), env fail-safe.
+        const minLiquidity = configService.getNumberSafe("MIN_LIQUIDITY_USD", getMinLiquidityUsd());
         let dexPair = watchlistService.getDexPair(token.mint_address);
 
         // Phase 12L: refresh if missing or older than defer window (10 min)

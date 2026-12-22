@@ -600,6 +600,66 @@
                     <label>Default Clock (seconds)</label>
                     <input type="number" id="settings-default_clock_sec" step="1" placeholder="7200">
                 </div>
+                <!-- 39f item 1: the remaining 39a (b)-rows. Each input
+                     writes a plane key via the /settings repoint; the
+                     engine reader for every key below was re-verified HOT
+                     (plane cache, env fail-safe) before the input shipped.
+                     Exit knobs are recipe-overridden per position; these
+                     are the untagged/global defaults. -->
+                <div class="field">
+                    <label>Slippage (bps)</label>
+                    <input type="number" id="settings-slippage_bps" step="1" placeholder="50">
+                    <span style="font-size:0.8em;color:#888;">Swap tolerance per trade, basis points (hot, next quote)</span>
+                </div>
+                <div class="field">
+                    <label>Max Concurrent Positions</label>
+                    <input type="number" id="settings-max_concurrent_positions" step="1" placeholder="3">
+                </div>
+                <div class="field">
+                    <label>Trailing Stop (%)</label>
+                    <input type="number" id="settings-trailing_stop_pct" step="1" placeholder="10">
+                    <span style="font-size:0.8em;color:#888;">Default for untagged positions; recipes may override</span>
+                </div>
+                <div class="field">
+                    <label>ATR Stop Multiplier (k)</label>
+                    <input type="number" id="settings-exit_atr_k" step="0.1" placeholder="1.5">
+                </div>
+                <div class="field">
+                    <label>Stale Position (minutes)</label>
+                    <input type="number" id="settings-stale_position_minutes" step="1" placeholder="30">
+                </div>
+                <div class="field">
+                    <label>Position Check Interval (ms)</label>
+                    <input type="number" id="settings-position_check_interval_ms" step="500" placeholder="5000">
+                    <span style="font-size:0.8em;color:#888;">Exit-loop cadence; the reconciler reschedules the loop on save (hot)</span>
+                </div>
+                <div class="field">
+                    <label>Pool Drop Exit (%)</label>
+                    <input type="number" id="settings-pool_drop_pct" step="1" placeholder="30">
+                    <span style="font-size:0.8em;color:#888;">Fast-rug exit: pool SOL drop below entry. 0 = off.</span>
+                </div>
+                <div class="field">
+                    <label>Stall Exit (seconds)</label>
+                    <input type="number" id="settings-stall_sec" step="1" placeholder="45">
+                    <span style="font-size:0.8em;color:#888;">Untagged positions: sell after no new high. 0 = off.</span>
+                </div>
+                <div class="field">
+                    <label>Watchlist Cap (tokens)</label>
+                    <input type="number" id="settings-max_trending_tokens" step="1" placeholder="10">
+                </div>
+                <div class="field">
+                    <label>Traders Cap</label>
+                    <input type="number" id="settings-max_top_traders" step="1" placeholder="15">
+                </div>
+                <div class="field">
+                    <label>Min Liquidity ($)</label>
+                    <input type="number" id="settings-min_liquidity_usd" step="500" placeholder="10000">
+                    <span style="font-size:0.8em;color:#888;">Beta floor: defer buys below this DEX liquidity</span>
+                </div>
+                <div class="field">
+                    <label>Jito Tip (lamports)</label>
+                    <input type="number" id="settings-jito_tip_lamports" step="1000" placeholder="100000">
+                </div>
                 <div class="field">
                     <label>Rebuy Cooldown (seconds)</label>
                     <input type="number" id="settings-rebuy_cooldown_sec" step="1" placeholder="1800">
@@ -2273,6 +2333,10 @@
                     document.getElementById('settings-default_stop_pct').value = s.default_stop_pct != null ? s.default_stop_pct : '';
                     document.getElementById('settings-default_clock_sec').value = s.default_clock_sec != null ? s.default_clock_sec : '';
                     document.getElementById('settings-rebuy_cooldown_sec').value = s.rebuy_cooldown_sec != null ? s.rebuy_cooldown_sec : '';
+                    // 39f item 1: the repointed knobs — GET /settings already
+                    // overlays the plane, so these fields show engine truth.
+                    const f39 = ['slippage_bps','max_concurrent_positions','trailing_stop_pct','exit_atr_k','stale_position_minutes','position_check_interval_ms','pool_drop_pct','stall_sec','max_trending_tokens','max_top_traders','min_liquidity_usd','jito_tip_lamports'];
+                    for (const k of f39) document.getElementById('settings-' + k).value = s[k] != null ? s[k] : '';
                 }
             } catch (e) {
                 console.error('Failed to load settings:', e);
@@ -2294,6 +2358,9 @@
                     default_clock_sec: document.getElementById('settings-default_clock_sec').value,
                     rebuy_cooldown_sec: document.getElementById('settings-rebuy_cooldown_sec').value,
                 };
+                // 39f item 1
+                const b39 = ['slippage_bps','max_concurrent_positions','trailing_stop_pct','exit_atr_k','stale_position_minutes','position_check_interval_ms','pool_drop_pct','stall_sec','max_trending_tokens','max_top_traders','min_liquidity_usd','jito_tip_lamports'];
+                for (const k of b39) body[k] = document.getElementById('settings-' + k).value;
                 const apiKey = document.getElementById('settings-llm_api_key').value;
                 if (apiKey) {
                     body.llm_api_key = apiKey;
