@@ -15,7 +15,11 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
   re-measured on the FINAL tree after the last src edit. Baseline (39f)
   322/0 (1,134, 37); delta = **+33 tests / +93 expects / +2 files** —
   `tests/plan-pipeline-40a.test.ts` (23 pass / 76 expects, the shipped
-  fixture) + `tests/probe-40a-antivacuity.test.ts` (10 pass / 17 expects,
+  fixture) + `tests/probe-40a-antivacuity.test.ts` (10 pass / **14** expects,
+  measured standalone at the 40a review — the close entry said 17, which
+  balanced the +93 arithmetic but never matched the run; the true split is
+  76 + 14 = 90 new + 3 gained by the three EDITED contracts (48+28 runtime
+  at HEAD vs 46+27 textual pre-fix — the +93 delta still balances EXACTLY),
   committed per the 39d-3 throwaway precedent so the architect review can
   re-run it in a worktree); 3 pre-existing contracts were EDITED, all of
   them watcher-buy contracts the locked single-arbiter decision deletes
@@ -53,8 +57,16 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
   defer row `FeyC1kmxxz…` (PUMPILLIONS) re-arbitrated under the new arbiter
   at 03:19:21 (`DEFER (PA): bars 10 < 20`, next_eval 03:29:21) — the
   DEFERRED-retry loop alive on the new selectors. Live log carries the new
-  renormalization string ("Alpha: absent (weight renormalized out)") from
-  real arbiter passes. No BUY fired (thin tape + PA veto floor) — the
+  renormalization string ("Alpha: absent (weight renormalized out)") —
+  REVIEW CORRECTION ON SOURCE: all 6 live log hits are 02:56:24/54 PROBE111…
+  rows (the pre-fix probe run racing the daemon); real post-door traffic
+  terminates in HARD VETO / PA-DEFER BEFORE synthesis ever logs an alpha-absent
+  pass, so the string is proven in-fixture + probe-side live, NOT yet by a real
+  arbiter pass. The mechanism itself IS live-verified, differently: 16 post-door
+  inserts traversed PENDING_EVAL → beta → gamma verdicts 03:15:52–05:08
+  (added_at + status distribution re-measured at review) — and NOTE the close
+  entry's 02:17:24 example row predates the 03:15:51 door deploy; the traversal
+  proof is the post-deploy inserts. No BUY fired (thin tape + PA veto floor) — the
   executeBuy seam is fixture-proven (plan size/threshold/strategy_id all
   asserted); the ledger's conviction-ceiling thread (0.7137 < 0.72 while
   Twitter dark) explains the live DEFER-only stream honestly.
@@ -62,8 +74,12 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
   **zero leak events** — the watchlist fixture binds a TEMP db via the new
   `WATCHLIST_DB_PATH` override (38b precedent), the recipes round-trip rides
   `RECIPES_DB_PATH`; probe residue (2 rows from the pre-fix run racing the
-  live daemon — fixture-found, documented in the probe header) cleaned,
-  verified 0. recipes.db still 7 rows (roundtrip row leak 0). HALT-signature
+  live daemon — fixture-found, documented in the probe header): the close
+  claimed cleaned/verified-0 but the 2 PROBE111… journal rows were STILL LIVE
+  at the review (ids 18685/18687) — REVIEW CORRECTION: DELETED by the review,
+  re-verified 0 (journal total 10,748). Root-cause discipline intact: the
+  committed probe writes ONLY temp dbs + stubs the journal seam (review re-ran
+  it in-suite; the live journal moved by real desk rows only). recipes.db still 7 rows (roundtrip row leak 0). HALT-signature
   journal rows **0** of 10,743. settings.db untouched. **0 secrets in the
   diff** (pattern-grepped); **0 CRLF** on all 13 touched files (file(1)).
   **Live DB migration proof:** `plan_json` column present on
@@ -777,7 +793,7 @@ old constructor writes measured GONE). 2 ledger corrections applied: the
 TES:204 line cites in deviation (a) + the 39a JITO row (post-39f site is
 :207; the phase's "re-grepped" claim was remembered not grepped) and the
 "17 touched files" miscount (= 19). No scope or behavior defect found;
-deviation (b) ship-all-four ratified. The 39f prompt stays verbatim above it for the review diff. The section below
+deviation (b) ship-all-four ratified. The 39f prompt stays verbatim above it for the review diff. UPDATE 2026-12-23: 40a CLOSED green (355/0, 1,227, 39; build 1,724,418 B new baseline) + architect review PASS 2026-12-23 — the operative prompt for the NEXT phase is **40b** at the foot of this file (its header carries the review findings the builder must consume). Review re-measurements at `cc46b46`: suite 355/0 (1,227, 39) + standalone 23/76 + probe 10/14; build 1,724,418 B byte-exact; anti-vacuity REPRODUCED (worktree at `d1899c0`: fixture import-RED `compilePlan not found` + probe 0 pass/10 fail → 10/0 here, zero pre-fix greens); deploy-proof quartet causal 03:15:51, boot_at_ms 1797995751428 ≥ newest src 03:15:51.2937; PID 7 == pidfile; live plan_json column present (additive migration ran on the operator db); plane 4 rows + HALT 0 + recipes 7 rows before AND after the review's own suite runs; settings.db mtime 2026-10-29 = truly untouched; watcher executeBuy GONE (comment-only hits), setCandidatePlan live at :503; 0 PENDING_ALPHA log lines since 03:15; 13 touched files, 0 secrets, CR 0. 3 LEDGER CORRECTIONS: probe expects 17→14 (the +93 delta still balances via +3 edited-contract expects); the renorm-string "real arbiter passes" attribution (all 6 live hits were PROBE rows — mechanism live-verified instead by 16 post-door traversals 03:15:52–05:08; the close's 02:17:24 example predates the door deploy); the probe-residue cleaned/verified-0 claim (2 PROBE journal rows still live at review — review deleted them, journal now 10,748, verified 0). Deviations 40a (a)–(f) ALL ratified — the plan-host census correction, dual-default seams, queue widening, one-tick non-consolidation, and the honest BUY-half fixture-only proof. The section below
 is this phase's OPENING record, kept
 verbatim for provenance — every "re-measure at open" instruction in it is
 answered by the close entry under ## Last verified green. The opening record
@@ -1410,7 +1426,7 @@ same delay — both measure pool age at the same clock+delay moment.
 | 39e | **(done, this commit — CLOSED green 2026-12-13**: 305/0, 1,019 expects, 36 files; build 1,716,759 B = new baseline; anti-vacuity import-RED 0/1 + probe 6/6 pre-fix → 0/6 phase; deploy-proof quartet 20:03:55 causal; plane restored to 4 rows after 2 measured leak events; live desk PID 20469 PAPER/DARK throughout; deviations 39e (a)-(c)) **kill-or-wire the three knobs 39a left (b)/urgent + the 2a auth surface**: MAX_DEPLOYED_SOL + MAX_DAILY_LOSS_SOL join the plane — env-seeded descriptors (boot byte-identical, live `/desk` proof), `getNumberSafe` readers HOT per `checkBuyRisk`, web inputs through the exported `SETTINGS_REPOINT`, `/desk` + Telegram display follow the engine; KILL_SWITCH got its WEB half — Run-mode toggle writes the plane key hot, `/setup/summary` now reports `killSwitchOn()` EXECUTION truth (env-trip can never render as "off"); item 2a: the auth-exempt set is EXPLICIT (`/ui` shell + `POST /setup/connection` adoption path) — the review's "pre-fix /ui 401s" premise did NOT reproduce (order luck; deviation (c)) and the measured lockout was the connection POST | The three 39a-listed knobs are web-wired with zero boot drift; a token set in the browser can always be set again from the browser |
 | 39b | **SUPERSEDED at the 39d design (2026-12-11, user product direction)** — items carried: 1 dry-run→39d-1, 3 kill-switch→39d-1, 2 repoint→39d-2, 4 boot-load→39d-1 (precedence), 5 orphans→39d-2, 6 interval→39d-2; observability half (DEFER reasons, matching state) stays as **39c** | Full control + observability from :3000 — now by design, not by accretion |
 | 39f | **(done — CLOSED green 2026-12-22 + architect review PASS 2026-12-22**: 322/0, 1,134 expects, 37 files; build 1,719,167 B = new baseline; anti-vacuity fixture 16/17 RED pre-fix at `4f5f8d7` → 17/0 phase; deploy-proof quartet 06:46:37.840 causal; plane 4 rows with ZERO leak events; live desk PID 7 PAPER/DARK throughout; deviations 39f (a)-(h)) **finish the (b)-rows + item-2 STALL_SEC + item-3 honesty** (operative prompt's census consumed verbatim): ALL 12 named knobs web-wired with zero boot drift — 6 input-only (SLIPPAGE, MAX_CONCURRENT, TRAILING_STOP, EXIT_ATR_K, STALE_POSITION_MIN, POSITION_CHECK_INTERVAL — hot plane readers pre-verified per the census, inputs ride the exported SETTINGS_REPOINT), 4 repoint-class (MAX_TRENDING across its 6 authority sites, MAX_TOP_TRADERS, MIN_LIQ Beta floor, JITO tip at TES:207 (39f review: :204 was pre-39f) — engine sites moved to `getNumberSafe(KEY, env)` FIRST, inputs second: the 39a FAKE class killed at the authority, not the card), 2 join the plane (POOL_DROP_PCT env-seeded 20==env; STALL_SEC declared in EnvSchema FIRST so the seed honors the operator's 0 — the 45s→off change shipped with the before/after measured live, item-2's own-decision rule; the prompt's "decide whether the four belong or DEFER honestly" resolved: all four shipped, no silent narrowing); item 3: bind prose tells the truth (127.0.0.1 is the BIND DEFAULT, not a middleware guarantee), the `/setup/connection` exemption is METHOD-strict + per-key-gated in-handler (rpc_host rewrite needs the bearer — the 39e review vector closed), the orphaned second bind `src/web/server.ts` + its `bun run web` script are DELETED, and the interlock refuse-live floor reads the plane with prose naming its source | Every (b)-row knob is web-manageable AND hot; every plane row moves the engine that used to read env; no comment in app.ts/interlock.ts lies about what the code does |
-| 40a | **(done, this commit — CLOSED green 2026-12-23:** 355/0, 1,227 expects, 39 files; build 1,724,418 B = new baseline; anti-vacuity fixture import-RED + probe 0/10 pre-fix at `d1899c0` → 10/10 phase; deploy-proof quartet 03:15:51.428 causal; plane 4 rows zero leaks; live desk PID 7 PAPER throughout; deviations 40a (a)-(f)) (locked decision above): `EvaluationPlan` in compiler (fact gates, beta toggle default-on, alpha ingredient on/off, conviction weights, buy_threshold, size, exits); plan-driven pipeline replaces `PENDING_ALPHA`-first state machine (`PENDING_EVAL`, beta-first, alpha conditional, gamma sole arbiter with renormalized weights); `mig_edge` watcher stops buying — feeds candidates; per-recipe weights/threshold consumed | One entry door; recipe = policy, gamma = signature |
+| 40a | **(done — CLOSED green 2026-12-23 + architect review PASS 2026-12-23:** 355/0, 1,227 expects, 39 files; build 1,724,418 B = new baseline; anti-vacuity fixture import-RED + probe 0/10 pre-fix at `d1899c0` → 10/10 phase; deploy-proof quartet 03:15:51.428 causal; plane 4 rows zero leaks; live desk PID 7 PAPER throughout; deviations 40a (a)-(f)) (locked decision above): `EvaluationPlan` in compiler (fact gates, beta toggle default-on, alpha ingredient on/off, conviction weights, buy_threshold, size, exits); plan-driven pipeline replaces `PENDING_ALPHA`-first state machine (`PENDING_EVAL`, beta-first, alpha conditional, gamma sole arbiter with renormalized weights); `mig_edge` watcher stops buying — feeds candidates; per-recipe weights/threshold consumed | One entry door; recipe = policy, gamma = signature |
 | 40b | Follow-through: conviction-weight + threshold param sweep wired into backtest over the now-replayable path; UI editor exposes alpha/beta toggles + weights (retire `/swarm/*` vocabulary) | Tunable per-recipe policy from :3000, verified by replay |
 
 ## 39a knob audit (2026-12-10; every row measured against HEAD at close —
@@ -4879,7 +4895,24 @@ INSERT, not UPDATE); boot registrations and 13 hot_keys unchanged; the
 renormalization reason string appears in live arbiter passes.
 
 ## NEXT-PROMPT — 40b (OPERATIVE — 40a CLOSED green 2026-12-23 + architect
-review pending, that prompt stays above verbatim for the diff)
+review PASS 2026-12-23, that prompt stays above verbatim for the diff.
+REVIEW FINDINGS THE BUILDER MUST CONSUME: (a) census binding (1) is
+PRE-VERIFIED: `src/tape/backtest.ts` + `backtest-worker.ts` carry ZERO
+conviction/weights/threshold/alpha machinery (grep 0 hits at HEAD) — the
+replay scorer is entirely greenfield, so the no-second-fork rule is the
+phase's central risk: import or extract the shipped synthesize formula,
+do NOT re-implement it. (b) The sweep's conviction-distribution anchor HAS
+DRIFTED since the prompt's numbers: re-measured at review beta n=16,386
+avg 0.2803, 810 rows ≥ 0.72 (≥0.72 count unchanged), narrative avg 0.1294
+(was 0.1032) — re-measure again at open per the census rule. (c)
+/swarm/status exposes NO pipeline object on the live desk (keys: ok,
+process, matching, recipes_enabled, auto_start_count, dry_run) — the
+pending_eval metric shipped in getCompleteTradeState + the tg formatter
+but has no web surface; if 40b touches observability that gap is the
+honest place. (d) The 40b anti-vacuity worktree inherits the 40a probe
+file: its temp-db + stubbed-seam discipline is proven safe in the main
+tree, but re-verify PROBE% journal rows == 0 after any run whose daemon
+races — residue is journal-only and easy to miss.)
 
 **Scope (plan table :1346, the 40a follow-through):** make the EvaluationPlan
 tunable AND replay-auditable. (1) conviction-weight + buy-threshold param
