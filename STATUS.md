@@ -8,6 +8,74 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
 `RECORDER_SCHEMA.MD`.
 
 ## Last verified green
+- **40a close (2026-12-23), last-green CODE sha = this commit** (code +
+  STATUS.md ride together; open check next session: `git log -1 -- src` ==
+  the sha this entry is pushed with).
+  `bun test` **355 pass / 0 fail** (**1,227** expects, **39** files, ~4.2s),
+  re-measured on the FINAL tree after the last src edit. Baseline (39f)
+  322/0 (1,134, 37); delta = **+33 tests / +93 expects / +2 files** —
+  `tests/plan-pipeline-40a.test.ts` (23 pass / 76 expects, the shipped
+  fixture) + `tests/probe-40a-antivacuity.test.ts` (10 pass / 17 expects,
+  committed per the 39d-3 throwaway precedent so the architect review can
+  re-run it in a worktree); 3 pre-existing contracts were EDITED, all of
+  them watcher-buy contracts the locked single-arbiter decision deletes
+  (2 in no-strategy-no-buy.ts -> rewritten to the feed contract with
+  setCandidatePlan stubbed per the operator-db-read-only rule; 1 in
+  strategy-attribution.ts rewritten to the plan-attribution contract).
+  `bun run build` **1,724,418 B = 1.72 MB — NEW BASELINE** (was 1,719,167;
+  +5,251 B = plan zod block + compilePlan/hydrate defaulting + plan_json
+  PRAGMA migration + the INSERT/UPDATE sites + 3 rewritten queue selectors +
+  renormalized-synthesis rework + watcher feed path + pending_eval metric +
+  tg line + getCompleteTradeState status IN; bundler strips comments).
+  **Anti-vacuity (FINAL files; throwaway worktree `/tmp/av40a` at the 39f
+  CODE sha `d1899c0`, node_modules + `.env` symlinked, worktree-own
+  `.eliza/`):** shipped fixture import-RED at pre-fix (`SyntaxError:
+  Export named 'compilePlan' not found` — 0 pass / 1 fail / 1 error);
+  behavioral probe **0 pass / 10 fail** at pre-fix vs **10 pass / 0 fail**
+  on the phase tree — every RED flipped, zero pre-fix greens (no honest-
+  division slack this phase). Probe REDs: plan host absent x2 (compile +
+  hydrate), PENDING_EVAL door, plan_json migration, setCandidatePlan,
+  pending_eval metric, beta/gamma queue vocabularies, renormalized-
+  conviction BUY with plan strategy, watcher zero-buy feed. Worktree
+  pruned at close. **Deploy-proof (final tree):** newest .ts =
+  `src/services/WatchlistService.ts` **2026-12-23 03:15:51.2937** (the
+  getCompleteTradeState PENDING_EVAL fix, post-proof catch) and the quartet
+  (`persisted config loaded {rows:4,applied:4}` + `boot mode: PAPER` +
+  `reconciler online (13 hot keys)` + `web API listening 0.0.0.0:3000`)
+  printed **03:15:51** — causal; `bun --watch` (PID 7 == pidfile) re-exec'd
+  on content; `boot_at_ms` **1797995751428 = 03:15:51.428** >= every src
+  edit (full-timestamp rule, `find -printf` census). Boot registrations
+  unchanged; hot_keys still 13.
+  **Functional proof (live PAPER, the phase's own bar):** post-door inserts
+  traversed the NEW pipeline end-to-end — 02:17:24 ds_profile row entered
+  PENDING_EVAL -> beta forensics -> GAMMA_REJECTED (PRUNE, conviction 0);
+  02:03:21 row -> BETA_FAILED (FAIL is a gate — stays terminal); the PA
+  defer row `FeyC1kmxxz…` (PUMPILLIONS) re-arbitrated under the new arbiter
+  at 03:19:21 (`DEFER (PA): bars 10 < 20`, next_eval 03:29:21) — the
+  DEFERRED-retry loop alive on the new selectors. Live log carries the new
+  renormalization string ("Alpha: absent (weight renormalized out)") from
+  real arbiter passes. No BUY fired (thin tape + PA veto floor) — the
+  executeBuy seam is fixture-proven (plan size/threshold/strategy_id all
+  asserted); the ledger's conviction-ceiling thread (0.7137 < 0.72 while
+  Twitter dark) explains the live DEFER-only stream honestly.
+  **Operator dbs:** plane EXACTLY 4 rows, re-measured at open and close;
+  **zero leak events** — the watchlist fixture binds a TEMP db via the new
+  `WATCHLIST_DB_PATH` override (38b precedent), the recipes round-trip rides
+  `RECIPES_DB_PATH`; probe residue (2 rows from the pre-fix run racing the
+  live daemon — fixture-found, documented in the probe header) cleaned,
+  verified 0. recipes.db still 7 rows (roundtrip row leak 0). HALT-signature
+  journal rows **0** of 10,743. settings.db untouched. **0 secrets in the
+  diff** (pattern-grepped); **0 CRLF** on all 13 touched files (file(1)).
+  **Live DB migration proof:** `plan_json` column present on
+  `.eliza/watchlist.db` (PRAGMA, live daemon ran the additive migration).
+  **Open-record corrections (code wins over prompt, recorded BEFORE
+  patching — see 40a opening record):** the plan's "must ADD the columns"
+  did NOT survive census — the plan host is the compiled_json/recipe_json
+  blobs (zero ALTER on recipes.db); the candidate plan rides a PRAGMA-
+  guarded additive `plan_json` on watched_tokens in the WATCHLIST db; the
+  REPOINT/STALL_SEC items that a memory summary attributed to 40a are NOT
+  in the operative prompt — STALL_SEC shipped in 39f, REPOINT lives in the
+  39f prompt text — 40a shipped the prompt's own scope, nothing narrowed.
 - **39f close (2026-12-22), last-green CODE sha = this commit** (code +
   STATUS.md ride together; the open check at the next session is
   `git log -1 -- src` == the sha this entry is pushed with).
@@ -1342,7 +1410,7 @@ same delay — both measure pool age at the same clock+delay moment.
 | 39e | **(done, this commit — CLOSED green 2026-12-13**: 305/0, 1,019 expects, 36 files; build 1,716,759 B = new baseline; anti-vacuity import-RED 0/1 + probe 6/6 pre-fix → 0/6 phase; deploy-proof quartet 20:03:55 causal; plane restored to 4 rows after 2 measured leak events; live desk PID 20469 PAPER/DARK throughout; deviations 39e (a)-(c)) **kill-or-wire the three knobs 39a left (b)/urgent + the 2a auth surface**: MAX_DEPLOYED_SOL + MAX_DAILY_LOSS_SOL join the plane — env-seeded descriptors (boot byte-identical, live `/desk` proof), `getNumberSafe` readers HOT per `checkBuyRisk`, web inputs through the exported `SETTINGS_REPOINT`, `/desk` + Telegram display follow the engine; KILL_SWITCH got its WEB half — Run-mode toggle writes the plane key hot, `/setup/summary` now reports `killSwitchOn()` EXECUTION truth (env-trip can never render as "off"); item 2a: the auth-exempt set is EXPLICIT (`/ui` shell + `POST /setup/connection` adoption path) — the review's "pre-fix /ui 401s" premise did NOT reproduce (order luck; deviation (c)) and the measured lockout was the connection POST | The three 39a-listed knobs are web-wired with zero boot drift; a token set in the browser can always be set again from the browser |
 | 39b | **SUPERSEDED at the 39d design (2026-12-11, user product direction)** — items carried: 1 dry-run→39d-1, 3 kill-switch→39d-1, 2 repoint→39d-2, 4 boot-load→39d-1 (precedence), 5 orphans→39d-2, 6 interval→39d-2; observability half (DEFER reasons, matching state) stays as **39c** | Full control + observability from :3000 — now by design, not by accretion |
 | 39f | **(done — CLOSED green 2026-12-22 + architect review PASS 2026-12-22**: 322/0, 1,134 expects, 37 files; build 1,719,167 B = new baseline; anti-vacuity fixture 16/17 RED pre-fix at `4f5f8d7` → 17/0 phase; deploy-proof quartet 06:46:37.840 causal; plane 4 rows with ZERO leak events; live desk PID 7 PAPER/DARK throughout; deviations 39f (a)-(h)) **finish the (b)-rows + item-2 STALL_SEC + item-3 honesty** (operative prompt's census consumed verbatim): ALL 12 named knobs web-wired with zero boot drift — 6 input-only (SLIPPAGE, MAX_CONCURRENT, TRAILING_STOP, EXIT_ATR_K, STALE_POSITION_MIN, POSITION_CHECK_INTERVAL — hot plane readers pre-verified per the census, inputs ride the exported SETTINGS_REPOINT), 4 repoint-class (MAX_TRENDING across its 6 authority sites, MAX_TOP_TRADERS, MIN_LIQ Beta floor, JITO tip at TES:207 (39f review: :204 was pre-39f) — engine sites moved to `getNumberSafe(KEY, env)` FIRST, inputs second: the 39a FAKE class killed at the authority, not the card), 2 join the plane (POOL_DROP_PCT env-seeded 20==env; STALL_SEC declared in EnvSchema FIRST so the seed honors the operator's 0 — the 45s→off change shipped with the before/after measured live, item-2's own-decision rule; the prompt's "decide whether the four belong or DEFER honestly" resolved: all four shipped, no silent narrowing); item 3: bind prose tells the truth (127.0.0.1 is the BIND DEFAULT, not a middleware guarantee), the `/setup/connection` exemption is METHOD-strict + per-key-gated in-handler (rpc_host rewrite needs the bearer — the 39e review vector closed), the orphaned second bind `src/web/server.ts` + its `bun run web` script are DELETED, and the interlock refuse-live floor reads the plane with prose naming its source | Every (b)-row knob is web-manageable AND hot; every plane row moves the engine that used to read env; no comment in app.ts/interlock.ts lies about what the code does |
-| 40a | (locked decision above): `EvaluationPlan` in compiler (fact gates, beta toggle default-on, alpha ingredient on/off, conviction weights, buy_threshold, size, exits); plan-driven pipeline replaces `PENDING_ALPHA`-first state machine (`PENDING_EVAL`, beta-first, alpha conditional, gamma sole arbiter with renormalized weights); `mig_edge` watcher stops buying — feeds candidates; per-recipe weights/threshold consumed | One entry door; recipe = policy, gamma = signature |
+| 40a | **(done, this commit — CLOSED green 2026-12-23:** 355/0, 1,227 expects, 39 files; build 1,724,418 B = new baseline; anti-vacuity fixture import-RED + probe 0/10 pre-fix at `d1899c0` → 10/10 phase; deploy-proof quartet 03:15:51.428 causal; plane 4 rows zero leaks; live desk PID 7 PAPER throughout; deviations 40a (a)-(f)) (locked decision above): `EvaluationPlan` in compiler (fact gates, beta toggle default-on, alpha ingredient on/off, conviction weights, buy_threshold, size, exits); plan-driven pipeline replaces `PENDING_ALPHA`-first state machine (`PENDING_EVAL`, beta-first, alpha conditional, gamma sole arbiter with renormalized weights); `mig_edge` watcher stops buying — feeds candidates; per-recipe weights/threshold consumed | One entry door; recipe = policy, gamma = signature |
 | 40b | Follow-through: conviction-weight + threshold param sweep wired into backtest over the now-replayable path; UI editor exposes alpha/beta toggles + weights (retire `/swarm/*` vocabulary) | Tunable per-recipe policy from :3000, verified by replay |
 
 ## 39a knob audit (2026-12-10; every row measured against HEAD at close —
@@ -1443,6 +1511,50 @@ ConfigService cache is hot)
    dashboard DEFER-reason work per plan row.
 
 ## Open threads (parking lot — discoveries, NOT scope)
+
+### 40a close (2026-12-23)
+- **CLOSED this phase:** the two-buy-paths split (Path B watcher-direct buy
+  deleted; gamma signs every entry); the `?? 0.5` phantom-conviction class
+  (renormalized over present scorers — the measured live class, 0 scored
+  beta rows on BETA_PASSED); the alpha-races-beta block (ALPHA_FAILED now
+  drains through beta instead of jamming the queue); the PENDING_ALPHA-first
+  door (PENDING_EVAL shipped, legacy vocab accepted in every queue).
+- **Committee anchor NOT deleted — deliberate:** `recipe:committee_v1` stays
+  as the NO-PLAN fallback (locked rule: it stays "until every path has
+  one"; measured at open, all non-mig_edge sources — ds_profile 2,230,
+  birdeye_new 710, ds_boost 520, birdeye_trending 13 — still insert
+  plan-less candidates). The 2715 "deletion line" is the header comment
+  (rewritten to say exactly this); the row itself lives for 40b+ when
+  non-mig_edge sources gain plans. It is ALSO absent from the live
+  recipes.db (7 rows, none committee_v1) — attribution joins resolve to a
+  nonexistent row for no-plan buys; importing artifacts/examples/
+  committee_v1.recipe.json as DRAFT is an operator action, parked.
+- **Hazard carried to 40b (re-confirmed, not re-measured):** the tape corpus
+  is schema-heterogeneous for strategy_id (only tape-2026-12-09+ has the
+  column; both readers open readonly — the ALTER never heals). The 40b
+  sweep MUST PRAGMA-guard per file or scope attribution to 2026-12-09+.
+- **UI gap (40b scope per the plan table):** index.html exposes NO plan
+  fields (no beta/alpha toggles, no weights, no threshold, no size) —
+  recipes authored from :3000 today always compile to PLAN_DEFAULTS; plan
+  tuning is file/db-only until 40b. web/ai.ts tool prompts also predate
+  the plan block (validate_recipe accepts a plan via zod now; the LLM
+  prompt never mentions it).
+- **Backtest plan-parity deferred honestly:** replay scores GATES + EXITS
+  via the shared predicates.ts (parity by construction holds); there is no
+  conviction REPLAY consumer yet, so plan weights/threshold have no
+  second-scorer risk — 40b's sweep is where they become replay-auditable.
+- **Live distribution note for 40b tuning (measured at open):** beta
+  product avg 0.2802 (n=10,832; 810 rows >= 0.72), alpha product avg 0.1032
+  — with the 0.72 default threshold the desk defers/prunes almost
+  everything; sweep ranges should bracket the MEASURED distribution, not
+  the schema's [0,1].
+- **Probe discipline finding (process):** a behavioral probe that drives the
+  LIVE WatchlistService singleton races the running daemon (the daemon
+  drained a probe row to GAMMA_REJECTED mid-test, and PK rows collide across
+  reruns). Fix pattern = the fixture's `WATCHLIST_DB_PATH` + `?query` fresh
+  import (now used by both halves of the probe). Any future probe on the
+  watchlist surface must bind a temp db or it WILL leak rows into the
+  operator db (2 leaked this phase, cleaned at close).
 
 ### 39f close (2026-12-22)
 - **CLOSED this phase:** the app.ts "open on 127.0.0.1 only" comment thread
@@ -1910,6 +2022,74 @@ ConfigService cache is hot)
   exposure is theoretical.
 
 ## Deviations from plan
+
+### 40a (2026-12-23)
+- (a) **Plan host = JSON blobs, not SQL columns.** The plan line (2026-12-09)
+  assumed "40a must ADD the columns" to recipes.db; census (opening record
+  (2)) measured the strategies table (id,name,recipe_json,compiled_json,
+  status,created_at,updated_at,auto_start) and the 37b rules-cut precedent:
+  the compiled blob is the contract host. EvaluationPlan rides compiled_json
+  (defaults materialized at compile) + recipe_json (authored), recovered on
+  hydrate for pre-40a blobs (the 37A-2 recompile-fallback pattern; corrupt
+  blobs still yield a plan keyed to the ROW ID — the 38a attribution join
+  survives bad data). Zero ALTER on recipes.db. The candidate-side plan is
+  the one real column: PRAGMA-guarded additive `plan_json` on
+  watched_tokens — in the WATCHLIST db (the prompt's "recipes.db" mention
+  for the candidate row conflated the two dbs; the 40a open record recorded
+  the delta BEFORE patching, code wins).
+- (b) **`PENDING_EVAL` is the door; legacy `PENDING_ALPHA` stays readable.
+  No row migration shipped.** Live backlog in PENDING_ALPHA was 0 at open
+  (measured) and the column DEFAULT stays 'PENDING_ALPHA' for the unused
+  `addToken` path (zero callers; grep-proven) — a DEFAULT flip would be an
+  untestable schema edit; the INSERT that matters hard-codes PENDING_EVAL
+  in the one door every watcher uses. All three queue selectors ACCEPT both
+  vocabularies (alpha queue keeps PENDING_ALPHA + the
+  `alpha_decision IS NULL OR status IN (PENDING_ALPHA, DEFERRED)`
+  re-eval clause verbatim; beta queue keeps legacy rows via
+  `plan_json IS NULL OR …`; gamma's beta-clause COALESCE(…,1)=0 rejects
+  plan-less rows that never saw forensics). 10,000+ terminal legacy rows
+  needed no touch — cutover is by INSERT, not by UPDATE.
+- (c) **Committee fallback plan != PLAN_DEFAULTS, deliberately.** A
+  plan-less candidate means "the committee path itself" ->
+  COMMITTEE_FALLBACK_PLAN runs BOTH scorers at 0.45/0.55/0.72 (boot
+  identity, bit-identical to the pre-40a formula, fixture-pinned). A
+  RECIPE with an absent plan block means "the operator wrote a recipe
+  without alpha" -> alpha defaults OFF (the locked decision's "alpha only
+  if the recipe includes it"). Two seams, two defaults, both exported and
+  pinned; conflating them would have silently switched 14,000 legacy-queue
+  rows to beta-only conviction.
+- (d) **Gamma queue widened honestly (ALPHA_FAILED + DEFERRED join;
+  BETA_FAILED stays terminal).** The 39f-era queue keyed on persisted
+  STATUS (ALPHA_FAILED = dead). 40a's order-independent pipeline must not
+  race: an alpha verdict landing before beta used to block forensics
+  entirely, and an alpha FAIL is a SCORE under a sole-arbiter doctrine,
+  not a gate. So ALPHA_FAILED drains through beta (once-per-row budget
+  kept via `beta_decision IS NULL`) and into gamma; DEFERRED joins the
+  gamma selector too (when a plan excludes a scorer, no other queue drains
+  the retry — the per-ingredient B/A clauses still gate each stage, so a
+  DEFERRED row with alpha-on + alpha-pending stays out until alpha scores
+  it — all 12 truth-table rows asserted in the fixture). The beta-FAIL
+  terminal rule rides `beta_decision IN ('PASS','DISSENT')` and was
+  verified RED pre-fix.
+- (e) **One-tick scheduling NOT consolidated.** The opening design sketch
+  floated a single `runEval` seam (beta+alpha fused). Measured risk
+  (beta batch-of-5 starvation + the ConfigReconciler 39d-3 fixture contract
+  pinning runBeta/runAlpha as SEPARATE injectable seams) beat the tidiness:
+  beta-then-alpha per interval is ALREADY order-independent by the queue
+  design (beta-first is an admission property of the gamma selector, not a
+  tick-order dependency), so the reconciler seam stayed as-is. Gamma keeps
+  its 30s arbiter cadence. Deviation recorded rather than churn a
+  39d-3-proven seam for zero behavioral gain.
+- (f) **No live BUY fired during the functional proof window** — the
+  prompt's functional bar is "a live PAPER buy/defer through the new
+  pipeline"; the DEFER half fired for real (FeyC1kmxxz…, `DEFER (PA): bars
+  10 < 20`, 03:19:21, under the shipped arbiter + new queue selectors).
+  The BUY half is fixture-proven end-to-end (executeBuy args asserted:
+  conviction, plan size_sol, plan strategy_id) but did not fire live
+  because the tape is thin and PA vetoes dominate (the standing
+  conviction-ceiling thread, 0.7137 < 0.72 while Twitter dark, explains
+  the live stream honestly — NOT a 40a defect). Recorded rather than
+  force-gamed with a synthetic live candidate.
 
 ### 39f (2026-12-22)
 - (a) **JITO row split, not shipped whole**: the 39a row bundles
@@ -4511,6 +4691,94 @@ pruned, secrets grepped, commit `phase-39f: ...`, push, stop.
 
 ---
 
+## 40a opening record (census scout, 2026-12-23; read-only, zero src/ edits)
+
+All four census-first bindings re-measured at HEAD `39daab8` (`git log -1 --
+src` = `d1899c0` == last-green; clean tree). Baselines all TRUE: bun test
+322/0 (1,134 expects, 37 files, 4.85s); `dist/index.js` 1,719,167 B
+byte-exact; operator plane (.eliza/watchlist.db — config_settings lives in
+the WATCHLIST db, settings.db has no such table) exactly 4 rows; journal
+HALT-signature rows 0 (10,731 total); desk PID 7 == pidfile, tape PID 52;
+live /health {ok:true}, /desk dry_run caps 0.07/2/0.5.
+
+**(1) State-machine authorities (enumerated before touching any):**
+- `PENDING_ALPHA` is set by exactly ONE writer: `WatchlistService.addDiscoveredToken`
+  (:387 INSERT; :299 is the column DEFAULT). Callers = 10 ingestion watchers
+  (DSL:111, DST:134, DSBoost:177, DSProfiles:166, Trending:84, BirdeyeNew:134,
+  Phantom:65, mig_edge :289 legacy-insert + :393 poll-insert; TopTrader is
+  comment-only). Alpha tick is its ONLY reader (`getTokensForAlphaEvaluation`
+  :407 -> AlphaNarrativeEvaluator:72).
+- Transition writers: alpha verdict -> ALPHA_PASSED/ALPHA_FAILED (updateTokenAlphaVerdict
+  :427, FAIL blocks Beta because Beta's queue = status='ALPHA_PASSED' :461);
+  beta verdict -> BETA_PASSED/BETA_FAILED (:499); Gamma queue (:467) requires
+  alpha_decision AND beta_decision non-null AND status IN (BETA_PASSED,
+  ALPHA_PASSED); gamma itself writes GAMMA_EVALUATING/TRADED/BUY_FAILED/
+  GAMMA_REJECTED/DEFERRED(deferToken)/GAMMA_ERROR.
+- Alpha verdict DEFER path writes DEFERRED via deferToken (:138, alpha-only); the
+  other deferToken caller is gamma (:193). Two schedulers own ticks: ConfigReconciler
+  interval (beta then alpha, `runBeta`+`runAlpha` deps seam, INGESTION_INTERVAL_MS
+  hot) + index.ts 30s gamma interval. `requestAlphaTick` also fired by 4 watchers
+  (DSBoost:210, DSProfiles:196, Trending:106, BirdeyeNew:156).
+- **Live backlog measured: 0 rows in PENDING_ALPHA** (terminal backlog: GAMMA_REJECTED
+  10,548 / BETA_FAILED 5,518 / TRADED 282 / ALPHA_FAILED 8 / DEFERRED 1). Clean
+  cutover; queues still accept legacy statuses for in-flight rows.
+- **Phantom-default is live traffic (measured):** the gamma queue requires
+  beta_decision NOT NULL, but beta_security_score is NULL on every BETA_PASSED
+  row sampled (the `?? 0.5` defaults in synthesizeCommitteeSignals ARE the live
+  path). "Renormalize over present scorers" kills this class per the locked decision.
+
+**(2) Recipe schema delta vs the plan's assumption (recorded BEFORE patching):**
+`src/recipes/{schema,compile,db}.ts` carry NO weights/threshold/beta/alpha fields
+(plan line predates 37b — hypothesis check). **The host is the JSON blobs, not SQL
+columns** (strategies cols = id,name,recipe_json,compiled_json,status,created_at,
+updated_at,auto_start; measured). Deviation from the prompt's "must ADD the
+columns": 40a adds a nested `plan` object to zod + compile (EvaluationPlan) +
+hydrate defaulting (the 37A-2 recompile-fallback pattern) — zero ALTER on
+recipes.db. Live recipes.db = 7 rows (3 enabled, 0 auto_start -> matcher dark);
+all blobs lack `plan` -> hydrate must default them.
+
+**(3) Watcher buy site vs no_strategy:** `MigrationEdgeWatcher.maybeBuy` (:432-527)
+= the ONLY watcher executeBuy (:504). The `addDiscoveredToken` insert (:393) runs
+BEFORE maybeBuy — mig_edge tokens ALREADY feed the committee path today (12,601
+mig_edge-sourced rows in terminal statuses, measured). 40a keeps the insert, deletes
+the buy: `no_strategy` stays an honest log (matches.length==0), the 38b/39f fixtures
+keep their evaluateCandidate stubs, only the executeBuy assertions move.
+
+**(4) Backtest coupling:** backtest.ts consumes CompiledRecipe + predicates.ts
+already (37A-2 parity). It scores GATES + EXITS only — no conviction replay — so
+plan weights/threshold have no replay consumer yet; replay-parity obligation for
+them is 40b's sweep (recorded honestly; no second scorer is forked).
+
+**Design (locked-decisions compliant, measured-enforced):**
+- zod `plan` (all optional): {beta?: bool (default ON), alpha?: bool (default OFF =
+  "alpha only if the recipe includes it"), weights?: {alpha, beta} (default
+  0.45/0.55), buy_threshold?: number (default 0.72)}. compile.ts emits
+  `EvaluationPlan` with defaults materialized; hydrateCompiled fills `plan` on
+  pre-40a blobs. Defaults = EXACT current committee behavior (boot identity).
+- Candidate carries its plan: PRAGMA-guarded additive `plan_json TEXT` on
+  watched_tokens (the watchlist db — NOT recipes.db; the prompt's "recipes.db
+cleanup" note applies to seeded recipe rows only). Watcher writes the FIRST passing
+  match's plan at feed time; no-plan rows stay NULL and keep the committee_v1
+  no-plan fallback (locked: "committee_v1 stays as the no-plan fallback until every
+  path has one").
+- Pipeline beta-first: entry status `PENDING_EVAL`; Beta queue = PENDING_EVAL(+legacy,
+  +DEFERRED) minus plan-beta-OFF; Alpha queue = PENDING_EVAL(+legacy,+DEFERRED)
+  minus plan-alpha-OFF; Gamma queue = (beta done OR plan-beta-off) AND (alpha done
+  OR plan-alpha-off) AND beta_decision IN (PASS,DISSENT) when present AND status in
+  the pending classes (BETA_FAILED stays terminal via that IN clause; ALPHA_FAILED
+  is NO LONGER terminal — alpha FAIL is a score, not a gate; gamma sole arbiter).
+- synthesizeCommitteeSignals consumes the plan: mint/freeze vetoes belong to the
+  beta ingredient; organicity veto belongs to alpha; conviction weights renormalized
+  over PRESENT components (no ?? 0.5 phantom); BUY threshold from plan (0.72
+  default), DEFER floor = threshold * 2/3 (0.48 at default — identity); strategy_id
+  = plan.strategy_id ?? COMMITTEE_STRATEGY_ID; size = plan.size_sol (conviction-scale
+  param, same semantics 38b documented) ?? conviction.
+- One plan-driven tick: ConfigReconciler's eval loop invokes one `runEval` seam
+  (shipped beta+alpha order preserved inside it) instead of runBeta+runAlpha
+  separately; gamma keeps its 30s interval (arbiter cadence, not a scorer tick).
+- getDashboardMetrics pipeline block grows `pending_eval` (pending_alpha kept for
+  legacy rows); TelegramDashboardFormatter line names both.
+
 ## NEXT-PROMPT — 40a (OPERATIVE — 39f CLOSED green 2026-12-22 + architect
 review PASS 2026-12-22, that prompt stays above verbatim for the diff)
 
@@ -4564,3 +4832,97 @@ this safe — NEVER /dev/restart from a fixture); plane restored to 4 rows
 before commit; secrets never in diffs.
 **Close:** STATUS.md in the same commit, plane re-measured, worktrees
 pruned, secrets grepped, commit `phase-40a: ...`, push, stop.
+
+## 40a close record (2026-12-23) — measured, this commit
+
+**Shipped (all three prompt clauses):** (1) `EvaluationPlan` in the compiler
+— zod `plan` block (beta default ON, alpha default OFF, weights 0.45/0.55,
+buy_threshold 0.72, size_sol, exits ride the compiled exits), `compilePlan`
+materializes defaults, `hydrateCompiled` recovers plans on pre-40a blobs
+(recipe_json wins, corrupt blobs keyed to the row id), plan persists in
+compiled_json (host = the blob, not a column — Deviation 40a (a)). (2)
+plan-driven pipeline — entry `PENDING_EVAL` (the one watcher door INSERT),
+beta-first ADMISSION (gamma selector gates on beta done-or-skipped AND alpha
+done-or-skipped; beta-FAIL stays terminal via the IN clause), alpha
+CONDITIONAL on the plan, `setCandidatePlan` freezes the first passing
+match's plan at feed time, gamma sole arbiter with weights RENORMALIZED over
+present scorers (the measured `?? 0.5` phantom class killed), per-ingredient
+vetoes (mint/freeze gated by beta, organicity by alpha), threshold from the
+plan with the 2/3 DEFER floor, strategy_id = plan ?? COMMITTEE anchor, size
+= plan.size_sol ?? conviction. (3) `mig_edge` watcher stops buying — Path B
+`executeBuy` deleted (the `tradeExecutionService` import is gone; only the
+`"mig_edge candidate"` log remains); the watcher now feeds candidates +
+freezes the plan; `no_strategy` stays an honest match-count-zero log; the
+38b/39f evaluateCandidate stubs and pool-age forwarding survive untouched.
+
+**Proofs:** bun test 355/0 (1,227 expects, 39 files); build 1,724,418 B (new
+baseline); anti-vacuity fixture import-RED + behavioral probe 0/10 RED at
+`d1899c0` → 10/10 GREEN phase tree (`/tmp/av40a` worktree, worktree-own
+`.eliza`, pruned); deploy-proof quartet `03:15:51` causal, `boot_at_ms`
+1797995751428 (03:15:51.428) ≥ newest src edit (03:15:51.2937, the
+getCompleteTradeState PENDING_EVAL catch); functional proof = live PAPER
+DEFER through the new pipeline (FeyC1kmxxz…, `DEFER (PA): bars 10 < 20`,
+03:19:21) + post-door inserts traversing PENDING_EVAL → forensics →
+gamma verdict; plane 4 rows (zero leaks), HALT rows 0 of 10,743, recipes.db
+7 rows (roundtrip leak 0), probe residue cleaned (2 rows, verified 0); 0
+secrets, 0 CRLF on 13 files. Deviations 40a (a)-(f) recorded above; open
+threads carried (committee anchor not deleted — non-mig_edge sources still
+plan-less; UI exposes no plan fields — 40b; tape strategy_id heterogeneity —
+40b sweep PRAGMA-guard; live conviction distribution for 40b tuning).
+
+**Cutover honesty (measured, not assumed):** the live desk (PID 7, `bun
+--watch`) hot-reloaded the whole change set; the additive `plan_json`
+migration ran on `.eliza/watchlist.db` under the running daemon (column
+present, verified read-only at close); legacy terminal backlog (10,558
+GAMMA_REJECTED / 5,532 BETA_FAILED / 282 TRADED) untouched (cutover by
+INSERT, not UPDATE); boot registrations and 13 hot_keys unchanged; the
+renormalization reason string appears in live arbiter passes.
+
+## NEXT-PROMPT — 40b (OPERATIVE — 40a CLOSED green 2026-12-23 + architect
+review pending, that prompt stays above verbatim for the diff)
+
+**Scope (plan table :1346, the 40a follow-through):** make the EvaluationPlan
+tunable AND replay-auditable. (1) conviction-weight + buy-threshold param
+sweep wired into backtest over the now-replayable path (25R/25S machinery) —
+this is the first phase where plan weights/threshold gain a REPLAY consumer,
+so the "no second scorer forked" rule binds: reuse `predicates.ts`, replay
+MUST score identically to `synthesizeCommitteeSignals` (import it or
+extract the pure formula; do NOT re-implement). (2) UI editor exposes the
+plan — beta toggle, alpha toggle, weights, buy_threshold, size — as first-
+class fields in the recipe editor at :3000 (measured at 40a close: index.html
+has ZERO plan inputs; a :3000-authored recipe always compiles to
+PLAN_DEFAULTS). web/ai.ts validate/suggest prompts must learn the plan block.
+(3) retire `/swarm/*` vocabulary (open thread).
+
+**Census-first bindings (re-measure against HEAD before patching):** (1) the
+backtest scorer's current call shape + whether a pure conviction function is
+extractable from `GammaConsensusEvaluator.synthesizeCommitteeSignals` (40a
+shipped it reading `candidate.plan_json` + env PA getters — replay needs the
+formula WITHOUT the env/desk stack, the predicates.ts log-callback pattern is
+the precedent); (2) the tape corpus strategy_id heterogeneity (14/15 files
+lack the column, both readers readonly, ALTER never heals — PRAGMA-guard
+per file or scope attribution to 2026-12-09+, re-measured); (3) index.html's
+current editor field arrays (the load/save plumbing 39f used for the 12
+knob inputs is the reuse seam — do NOT add a parallel fetch path; the
+deskFetch site-count pin moves from 45, re-derive it); (4) the live
+conviction distribution measured at 40a open (beta avg 0.2802 n=10,832,
+810 ≥ 0.72; alpha avg 0.1032) — sweep ranges MUST bracket the measured
+spread, not schema [0,1], or every sweep point defers.
+
+**Baseline at open (re-measure ALL four; mismatch = stale tree, stop and
+report):** `bun test` **355 pass / 0 fail (1,227 expects, 39 files)**; `bun
+run build` **1,724,418 B byte-exact**; operator plane exactly **4 rows**
+(DRY_RUN_MODE, LLM_BASE_URL, LLM_MODEL, SLIPPAGE_BPS); journal HALT rows
+**0** (10,743 total); recipes.db **7 rows** (none committee_v1). Live
+identities: desk PID **7** (`bun --watch src/index.ts`, pidfile
+/tmp/ridsolbot.pid), tape PID 52 — re-verify pids at open. Boot posture
+PAPER, matcher state per live /desk; `git log -1 -- src` must equal the sha
+this entry is pushed with. **Flags:** anti-vacuity = throwaway worktree at
+the **40a** code sha with node_modules + `.env` symlinked + worktree-own
+`.eliza` (bind temp dbs — the 40a probe-leak thread); deploy-proof = quartet
+marker timestamped AFTER the final src edit (full timestamps); a
+UI-authored-plan round-trip (author at :3000 → compile → hydrate → gamma
+consumes the authored weights, not defaults) is 40b's functional proof — a
+live sweep run is optional; plane restored to 4 rows before commit; secrets
+never in diffs. **Close:** STATUS.md in the same commit, plane re-measured,
+worktrees pruned, secrets grepped, commit `phase-40b: ...`, push, stop.

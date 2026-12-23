@@ -21,9 +21,67 @@ import { getPaNoBarsVetoPct, getPaMinBars, getPaVetoNoBars, getPaMaxPeakDropPct,
 // (locked: recipes.db gitignored; fresh db = dark desk; never magic-trade).
 // Its exits are EMPTY, so PositionManagerService falls back to env exits
 // exactly as `undefined` did: attribution changes zero exit behavior.
-// 40a replaces this anchor with per-recipe EvaluationPlans.
+// 40a: per-recipe EvaluationPlans REPLACE this anchor on every path that
+// carries a plan; the anchor stays as the NO-PLAN fallback (locked: "committee_v1
+// stays as the no-plan fallback until every path has one" — measured at the 40a
+// open: all non-mig_edge sources still insert plan-less candidates).
 // Exported so fixtures assert the shipped value (DEV-PROCESS v1.2).
 export const COMMITTEE_STRATEGY_ID = "recipe:committee_v1";
+
+// 40A no-plan fallback policy: EXACTLY the pre-40a committee behavior —
+// both scorers on (every legacy gamma candidate had both verdicts, measured),
+// weights 0.45/0.55, threshold 0.72. Deliberately NOT compile.ts's
+// PLAN_DEFAULTS (alpha:false there means "a RECIPE omitted alpha"; no plan at
+// all means "the committee path itself" — boot identity lives in this seam).
+export const COMMITTEE_FALLBACK_PLAN = {
+  beta: true,
+  alpha: true,
+  weights: { alpha: 0.45, beta: 0.55 },
+  buy_threshold: 0.72,
+  strategy_id: COMMITTEE_STRATEGY_ID,
+} as const;
+
+// 40A: DEFER floor scales with the plan's BUY threshold, preserving the
+// pre-40a 0.72/0.48 ratio (2/3) at any authored threshold.
+const DEFER_FLOOR_RATIO = 0.48 / 0.72;
+
+/** Parse a candidate's frozen plan_json; NULL/unparsable -> fallback plan. */
+export function resolvePlan(candidate: any): {
+  beta: boolean;
+  alpha: boolean;
+  weights: { alpha: number; beta: number };
+  buy_threshold: number;
+  strategy_id: string;
+  size_sol?: number;
+} {
+  if (candidate?.plan_json) {
+    try {
+      const p = JSON.parse(candidate.plan_json);
+      if (p && typeof p === "object") {
+        return {
+          beta: p.beta !== false,
+          alpha: p.alpha === true,
+          weights: {
+            alpha:
+              typeof p.weights?.alpha === "number" ? p.weights.alpha : 0.45,
+            beta:
+              typeof p.weights?.beta === "number" ? p.weights.beta : 0.55,
+          },
+          buy_threshold:
+            typeof p.buy_threshold === "number" ? p.buy_threshold : 0.72,
+          strategy_id:
+            typeof p.strategy_id === "string" && p.strategy_id
+              ? p.strategy_id
+              : COMMITTEE_STRATEGY_ID,
+          ...(p.size_sol !== undefined ? { size_sol: p.size_sol } : {}),
+        };
+      }
+    } catch {
+      // unparsable plan blob -> fallback
+    }
+  }
+  return { ...COMMITTEE_FALLBACK_PLAN, weights: { ...COMMITTEE_FALLBACK_PLAN.weights } };
+}
 
 // Gamma evaluator: entry decisions only. Exit management is the sole responsibility
 // of PositionManagerService (stop/TP/trailing logic runs on its own interval).
@@ -85,7 +143,11 @@ async function evaluateCandidatePipeline(runtime: any) {
         runtime.logger.warn(`[Gamma] Failed to fetch 24h HV for ${candidate.symbol}:`, e.message);
       }
 
-      const synthesis = synthesizeCommitteeSignals(candidate, paMetrics);
+      // 40A: the candidate's frozen EvaluationPlan is the policy input;
+      // gamma remains the sole arbiter (vetoes + weighted conviction + PA
+      // timing). No plan -> committee_v1 fallback posture (boot identity).
+      const plan = resolvePlan(candidate);
+      const synthesis = synthesizeCommitteeSignals(candidate, paMetrics, plan);
       runtime.logger.info(`[Gamma] ${candidate.symbol} Conviction: ${synthesis.convictionScore.toFixed(2)} -> Decision: ${synthesis.decision}`);
       runtime.logger.info(`[Gamma] ${candidate.symbol} Reasons:`, synthesis.reasons);
 
@@ -131,7 +193,8 @@ async function evaluateCandidatePipeline(runtime: any) {
         pair_age_min: pairAgeMin,
         // 38A: every committee decision row carries the strategy that owns it
         // (BUY, DEFER, PRUNE alike) — additive column, rows never UPDATEd.
-        strategy_id: COMMITTEE_STRATEGY_ID,
+        // 40A: the plan's recipe owns it when a plan exists.
+        strategy_id: plan.strategy_id,
       });
 
       // War room: broadcast consensus decision
@@ -154,13 +217,17 @@ async function evaluateCandidatePipeline(runtime: any) {
         // size from risk caps, not Alpha text
         // 38A: 6th arg = the strategy this BUY belongs to (was omitted ->
         // positions.strategy_id = undefined for every committee buy).
+        // 40A: strategy = the plan's recipe (fallback = committee anchor);
+        // 3rd arg = the plan's size_sol (conviction-scale parameter, same
+        // semantics 38b documented for the watcher: clamp(0.5,1.25,x) scales
+        // MAX_TRADE_SIZE_SOL) ?? conviction when the recipe carries no size.
         const buyResult = await tradeExecutionService.executeBuy(
           candidate.mint_address,
           candidate.symbol,
-          synthesis.convictionScore,
+          plan.size_sol !== undefined ? plan.size_sol : synthesis.convictionScore,
           "Committee Consensus",
           synthesis.reasons.join("; "),
-          COMMITTEE_STRATEGY_ID
+          plan.strategy_id
         );
 
         if (buyResult.success) {
@@ -213,27 +280,42 @@ function isBarsSource(source: string | null): boolean {
   return source === "birdeye" || source === "gmgn";
 }
 
-function synthesizeCommitteeSignals(candidate: any, paMetrics?: PAMetrics | null) {
+function synthesizeCommitteeSignals(candidate: any, paMetrics?: PAMetrics | null, plan?: any) {
+  // 40A: no explicit plan -> committee_v1 fallback (boot identity).
+  const policy = plan ?? { ...COMMITTEE_FALLBACK_PLAN, weights: { ...COMMITTEE_FALLBACK_PLAN.weights } };
   const reasons: string[] = [];
 
-  // Existing hard vetoes
-  if (candidate.beta_mint_disabled === 0) {
-    return { decision: "PRUNE", convictionScore: 0, reasons: ["HARD VETO: Mint authority active"] };
+  // Beta-ingredient hard vetoes — absolute while the ingredient is ON
+  // (locked 2026-12-08); belong to the beta ingredient, skipped when off.
+  if (policy.beta) {
+    if (candidate.beta_mint_disabled === 0) {
+      return { decision: "PRUNE", convictionScore: 0, reasons: ["HARD VETO: Mint authority active"] };
+    }
+    if (candidate.beta_freeze_disabled === 0) {
+      return { decision: "PRUNE", convictionScore: 0, reasons: ["HARD VETO: Freeze authority active"] };
+    }
   }
-  if (candidate.beta_freeze_disabled === 0) {
-    return { decision: "PRUNE", convictionScore: 0, reasons: ["HARD VETO: Freeze authority active"] };
+
+  // 40A PRESENCE-BASED conviction (locked: renormalize over present scorers,
+  // never the `?? 0.5` phantom). A scorer contributes only if the recipe
+  // included it AND it produced a verdict; its weight joins the denominator.
+  const alphaPresent = policy.alpha && (candidate.alpha_narrative_score !== null && candidate.alpha_narrative_score !== undefined);
+  const betaPresent = policy.beta && (candidate.beta_security_score !== null && candidate.beta_security_score !== undefined);
+
+  // Organicity veto belongs to the ALPHA ingredient — skipped when alpha is
+  // off or never scored (locked 2026-12-08 "absent = not checked").
+  if (alphaPresent) {
+    const alphaOrganicity = candidate.alpha_organicity_score ?? 0.5;
+    if (alphaOrganicity < 0.35) {
+      return { decision: "PRUNE", convictionScore: 0, reasons: [`HARD VETO: Artificial/Bot volume (Organicity: ${alphaOrganicity})`] };
+    }
   }
 
   const alphaScore = candidate.alpha_narrative_score ?? candidate.narrative_score ?? 0.5;
   const alphaConf = candidate.alpha_confidence ?? 0.5;
-  const alphaOrganicity = candidate.alpha_organicity_score ?? 0.5;
 
   const betaScore = candidate.beta_security_score ?? 0.5;
   const betaConf = candidate.beta_confidence ?? 0.5;
-
-  if (alphaOrganicity < 0.35) {
-    return { decision: "PRUNE", convictionScore: 0, reasons: [`HARD VETO: Artificial/Bot volume (Organicity: ${alphaOrganicity})`] };
-  }
 
   // Price Action hard vetoes (dex fallback: only buy/sell ratio, no EMA/overext)
   if (paMetrics) {
@@ -339,10 +421,20 @@ function synthesizeCommitteeSignals(candidate: any, paMetrics?: PAMetrics | null
     reasons.push("PA unavailable");
   }
 
-  const convictionScore = 0.45 * (alphaScore * alphaConf) + 0.55 * (betaScore * betaConf);
+  // Renormalized weighted conviction. Both present + default weights:
+  // (0.45·a + 0.55·b)/1.0 — BIT-IDENTICAL to the pre-40a locked formula.
+  // One scorer present: its weight cancels (score = that component alone).
+  // Neither present: 0 conviction -> PRUNE below both floors.
+  const wAlpha = alphaPresent ? policy.weights.alpha : 0;
+  const wBeta = betaPresent ? policy.weights.beta : 0;
+  const weightSum = wAlpha + wBeta;
+  const convictionScore =
+    weightSum > 0
+      ? (wAlpha * (alphaScore * alphaConf) + wBeta * (betaScore * betaConf)) / weightSum
+      : 0;
 
-  reasons.push(`Alpha: ${alphaScore.toFixed(2)} (Conf: ${alphaConf.toFixed(2)})`);
-  reasons.push(`Beta: ${betaScore.toFixed(2)} (Conf: ${betaConf.toFixed(2)})`);
+  reasons.push(...(alphaPresent ? [`Alpha: ${alphaScore.toFixed(2)} (Conf: ${alphaConf.toFixed(2)})`] : ["Alpha: absent (weight renormalized out)"]));
+  reasons.push(...(betaPresent ? [`Beta: ${betaScore.toFixed(2)} (Conf: ${betaConf.toFixed(2)})`] : ["Beta: absent (weight renormalized out)"]));
 
   // Apply PA boost: ideal entry zone (bars sources only; requires real peak distance)
   let finalScore = convictionScore;
@@ -353,8 +445,11 @@ function synthesizeCommitteeSignals(candidate: any, paMetrics?: PAMetrics | null
     reasons.push("BUY BOOST (PA): Ideal dip entry zone (+0.10 conviction)");
   }
 
-  if (finalScore >= 0.72) return { decision: "BUY", convictionScore: finalScore, reasons };
-  if (finalScore >= 0.48) return { decision: "DEFER", convictionScore: finalScore, reasons };
+  // 40A: BUY threshold from the plan (default 0.72 = pre-40a constant);
+  // DEFER floor = threshold · 2/3 (0.48 at default — identity).
+  const buyThreshold = policy.buy_threshold;
+  if (finalScore >= buyThreshold) return { decision: "BUY", convictionScore: finalScore, reasons };
+  if (finalScore >= buyThreshold * DEFER_FLOOR_RATIO) return { decision: "DEFER", convictionScore: finalScore, reasons };
   return { decision: "PRUNE", convictionScore: finalScore, reasons };
 }
 

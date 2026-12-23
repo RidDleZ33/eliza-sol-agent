@@ -78,7 +78,9 @@ export class TelegramDashboardFormatter {
 
     // 3. Pipeline Metrics
     html += `<b>🔍 COMMITTEE PIPELINE STATUS</b>\n`;
-    html += `• <b>Pending Alpha:</b> <code>${pipeline.pending_alpha}</code> | <b>Alpha Passed:</b> <code>${pipeline.alpha_passed}</code>\n`;
+    // 40A: Pending Eval is the plan-driven queue (beta-first); Pending Alpha
+    // is the legacy backlog draining out.
+    html += `• <b>Pending Eval:</b> <code>${pipeline.pending_eval}</code> | <b>Pending Alpha:</b> <code>${pipeline.pending_alpha}</code> | <b>Alpha Passed:</b> <code>${pipeline.alpha_passed}</code>\n`;
     html += `• <b>Beta Passed:</b> <code>${pipeline.beta_passed}</code> | <b>Gamma Active:</b> <code>${pipeline.evaluating}</code>\n\n`;
 
     // 4. Recent Journal Logs

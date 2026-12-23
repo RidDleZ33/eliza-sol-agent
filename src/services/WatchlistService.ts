@@ -92,6 +92,8 @@ export interface DashboardMetrics {
   };
   positions: PositionMetric[];
   pipeline: {
+    // 40A: plan-driven entry queue + draining legacy alpha queue (both named).
+    pending_eval: number;
     pending_alpha: number;
     alpha_passed: number;
     beta_passed: number;
@@ -100,7 +102,11 @@ export interface DashboardMetrics {
   recent_journal: any[];
 }
 
-const DB_PATH = join(__dirname, "../../.eliza/watchlist.db");
+// 40A (38b recipes/db.ts precedent): optional path override so fixtures
+// drive the SHIPPED schema-migration + queue-selector code against a temp db.
+// Production sets nothing and keeps the .eliza path. Read once at import —
+// set the env before importing (a `?tag` fresh import re-executes the module).
+const DB_PATH = process.env.WATCHLIST_DB_PATH || join(__dirname, "../../.eliza/watchlist.db");
 
 class WatchlistService {
   private db: Database.Database;
@@ -354,6 +360,24 @@ class WatchlistService {
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       );
     `);
+
+    // 40A: the candidate's EvaluationPlan is frozen at FEED time (plan_json),
+    // so a mid-pipeline recipe edit cannot change the policy a candidate was
+    // admitted under. PRAGMA-guarded additive ALTER (38b decisions.ts pattern);
+    // NULL = no plan = the committee_v1 fallback posture (locked).
+    try {
+      const cols = new Set(
+        (this.db.prepare("PRAGMA table_info(watched_tokens)").all() as any[]).map(
+          (c: any) => c.name
+        )
+      );
+      if (!cols.has("plan_json")) {
+        this.db.exec("ALTER TABLE watched_tokens ADD COLUMN plan_json TEXT;");
+        console.log("[WATCHLIST][migrateSchema] Added plan_json column to watched_tokens");
+      }
+    } catch (e: any) {
+      console.warn(`[WATCHLIST][migrateSchema] plan_json column migration failed: ${e.message}`);
+    }
   }
 
   // Token Methods
@@ -382,9 +406,12 @@ class WatchlistService {
       }
 
       const addedBy = source || "ingestion_manager";
+      // 40A (locked "one entry door"): new entries land in PENDING_EVAL —
+      // plan-driven, beta-first. Legacy PENDING_ALPHA rows keep moving
+      // through the queue selectors, which accept both vocabularies.
       this.db
         .prepare(
-          "INSERT INTO watched_tokens (mint_address, symbol, narrative_score, volume_24h, status, added_by_agent) VALUES (?, ?, 0.5, ?, 'PENDING_ALPHA', ?)"
+          "INSERT INTO watched_tokens (mint_address, symbol, narrative_score, volume_24h, status, added_by_agent) VALUES (?, ?, 0.5, ?, 'PENDING_EVAL', ?)"
         )
         .run(mintAddress, symbol, volume24h, addedBy);
 
@@ -397,14 +424,34 @@ class WatchlistService {
   }
 
   /**
+   * 40A: freeze the matched recipe's EvaluationPlan onto a candidate at feed
+   * time (called by the mig_edge watcher after a passing recipe match).
+   * NULL plan = committee_v1 fallback posture (locked).
+   */
+  async setCandidatePlan(mintAddress: string, plan: any): Promise<void> {
+    this.db
+      .prepare("UPDATE watched_tokens SET plan_json = ?, last_updated = CURRENT_TIMESTAMP WHERE mint_address = ?")
+      .run(plan ? JSON.stringify(plan) : null, mintAddress);
+  }
+
+  /**
    * Get tokens ready for Alpha narrative evaluation.
-   * Selects tokens that are PENDING_ALPHA, DEFERRED (past eval time), or need re-evaluation.
-   * Uses datetime() for proper ISO vs SQLite timestamp comparison.
-   * Preserves Alpha's ability to intentionally defer tokens to future times.
+   * 40A: alpha is an OPTIONAL recipe ingredient — rows whose frozen plan
+   * excludes alpha are skipped here (gamma renormalizes weights and skips
+   * the organicity veto for them). PENDING_EVAL is the new entry state;
+   * PENDING_ALPHA stays accepted for legacy rows; DEFERRED honors Alpha's
+   * own future eval times. datetime() compares ISO vs SQLite timestamps.
    */
   async getTokensForAlphaEvaluation(): Promise<WatchedToken[]> {
+    // BETA_PASSED joins the status set for the beta-FIRST order: a plan with
+    // alpha ON must still score a row after beta ran (it sat at BETA_PASSED
+    // with alpha_decision NULL). Scored rows drain via the alpha_decision
+    // constraint; DEFERRED re-scores each cycle (pre-40a re-eval loop kept).
     return this.db
-      .prepare("SELECT * FROM watched_tokens WHERE status IN ('PENDING_ALPHA', 'DEFERRED') AND datetime(next_eval_at) <= datetime('now')")
+      .prepare(`SELECT * FROM watched_tokens WHERE status IN ('PENDING_EVAL', 'PENDING_ALPHA', 'DEFERRED', 'BETA_PASSED')
+        AND (plan_json IS NULL OR COALESCE(json_extract(plan_json, '$.alpha'), 1) = 1)
+        AND (alpha_decision IS NULL OR status IN ('PENDING_ALPHA', 'DEFERRED'))
+        AND datetime(next_eval_at) <= datetime('now')`)
       .all() as WatchedToken[];
   }
 
@@ -454,11 +501,22 @@ class WatchlistService {
   }
 
   /**
-   * Get tokens that passed Alpha narrative evaluation and are ready for Beta contract forensics.
+   * 40A (locked pipeline order: gates -> beta -> alpha -> gamma): Beta runs
+   * FIRST on pending candidates. Rows whose frozen plan disables beta skip
+   * forensics (honeypot risk knowingly accepted by the author). Alpha-
+   * passed rows still drain here so the legacy vocabulary finishes moving.
    */
   async getTokensForBetaEvaluation(): Promise<WatchedToken[]> {
+    // beta_decision IS NULL preserves the once-per-row forensics budget (a
+    // DEFERRED re-entry rescores alpha, not beta). ALPHA_FAILED joins the
+    // status set: alpha FAIL is a SCORE, not a gate (gamma sole arbiter) —
+    // pre-40a, an alpha that landed before beta on the same tick blocked
+    // forensics entirely; 40a's order-independent pipeline must not race.
     return this.db
-      .prepare("SELECT * FROM watched_tokens WHERE status = 'ALPHA_PASSED'")
+      .prepare(`SELECT * FROM watched_tokens WHERE status IN ('PENDING_EVAL', 'ALPHA_PASSED', 'ALPHA_FAILED', 'DEFERRED')
+        AND (plan_json IS NULL OR COALESCE(json_extract(plan_json, '$.beta'), 1) = 1)
+        AND beta_decision IS NULL
+        AND datetime(next_eval_at) <= datetime('now')`)
       .all() as WatchedToken[];
   }
 
@@ -467,12 +525,25 @@ class WatchlistService {
    * regardless of binary status, for Gamma committee consensus synthesis.
    */
   async getTokensForGammaConsensus(): Promise<WatchedToken[]> {
+    // 40A: each stage is done when its ingredient produced a verdict OR the
+    // recipe's frozen plan excludes it (alpha-conditional, beta-conditional).
+    // A beta verdict, when present, must be PASS/DISSENT — BETA_FAILED rows
+    // stay terminal (the beta ingredient's own hard vetoes). ALPHA_FAILED is
+    // no longer terminal: alpha is a score, not a gate — gamma is the sole
+    // arbiter (locked), and renormalization handles the weak/absent side.
     return this.db
       .prepare(`
-        SELECT * FROM watched_tokens 
-        WHERE alpha_decision IS NOT NULL 
-          AND beta_decision IS NOT NULL 
-          AND status IN ('BETA_PASSED', 'ALPHA_PASSED')
+        SELECT * FROM watched_tokens
+        WHERE (COALESCE(json_extract(plan_json, '$.beta'), 1) = 0 OR beta_decision IN ('PASS', 'DISSENT'))
+          AND (COALESCE(json_extract(plan_json, '$.alpha'), 1) = 0 OR alpha_decision IS NOT NULL)
+          AND (
+            -- ALPHA_FAILED joins the eligible statuses: alpha is a SCORE, not
+            -- a gate (gamma sole arbiter). DEFERRED joins too: when the plan
+            -- excludes the scorers, no other queue drains the retry — the
+            -- B/A clauses above still gate each stage, so a legacy DEFERRED
+            -- row (alpha pending) stays out until alpha scores it.
+            status IN ('BETA_PASSED', 'ALPHA_PASSED', 'PENDING_EVAL', 'ALPHA_FAILED', 'DEFERRED')
+          )
           AND datetime(next_eval_at) <= datetime('now')
       `)
       .all() as WatchedToken[];
@@ -906,7 +977,9 @@ class WatchlistService {
     const openPositions = this.db.prepare("SELECT * FROM positions WHERE status = 'OPEN'").all();
     const closedPositions = this.db.prepare("SELECT * FROM positions WHERE status = 'CLOSED' ORDER BY closed_at DESC LIMIT 20").all();
     const recentJournal = this.db.prepare("SELECT * FROM trade_journal ORDER BY created_at DESC LIMIT 50").all();
-    const pendingCandidates = this.db.prepare("SELECT * FROM watched_tokens WHERE status IN ('PENDING_ALPHA', 'ALPHA_PASSED', 'BETA_PASSED', 'DEFERRED')").all();
+    // 40A: PENDING_EVAL joins — post-40a rows enter at the new door and
+    // would otherwise be invisible to the complete-trade-state view.
+    const pendingCandidates = this.db.prepare("SELECT * FROM watched_tokens WHERE status IN ('PENDING_ALPHA', 'PENDING_EVAL', 'ALPHA_PASSED', 'BETA_PASSED', 'DEFERRED')").all();
 
     return {
       activePositionsCount: openPositions.length,
@@ -1258,6 +1331,9 @@ class WatchlistService {
       },
       positions: positionMetrics,
       pipeline: {
+        // 40A: pending_eval is the plan-driven entry queue (beta-first);
+        // pending_alpha drains as legacy rows finish (kept honest, not zeroed).
+        pending_eval: countMap["PENDING_EVAL"] || 0,
         pending_alpha: countMap["PENDING_ALPHA"] || 0,
         alpha_passed: countMap["ALPHA_PASSED"] || 0,
         beta_passed: countMap["BETA_PASSED"] || 0,

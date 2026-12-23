@@ -8,7 +8,8 @@ import { IngestionWatcher } from "./IngestionWatcher.ts";
 // 39d-3: `getGmgnApiKey` left this import list — the GMGN key is now
 // resolved per poll via configService.effectiveSecret("GMGN_API_KEY").
 import { getIngestionInterval } from "../../utils/env.ts";
-import { tradeExecutionService } from "../TradeExecutionService.ts";
+// 40A: TradeExecutionService import deleted with the watcher's executeBuy
+// call (locked "one entry door" — watchers feed candidates, they do not buy).
 import { recipesEvaluator, type CandidateFacts } from "../RecipesEvaluator.ts";
 
 const SOURCE = "mig_edge";
@@ -410,7 +411,7 @@ export class MigrationEdgeWatcher implements IngestionWatcher {
   }
 
   private async maybeBuy(mint: string, symbol: string, facts?: any) {
-    logger.info("INGESTION", this.name, "mig_edge buy", { mint, symbol });
+    logger.info("INGESTION", this.name, "mig_edge candidate", { mint, symbol });
 
     // PHASE 32E: recipe path rebuy gates
     const recipePath = recipesEvaluator.isMatching() && recipesEvaluator.getEnabledCount() > 0;
@@ -489,33 +490,27 @@ export class MigrationEdgeWatcher implements IngestionWatcher {
       return;
     }
 
-    const strategyId = passing[0].recipeId;
-    // NOTE (measured 38b): executeBuy's 3rd parameter is a CONVICTION score,
-    // not a SOL amount — size = MAX_TRADE_SIZE_SOL * clamp(0.5, 1.25,
-    // conviction) (TradeExecutionService.ts:700-706). The dead fallback
-    // passed 0.75 there (=> 0.0525 SOL at .env MAX_TRADE_SIZE_SOL=0.07, NOT
-    // 0.75 SOL). A recipe's size_sol therefore scales the same conviction
-    // formula; it does not pin a SOL amount. Unchanged semantics, recorded
-    // so the seed's 0.75 is not mistaken for SOL.
-    const tradeSize = passing[0].sizeSol !== undefined ? passing[0].sizeSol : 0.75;
-    logger.info("RECIPES", "maybeBuy", "candidate matched recipe", { mint, symbol, strategyId, size: tradeSize });
-
+    // PHASE 40A (locked decision "one entry door", 2026-12-08): the watcher
+    // STOPPED BUYING. Its executeBuy call — the last survivor of Path B
+    // (36c-era recipe-direct buy, no beta, no gamma) — dies here; the
+    // candidate FEED stays: gates still decide admission (38b "no strategy,
+    // no buy" survives as the gate), and the first passing recipe's frozen
+    // EvaluationPlan rides the watchlist row. Gamma is the sole arbiter and
+    // executes from PENDING_EVAL through the plan-driven pipeline.
+    const match = passing[0];
+    const strategyId = match.recipeId;
     try {
-      const result = await tradeExecutionService.executeBuy(
+      await watchlistService.setCandidatePlan(mint, match.plan ?? null);
+      logger.info("RECIPES", "maybeBuy", "candidate fed to plan pipeline", {
         mint,
         symbol,
-        tradeSize,
-        "mig_edge",
-        undefined,
-        strategyId
-      );
-      if (result.success) {
-        logger.info("INGESTION", this.name, "buy ok", { mint, symbol, strategyId });
-      } else {
-        logger.warn("INGESTION", this.name, "buy failed", { mint, symbol, error: result.error });
-      }
+        strategyId,
+        plan: match.plan
+          ? `beta=${match.plan.beta ? 1 : 0},alpha=${match.plan.alpha ? 1 : 0},th=${match.plan.buy_threshold}`
+          : "none"
+      });
     } catch (e: any) {
-      logger.error("INGESTION", this.name, "buy error", { mint, symbol, error: e.message });
+      logger.error("INGESTION", this.name, "feed error", { mint, symbol, error: e.message });
     }
   }
 }

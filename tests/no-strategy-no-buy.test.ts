@@ -63,6 +63,9 @@ const Database = require("better-sqlite3");
 const realHasPosition = watchlistService.hasPosition;
 const realGetMostRecent = watchlistService.getMostRecentTradeForMint;
 const realExecuteBuy = tradeExecutionService.executeBuy;
+// 40A: the watcher's feed writes plan_json on the watchlist row — stub it so
+// the operator db stays read-only in this fixture (the standing rule).
+const realSetPlan = watchlistService.setCandidatePlan;
 const realIsMatching = recipesEvaluator.isMatching;
 const realEnabledCount = recipesEvaluator.getEnabledCount;
 const realEvaluate = recipesEvaluator.evaluateCandidate;
@@ -70,6 +73,7 @@ const realEvaluate = recipesEvaluator.evaluateCandidate;
 afterAll(() => {
   watchlistService.hasPosition = realHasPosition;
   watchlistService.getMostRecentTradeForMint = realGetMostRecent;
+  watchlistService.setCandidatePlan = realSetPlan;
   tradeExecutionService.executeBuy = realExecuteBuy;
   recipesEvaluator.isMatching = realIsMatching;
   recipesEvaluator.getEnabledCount = realEnabledCount;
@@ -152,35 +156,50 @@ describe("38b no-strategy-no-buy: the 30a fall-through is dead", () => {
 });
 
 // ---------------------------------------------------------------------------
-// (b) the match path still buys and carries the recipe id
-// ---------------------------------------------------------------------------
-describe("38b match path: buy carries the recipe id, sentinel never written", () => {
-  test("recipe-match -> executeBuy 6th arg == recipe id; sizeSol overrides", async () => {
-    let captured: any[] | null = null;
+// (b) 40A: the match path FEEDS the plan pipeline — the watcher's own
+// executeBuy call died (locked "one entry door"). The recipe id and the
+// frozen EvaluationPlan ride setCandidatePlan instead; gamma buys.
+describe("40a match path: recipe id + frozen plan feed the pipeline; watcher never buys", () => {
+  test("recipe-match -> setCandidatePlan(mint, plan); executeBuy NEVER called", async () => {
+    let feed: { mint: string; plan: any } | null = null;
+    let buys = 0;
     watchlistService.hasPosition = async () => false;
     watchlistService.getMostRecentTradeForMint = () => null;
-    tradeExecutionService.executeBuy = async (...args: any[]) => {
-      captured = args;
+    watchlistService.setCandidatePlan = async (mint: string, plan: any) => {
+      feed = { mint, plan };
+    };
+    tradeExecutionService.executeBuy = async () => {
+      buys++;
       return { success: true };
     };
     recipesEvaluator.isMatching = () => true;
     recipesEvaluator.getEnabledCount = () => 1;
+    const plan = {
+      beta: true, alpha: false,
+      weights: { alpha: 0.45, beta: 0.55 },
+      buy_threshold: 0.72,
+      strategy_id: "recipe:mig-edge-v1",
+      size_sol: 0.75,
+    };
     recipesEvaluator.evaluateCandidate = () => [
       {
         recipeId: "recipe:mig-edge-v1",
         pass: true,
         reasons: [],
         sizeSol: 0.75,
+        plan,
       },
     ];
 
     const w = new MigrationEdgeWatcher();
     await (w as any).maybeBuy(FACTS.mint, FACTS.symbol, FACTS);
 
-    expect(captured).not.toBeNull();
-    expect((captured as any[])[5]).toBe("recipe:mig-edge-v1");
-    expect((captured as any[])[5]).not.toBe("hardcoded:30a-fallback");
-    expect((captured as any[])[2]).toBe(0.75);
+    expect(feed).not.toBeNull();
+    expect((feed as any).mint).toBe(FACTS.mint);
+    expect((feed as any).plan.strategy_id).toBe("recipe:mig-edge-v1");
+    expect((feed as any).plan).not.toBe("hardcoded:30a-fallback");
+    expect((feed as any).plan.size_sol).toBe(0.75);
+    expect(buys).toBe(0); // Path B is dead: watchers feed, gamma buys
   });
 
   test("facts omitted -> evaluateCandidate still receives a complete CandidateFacts shape", async () => {
@@ -189,6 +208,7 @@ describe("38b match path: buy carries the recipe id, sentinel never written", ()
     let seen: any = null;
     watchlistService.hasPosition = async () => false;
     watchlistService.getMostRecentTradeForMint = () => null;
+    watchlistService.setCandidatePlan = async () => {}; // 40a feed stub (db stays read-only)
     tradeExecutionService.executeBuy = async () => ({ success: true });
     recipesEvaluator.isMatching = () => true;
     recipesEvaluator.getEnabledCount = () => 1;

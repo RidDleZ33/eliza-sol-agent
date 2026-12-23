@@ -72,6 +72,10 @@ export function upsertRecipe(id: string, recipe: Recipe, status = "draft") {
       predicates: compiled.predicates,
       entry_delay_sec: compiled.entry_delay_sec,
       size_sol: compiled.size_sol,
+      // 40A: the EvaluationPlan rides the blob (host = compiled_json, NOT a
+      // SQL column — measured: strategies has no plan column and none is
+      // needed; the 37A-2 blob-recompile precedent covers old rows).
+      plan: compiled.plan,
     }),
     status,
     now,
@@ -124,7 +128,32 @@ export function hydrateCompiled(row: any): CompiledRecipe {
       compiled.predicates ??= [];
     }
   }
+  // 40A: pre-40a blobs carry no plan. Recover from the stored recipe_json
+  // when parsable; otherwise materialize PLAN_DEFAULTS so every compiled
+  // recipe HAS a plan (the consumers never default — compile.ts does).
+  if (!compiled.plan || typeof compiled.plan !== "object") {
+    try {
+      compiled.plan = compileRecipe(JSON.parse(row.recipe_json)).plan;
+    } catch {
+      // Unparsable recipe_json: named defaults over the ROW ID — the same
+      // `recipe:<name>` string positions.strategy_id carries (38a join).
+      compiled.plan = defaultPlanForRow(row.id, compiled.size_sol);
+    }
+  }
   return compiled;
+}
+
+// Last-resort plan builder for an unparsable recipe_json blob.
+function defaultPlanForRow(id: string, sizeSol?: number) {
+  const plan: any = {
+    beta: true,
+    alpha: false,
+    weights: { alpha: 0.45, beta: 0.55 },
+    buy_threshold: 0.72,
+    strategy_id: id,
+  };
+  if (sizeSol !== undefined) plan.size_sol = sizeSol;
+  return plan;
 }
 
 export function setRecipeStatus(id: string, status: string) {

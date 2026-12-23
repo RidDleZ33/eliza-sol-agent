@@ -211,24 +211,44 @@ describe("38a watcher: strategyId never undefined on either branch", () => {
     expect(called).toBe(false); // no strategy, no buy
   });
 
-  test("recipe-match branch -> matching recipe id (unchanged wiring)", async () => {
+  test("40A: recipe-match branch -> feed carries the recipe id; watcher never buys", async () => {
+    // 38a asserted strategy_id on executeBuy's 6th arg. 40a's locked "one
+    // entry door" deleted the watcher buy: the id now rides setCandidatePlan
+    // (frozen plan) and gamma executes the buy. Attribution invariant
+    // preserved: the recipe id still reaches the evidence layer, one hop
+    // earlier.
     let capturedStrategy: any = "UNSET";
+    let buys = 0;
     watchlistService.hasPosition = async () => false;
     watchlistService.getMostRecentTradeForMint = () => null;
-    tradeExecutionService.executeBuy = async (_m: string, _s: string, _c: number, _t: string, _r?: string, strategyId?: string) => {
-      capturedStrategy = strategyId;
+    watchlistService.setCandidatePlan = async (_mint: string, plan: any) => {
+      capturedStrategy = plan?.strategy_id;
+    };
+    tradeExecutionService.executeBuy = async () => {
+      buys++;
       return { success: true };
     };
     recipesEvaluator.isMatching = () => true;
     recipesEvaluator.getEnabledCount = () => 1;
     recipesEvaluator.evaluateCandidate = () => [
-      { recipeId: "recipe:mig_edge_runner_delay", pass: true, reasons: [] },
+      {
+        recipeId: "recipe:mig_edge_runner_delay",
+        pass: true,
+        reasons: [],
+        plan: {
+          beta: true, alpha: false,
+          weights: { alpha: 0.45, beta: 0.55 },
+          buy_threshold: 0.72,
+          strategy_id: "recipe:mig_edge_runner_delay",
+        },
+      },
     ];
 
     const w = new MigrationEdgeWatcher();
     await (w as any).maybeBuy(FACTS.mint, FACTS.symbol, FACTS);
 
     expect(capturedStrategy).toBe("recipe:mig_edge_runner_delay");
+    expect(buys).toBe(0);
   });
 });
 

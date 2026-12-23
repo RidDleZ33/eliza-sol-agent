@@ -32,6 +32,11 @@ export interface RecipeMatch {
   pass: boolean;
   reasons: string[];
   sizeSol?: number;
+  // 40A: the recipe's compiled EvaluationPlan rides the match so the watcher's
+  // candidate feed (and fixtures) can pin the policy without a second load.
+  // Optional-typed: bare CompiledRecipe fixtures predating 40a hydrate to a
+  // plan, but evaluateCandidate tolerates a compiled without one.
+  plan?: any;
 }
 
 export class RecipesEvaluator {
@@ -146,6 +151,7 @@ export class RecipesEvaluator {
         pass,
         reasons,
         sizeSol: compiled.size_sol,
+        plan: compiled.plan,
       });
     }
 

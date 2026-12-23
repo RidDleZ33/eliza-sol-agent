@@ -37,6 +37,23 @@ export const RecipeSchema = z.object({
   // decision (see STATUS.md 37b).
   entry_delay_sec: z.number().optional(),
   size_sol: z.number().optional(),
+  // 40A (locked decision "recipe = policy, gamma = signature"): the
+  // EvaluationPlan policy block. EVERY field optional; the compiled plan
+  // materializes defaults equal to the exact pre-40a committee behavior
+  // (beta on, alpha off, weights 0.45/0.55, threshold 0.72) — boot identity.
+  plan: z
+    .object({
+      beta: z.boolean().optional(),
+      alpha: z.boolean().optional(),
+      weights: z
+        .object({
+          alpha: z.number().min(0).max(1).optional(),
+          beta: z.number().min(0).max(1).optional(),
+        })
+        .optional(),
+      buy_threshold: z.number().min(0).max(1).optional(),
+    })
+    .optional(),
   meta: z.record(z.any()).optional(),
 });
 

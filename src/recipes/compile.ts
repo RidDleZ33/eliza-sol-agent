@@ -20,6 +20,53 @@ export interface ExitConfig {
   pool_drop_pct?: number;
 }
 
+// 40A (locked decision 2026-12-08 "recipe = policy, gamma = signature"):
+// the EvaluationPlan is the compiled policy gamma consumes. Defaults are
+// materialized HERE (not sprinkled across consumers) and equal the exact
+// pre-40a committee behavior: beta ON (mint/freeze vetoes + security score),
+// alpha OFF ("alpha runs only for candidates whose recipe includes it"),
+// weights 0.45/0.55 (the locked synthesizeCommitteeSignals formula),
+// buy_threshold 0.72 (the locked BUY gate). An empty/absent `plan` therefore
+// changes nothing on the live committee path — boot identity.
+export interface EvaluationPlan {
+  beta: boolean;
+  alpha: boolean;
+  weights: { alpha: number; beta: number };
+  buy_threshold: number;
+  // Frozen at compile time so tape decision rows can be attributed to the
+  // exact recipe that configured the arbiter (pairs with 38a).
+  strategy_id: string;
+  // Carry-through of the recipe's size for the plan-driven BUY path
+  // (conviction-scale parameter semantics — see 38b note in the watcher).
+  size_sol?: number;
+}
+
+export const PLAN_DEFAULTS = {
+  beta: true,
+  alpha: false,
+  weights: { alpha: 0.45, beta: 0.55 },
+  buy_threshold: 0.72,
+} as const;
+
+export function compilePlan(recipe: Recipe, id: string): EvaluationPlan {
+  const p = recipe.plan ?? {};
+  const plan: EvaluationPlan = {
+    beta: p.beta !== undefined ? p.beta : PLAN_DEFAULTS.beta,
+    alpha: p.alpha !== undefined ? p.alpha : PLAN_DEFAULTS.alpha,
+    weights: {
+      alpha:
+        p.weights?.alpha !== undefined ? p.weights.alpha : PLAN_DEFAULTS.weights.alpha,
+      beta:
+        p.weights?.beta !== undefined ? p.weights.beta : PLAN_DEFAULTS.weights.beta,
+    },
+    buy_threshold:
+      p.buy_threshold !== undefined ? p.buy_threshold : PLAN_DEFAULTS.buy_threshold,
+    strategy_id: id,
+  };
+  if (recipe.size_sol !== undefined) plan.size_sol = recipe.size_sol;
+  return plan;
+}
+
 export interface CompiledRecipe {
   id: string;
   name: string;
@@ -35,6 +82,9 @@ export interface CompiledRecipe {
   predicates: GatePredicate[];
   entry_delay_sec?: number;
   size_sol?: number;
+  // 40A: compiled policy (see EvaluationPlan above). Always present on fresh
+  // compiles; hydrateCompiled fills it on pre-40a blobs.
+  plan: EvaluationPlan;
   recipe: Recipe;
 }
 
@@ -102,5 +152,6 @@ export function compileRecipe(recipe: Recipe): CompiledRecipe {
   if (recipe.size_sol !== undefined) {
     result.size_sol = recipe.size_sol;
   }
+  result.plan = compilePlan(recipe, result.id);
   return result;
 }
