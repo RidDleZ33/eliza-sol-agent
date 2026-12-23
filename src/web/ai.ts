@@ -51,6 +51,14 @@ Strategies are versioned recipe JSON objects with the structure:
     "clock_sec": number,
     "pool_drop_pct": number
   },
+  "entry_delay_sec": number (optional),
+  "size_sol": number (optional),
+  "plan": {
+    "beta": boolean (optional),
+    "alpha": boolean (optional),
+    "weights": { "alpha": number 0-1, "beta": number 0-1 } (optional),
+    "buy_threshold": number 0-1 (optional)
+  },
   "meta": { ... }
 }
 
@@ -69,6 +77,19 @@ Available exit keys:
 - trail_pct: trailing stop percentage
 - clock_sec: max holding time in seconds
 - pool_drop_pct: exit if pool liquidity drops by X%
+
+The plan block (40a/40b policy, compiled into the candidate's frozen plan):
+- beta: run the beta ingredient (mint/freeze authority hard vetoes + security
+  score). Default ON. Turning it off removes those vetoes for this recipe.
+- alpha: run the alpha ingredient (narrative score + organicity veto).
+  Default OFF — alpha runs only for recipes that include it.
+- weights: conviction weights, renormalized over the scorers actually present.
+  Engine default 0.45 alpha / 0.55 beta. Conviction =
+  (wA*(alphaScore*alphaConf) + wB*(betaScore*betaConf)) / (wA+wB over present).
+- buy_threshold: conviction bar for BUY. Default 0.72. The DEFER floor is
+  always 2/3 of it (0.48 at default). Below the floor: PRUNE.
+Every field optional; omit what the operator did not choose so engine
+defaults stay authoritative.
 
 Always validate a recipe before suggesting it be enabled.
 Prefer pair-scoped tape numbers.
@@ -144,7 +165,9 @@ async function executeTool(name: string, args: any) {
       }
       try {
         const compiled = compileRecipe(result.data);
-        return { ok: true, errors: [], compiled: true, compiled_info: { sources: compiled.sources, requiredFields: compiled.requiredFields } };
+        // 40b: compiled_info carries the plan the compiler materialized so a
+        // suggested plan block is verifiable (defaults vs authored).
+        return { ok: true, errors: [], compiled: true, compiled_info: { sources: compiled.sources, requiredFields: compiled.requiredFields, plan: compiled.plan } };
       } catch (e: any) {
         return { ok: false, errors: [{ message: e.message }], compiled: false };
       }

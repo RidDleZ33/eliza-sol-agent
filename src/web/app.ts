@@ -613,7 +613,7 @@ function ensureTapeRunning() {
 ensureTapeRunning();
 
 // Swarm status
-app.get("/swarm/status", (c) => {
+const deskStatusHandler = (c: any) => {
   // 38B: auto_start_count answers "what will this desk do on next boot?"
   // — the honest dark-vs-live indicator now that no fallback buy exists.
   let auto_start_count: number | null = null;
@@ -631,26 +631,41 @@ app.get("/swarm/status", (c) => {
   } catch {
     auto_start_count = null; // pre-38b schema or db unavailable — UI hides it
   }
+  // 40b (review finding (c)): the plan-driven entry door finally gets a web
+  // surface. pending_eval (40a's PENDING_EVAL queue, beta-first) existed in
+  // getCompleteTradeState + the tg formatter only; the desk status box was
+  // the honest gap. Cheap readonly count — null on db failure, UI hides it.
+  let pending_eval: number | null = null;
+  try {
+    const row = watchlistService
+      .getDb()
+      .prepare("SELECT COUNT(*) AS n FROM watched_tokens WHERE status = 'PENDING_EVAL'")
+      .get() as any;
+    pending_eval = row ? Number(row.n) : 0;
+  } catch {
+    pending_eval = null;
+  }
   return c.json({
     ok: true,
     process: "running",
     matching: recipesEvaluator.isMatching(),
     recipes_enabled: recipesEvaluator.getEnabledCount(),
     auto_start_count,
+    pending_eval,
     // 39d-1: execution truth is the single source — TradeExecutionService.
     // paperMode() (persisted DRY_RUN_MODE cache; env is the first-run seed
     // only). 39a's OR-ceiling expression is dead; this mirrors the executor
     // by delegating to its OWN mapper, not by re-deriving the expression.
     dry_run: tradeExecutionService.paperMode(),
   });
-});
+};
 
 // 39d-1: the dry-run switch, flipped where it is shown. Backs the header
 // mode pill; /settings and tg use the same cache write underneath, so all
 // three surfaces stay in agreement. Going LIVE is an explicit, UI-confirmed
 // operator action (typing "LIVE") — this route trusts the caller got there
 // honestly and keeps a server-side log line for the audit trail.
-app.post("/swarm/dryrun", async (c) => {
+const deskDryRunHandler = async (c: any) => {
   try {
     const body = await c.req.json().catch(() => null as any);
     // Explicit boolean only: a missing/garbage field must never silently
@@ -671,34 +686,46 @@ app.post("/swarm/dryrun", async (c) => {
   } catch (e: any) {
     return c.json({ ok: false, error: e.message }, 500);
   }
-});
+};
 
-app.post("/swarm/start", (c) => {
+const deskMatchStartHandler = (c: any) => {
   try {
     recipesEvaluator.startMatching();
     return c.json({ ok: true, matching: true });
   } catch (e: any) {
     return c.json({ ok: false, error: e.message }, 500);
   }
-});
+};
 
-app.post("/swarm/stop", (c) => {
+const deskMatchStopHandler = (c: any) => {
   try {
     recipesEvaluator.stopMatching();
     return c.json({ ok: true, matching: false });
   } catch (e: any) {
     return c.json({ ok: false, error: e.message }, 500);
   }
-});
+};
 
-app.post("/swarm/restart", (c) => {
+const deskMatchRestartHandler = (c: any) => {
   try {
     recipesEvaluator.restartMatching();
     return c.json({ ok: true, matching: true });
   } catch (e: any) {
     return c.json({ ok: false, error: e.message }, 500);
   }
-});
+};
+
+// 40B: canonical vocabulary + retired-name aliases (see notes above).
+app.get("/desk/status", deskStatusHandler);
+app.post("/desk/dryrun", deskDryRunHandler);
+app.post("/desk/match/start", deskMatchStartHandler);
+app.post("/desk/match/stop", deskMatchStopHandler);
+app.post("/desk/match/restart", deskMatchRestartHandler);
+app.get("/swarm/status", deskStatusHandler);
+app.post("/swarm/dryrun", deskDryRunHandler);
+app.post("/swarm/start", deskMatchStartHandler);
+app.post("/swarm/stop", deskMatchStopHandler);
+app.post("/swarm/restart", deskMatchRestartHandler);
 
 // AI assistant routes
 app.route("/ai", aiRouter);

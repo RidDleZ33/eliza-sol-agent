@@ -224,7 +224,7 @@
                 <div class="tab active" data-tab="desk">Desk</div>
                 <div class="tab" data-tab="strategies">Strategies</div>
                 <div class="tab" data-tab="backtest">Backtest</div>
-                <div class="tab" data-tab="swarm">Swarm</div>
+                <div class="tab" data-tab="engine">Engine</div>
                 <div class="tab" data-tab="book">Book</div>
                 <div class="tab" data-tab="console">Console</div>
                 <div class="tab" data-tab="setup">Setup</div>
@@ -343,6 +343,38 @@
                             </div>
                         </div>
                         <div class="editor-section">
+                            <h3>Policy (Plan)</h3>
+                            <p style="font-size:0.75em;color:#888;margin:2px 0 6px;">How the arbiter scores this strategy's candidates: which scorers run, their weights, and the BUY bar. Blank = engine default (beta on, alpha off, 0.45/0.55, 0.72).</p>
+                            <div class="field">
+                                <label>Beta scorer (authority vetoes + security score)</label>
+                                <select id="plan-beta" onchange="updateRecipeFromForm()">
+                                    <option value="">default (on)</option>
+                                    <option value="on">on</option>
+                                    <option value="off">off</option>
+                                </select>
+                            </div>
+                            <div class="field">
+                                <label>Alpha scorer (narrative / chatter)</label>
+                                <select id="plan-alpha" onchange="updateRecipeFromForm()">
+                                    <option value="">default (off)</option>
+                                    <option value="on">on</option>
+                                    <option value="off">off</option>
+                                </select>
+                            </div>
+                            <div class="field">
+                                <label>Weight: Alpha</label>
+                                <input type="number" id="plan-w-alpha" step="0.05" min="0" max="1" placeholder="0.45" oninput="updateRecipeFromForm()">
+                            </div>
+                            <div class="field">
+                                <label>Weight: Beta</label>
+                                <input type="number" id="plan-w-beta" step="0.05" min="0" max="1" placeholder="0.55" oninput="updateRecipeFromForm()">
+                            </div>
+                            <div class="field">
+                                <label>BUY threshold (conviction bar; DEFER floor = 2/3 of it)</label>
+                                <input type="number" id="plan-buy-threshold" step="0.01" min="0" max="1" placeholder="0.72" oninput="updateRecipeFromForm()">
+                            </div>
+                        </div>
+                        <div class="editor-section">
                             <h3>Gates</h3>
                             <div class="field">
                                 <label>Property filters</label>
@@ -438,6 +470,18 @@
                     <label>Liq Max (USD)</label>
                     <input type="number" id="bt-liq-max" placeholder="strategy default" style="width: 140px;">
                 </div>
+                <div class="field" style="border-top:1px solid #333;padding-top:8px;margin-top:8px;">
+                    <label>Alpha weight (40b — comma list sweeps)</label>
+                    <input type="text" id="bt-plan-w-alpha" placeholder="e.g. 0.30,0.45,0.60" style="width: 160px;">
+                </div>
+                <div class="field">
+                    <label>Beta weight</label>
+                    <input type="text" id="bt-plan-w-beta" placeholder="e.g. 0.40,0.55" style="width: 160px;">
+                </div>
+                <div class="field">
+                    <label>BUY threshold</label>
+                    <input type="text" id="bt-plan-threshold" placeholder="e.g. 0.55,0.65,0.72" style="width: 160px;">
+                </div>
                 <div class="field">
                     <label>Window</label>
                     <div id="bt-presets">
@@ -467,16 +511,16 @@
             </div>
         </div>
 
-        <!-- Swarm Panel -->
-        <div id="swarm" class="panel">
+        <!-- Engine Panel (40b: retired committee-era vocabulary) -->
+        <div id="engine" class="panel">
             <div class="card">
-                <h2>Swarm Status</h2>
-                <div id="swarm-status" class="loading">Loading...</div>
+                <h2>Engine Status</h2>
+                <div id="engine-status" class="loading">Loading...</div>
                 <div style="margin-top: 12px;">
-                    <button class="success" onclick="swarmStart()">Start</button>
-                    <button class="danger" onclick="swarmStop()">Stop</button>
-                    <button onclick="swarmRestart()">Restart</button>
-                    <span id="swarm-msg"></span>
+                    <button class="success" onclick="deskMatchStart()">Start</button>
+                    <button class="danger" onclick="deskMatchStop()">Stop</button>
+                    <button onclick="deskMatchRestart()">Restart</button>
+                    <span id="engine-msg"></span>
                 </div>
             </div>
         </div>
@@ -843,7 +887,7 @@
 
         let btChart = null;
         let consoleInterval = null;
-        let swarmInterval = null;
+        let deskInterval = null;
         let strategiesInterval = null;
         let currentRecipe = null;
         let currentStrategyId = null;
@@ -858,7 +902,7 @@
         }
 
         // ---- 39d-1: header run-mode pill ----
-        // State mirrors /swarm/status dry_run (which mirrors the executor's
+        // State mirrors /desk/status dry_run (which mirrors the executor's
         // paperMode()). Desk payload (engine values for the LIVE confirm) is
         // refreshed each time the confirm opens, so size/network/wallet are
         // never stale strings.
@@ -875,7 +919,7 @@
 
         async function refreshModePill() {
             try {
-                const res = await deskFetch('/swarm/status');
+                const res = await deskFetch('/desk/status');
                 const data = await res.json();
                 if (data.ok) {
                     modePillPaper = !!data.dry_run;
@@ -928,7 +972,7 @@
 
         async function setDryRun(paper) {
             try {
-                const res = await deskFetch('/swarm/dryrun', {
+                const res = await deskFetch('/desk/dryrun', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ paper: paper })
@@ -1174,6 +1218,22 @@
             }).join('');
         }
 
+        // 40B: fill the plan fields from the current recipe (blank for any
+        // unset key, so defaults stay visible as placeholders, not fake values).
+        function renderPlanEditor() {
+            const p = currentRecipe ? (currentRecipe.plan || {}) : {};
+            const betaSel = document.getElementById('plan-beta');
+            const alphaSel = document.getElementById('plan-alpha');
+            betaSel.value = p.beta === undefined ? '' : (p.beta ? 'on' : 'off');
+            alphaSel.value = p.alpha === undefined ? '' : (p.alpha ? 'on' : 'off');
+            document.getElementById('plan-w-alpha').value =
+                (p.weights && p.weights.alpha !== undefined) ? p.weights.alpha : '';
+            document.getElementById('plan-w-beta').value =
+                (p.weights && p.weights.beta !== undefined) ? p.weights.beta : '';
+            document.getElementById('plan-buy-threshold').value =
+                p.buy_threshold !== undefined ? p.buy_threshold : '';
+        }
+
         function renderGatesEditor() {
             const container = document.getElementById('gates-editor');
             const gates = currentRecipe ? currentRecipe.gates : [];
@@ -1341,6 +1401,30 @@
             });
             currentRecipe.sources = checkedSources;
 
+            // 40B: the plan block — blank fields emit NOTHING (engine
+            // defaults stay authoritative); any set field writes plan.*
+            // exactly as zod schema.ts declares them.
+            const plan = {};
+            const betaSel = document.getElementById('plan-beta');
+            const alphaSel = document.getElementById('plan-alpha');
+            if (betaSel.value === 'on') plan.beta = true;
+            if (betaSel.value === 'off') plan.beta = false;
+            if (alphaSel.value === 'on') plan.alpha = true;
+            if (alphaSel.value === 'off') plan.alpha = false;
+            const weights = {};
+            const waVal = document.getElementById('plan-w-alpha').value;
+            const wbVal = document.getElementById('plan-w-beta').value;
+            if (waVal !== '') weights.alpha = parseFloat(waVal);
+            if (wbVal !== '') weights.beta = parseFloat(wbVal);
+            if (Object.keys(weights).length > 0) plan.weights = weights;
+            const btVal = document.getElementById('plan-buy-threshold').value;
+            if (btVal !== '') plan.buy_threshold = parseFloat(btVal);
+            if (Object.keys(plan).length > 0) {
+                currentRecipe.plan = plan;
+            } else {
+                delete currentRecipe.plan;
+            }
+
             updateJsonPreview();
         }
 
@@ -1401,6 +1485,7 @@
             renderSourcesEditor();
             renderGatesEditor();
             renderExitsEditor();
+            renderPlanEditor();
             document.getElementById('strategy-name').value = currentRecipe.name || '';
             updateJsonPreview();
             updateHistoryPanel();
@@ -1448,6 +1533,7 @@
             renderSourcesEditor();
             renderGatesEditor();
             renderExitsEditor();
+            renderPlanEditor();
             document.getElementById('strategy-name').value = currentRecipe.name || '';
             updateJsonPreview();
             updateHistoryPanel();
@@ -1476,6 +1562,7 @@
                 renderSourcesEditor();
                 renderGatesEditor();
                 renderExitsEditor();
+                renderPlanEditor();
                 document.getElementById('strategy-name').value = parsed.name || '';
                 updateJsonPreview();
                 document.getElementById('recipe-msg').innerHTML = '<span class="success-msg">Applied JSON to form</span>';
@@ -1589,6 +1676,7 @@
                     renderSourcesEditor();
                     renderGatesEditor();
                     renderExitsEditor();
+                    renderPlanEditor();
                     document.getElementById('strategy-name').value = data.strategy.recipe.name || '';
                     updateJsonPreview();
                     highlightSelectedStrategy(id);
@@ -1601,13 +1689,13 @@
         document.addEventListener('visibilitychange', () => {
             if (document.visibilityState === 'visible') {
                 loadStrategies();
-                loadSwarmStatus();
+                loadDeskStatus();
                 loadConsole();
             }
         });
         window.addEventListener('focus', () => {
             loadStrategies();
-            loadSwarmStatus();
+            loadDeskStatus();
             loadConsole();
         });
 
@@ -1738,7 +1826,7 @@
                 });
                 const data = await res.json();
                 loadStrategies();
-                if (data.ok) loadSwarmStatus();
+                if (data.ok) loadDeskStatus();
             } catch (e) { /* list refresh keeps the truth */ }
         }
 
@@ -1766,9 +1854,14 @@
             const stallVals = parseField('exits_stall_sec', document.getElementById('bt-stall'), false);
             const liqMinVals = parseField('filter_liq_min_usd', document.getElementById('bt-liq-min'), true);
             const liqMaxVals = parseField('filter_liq_max_usd', document.getElementById('bt-liq-max'), true);
+            // 40B plan sweep fields (floats; text inputs so comma lists parse).
+            const wAlphaVals = parseField('plan_w_alpha', document.getElementById('bt-plan-w-alpha'), true);
+            const wBetaVals = parseField('plan_w_beta', document.getElementById('bt-plan-w-beta'), true);
+            const buyThreshVals = parseField('plan_buy_threshold', document.getElementById('bt-plan-threshold'), true);
 
             // Check if any field is a sweep (comma list)
-            const isSweep = delayVals.length > 1 || clockVals.length > 1 || stallVals.length > 1 || liqMinVals.length > 1 || liqMaxVals.length > 1;
+            const isSweep = delayVals.length > 1 || clockVals.length > 1 || stallVals.length > 1 || liqMinVals.length > 1 || liqMaxVals.length > 1
+                || wAlphaVals.length > 1 || wBetaVals.length > 1 || buyThreshVals.length > 1;
 
             if (!isSweep) {
                 // Single run: return one overrides object
@@ -1778,6 +1871,9 @@
                 if (stallVals.length === 1) overrides.exits_stall_sec = stallVals[0];
                 if (liqMinVals.length === 1) overrides.filter_liq_min_usd = liqMinVals[0];
                 if (liqMaxVals.length === 1) overrides.filter_liq_max_usd = liqMaxVals[0];
+                if (wAlphaVals.length === 1) overrides.plan_w_alpha = wAlphaVals[0];
+                if (wBetaVals.length === 1) overrides.plan_w_beta = wBetaVals[0];
+                if (buyThreshVals.length === 1) overrides.plan_buy_threshold = buyThreshVals[0];
                 return overrides;
             }
 
@@ -1797,6 +1893,15 @@
             }
             if (liqMaxVals.length > 0) {
                 combos = crossProduct(combos, 'filter_liq_max_usd', liqMaxVals);
+            }
+            if (wAlphaVals.length > 0) {
+                combos = crossProduct(combos, 'plan_w_alpha', wAlphaVals);
+            }
+            if (wBetaVals.length > 0) {
+                combos = crossProduct(combos, 'plan_w_beta', wBetaVals);
+            }
+            if (buyThreshVals.length > 0) {
+                combos = crossProduct(combos, 'plan_buy_threshold', buyThreshVals);
             }
             return combos;
         }
@@ -1820,6 +1925,9 @@
             if (ov.exits_stall_sec !== undefined) parts.push('stall=' + ov.exits_stall_sec);
             if (ov.filter_liq_min_usd !== undefined) parts.push('liqMin=$' + ov.filter_liq_min_usd);
             if (ov.filter_liq_max_usd !== undefined) parts.push('liqMax=$' + ov.filter_liq_max_usd);
+            if (ov.plan_w_alpha !== undefined) parts.push('wA=' + ov.plan_w_alpha);
+            if (ov.plan_w_beta !== undefined) parts.push('wB=' + ov.plan_w_beta);
+            if (ov.plan_buy_threshold !== undefined) parts.push('buy>=' + ov.plan_buy_threshold);
             return parts.length > 0 ? parts.join(' ') : 'default';
         }
 
@@ -2060,11 +2168,11 @@
             });
         }
 
-        async function loadSwarmStatus() {
+        async function loadDeskStatus() {
             try {
-                const res = await deskFetch('/swarm/status');
+                const res = await deskFetch('/desk/status');
                 const data = await res.json();
-                const status = document.getElementById('swarm-status');
+                const status = document.getElementById('engine-status');
                 if (data.ok) {
                     status.innerHTML =
                         '<div class="grid grid-3">' +
@@ -2077,44 +2185,47 @@
                         '<p style="margin-top:8px;font-size:0.8em;color:#888;">' + data.recipes_enabled + ' enabled strategies. Recipe matching off — mig_edge buys nothing (38b: no strategy, no buy; the hardcoded fallback is deleted).</p>') +
                         (data.auto_start_count === null ? '' :
                         '<p style="margin-top:4px;font-size:0.8em;color:' + (data.auto_start_count > 0 ? '#3dd68c' : '#ff9800') + ';">' +
-                        data.auto_start_count + ' strategies auto-start on next boot' + (data.auto_start_count === 0 ? ' — the desk would boot DARK for mig_edge.' : '.') + '</p>');
+                        data.auto_start_count + ' strategies auto-start on next boot' + (data.auto_start_count === 0 ? ' — the desk would boot DARK for mig_edge.' : '.') + '</p>') +
+                        (data.pending_eval === null || data.pending_eval === undefined ? '' :
+                        '<p style="margin-top:4px;font-size:0.8em;color:#888;">' +
+                        data.pending_eval + ' candidates in the entry queue (PENDING_EVAL — 40a plan-driven door).</p>');
                 }
             } catch (e) {
-                document.getElementById('swarm-status').innerHTML = '<p class="error">Error: ' + e.message + '</p>';
+                document.getElementById('engine-status').innerHTML = '<p class="error">Error: ' + e.message + '</p>';
             }
         }
 
-        async function swarmStart() {
-            const msg = document.getElementById('swarm-msg');
+        async function deskMatchStart() {
+            const msg = document.getElementById('engine-msg');
             try {
-                const res = await deskFetch('/swarm/start', { method: 'POST' });
+                const res = await deskFetch('/desk/match/start', { method: 'POST' });
                 const data = await res.json();
                 msg.innerHTML = data.ok ? '<span class="success-msg">Started</span>' : '<span class="error">' + data.error + '</span>';
-                loadSwarmStatus();
+                loadDeskStatus();
             } catch (e) {
                 msg.innerHTML = '<span class="error">' + e.message + '</span>';
             }
         }
 
-        async function swarmStop() {
-            const msg = document.getElementById('swarm-msg');
+        async function deskMatchStop() {
+            const msg = document.getElementById('engine-msg');
             try {
-                const res = await deskFetch('/swarm/stop', { method: 'POST' });
+                const res = await deskFetch('/desk/match/stop', { method: 'POST' });
                 const data = await res.json();
                 msg.innerHTML = data.ok ? '<span class="success-msg">Stopped</span>' : '<span class="error">' + data.error + '</span>';
-                loadSwarmStatus();
+                loadDeskStatus();
             } catch (e) {
                 msg.innerHTML = '<span class="error">' + e.message + '</span>';
             }
         }
 
-        async function swarmRestart() {
-            const msg = document.getElementById('swarm-msg');
+        async function deskMatchRestart() {
+            const msg = document.getElementById('engine-msg');
             try {
-                const res = await deskFetch('/swarm/restart', { method: 'POST' });
+                const res = await deskFetch('/desk/match/restart', { method: 'POST' });
                 const data = await res.json();
                 msg.innerHTML = data.ok ? '<span class="success-msg">Restarted</span>' : '<span class="error">' + data.error + '</span>';
-                loadSwarmStatus();
+                loadDeskStatus();
             } catch (e) {
                 msg.innerHTML = '<span class="error">' + e.message + '</span>';
             }
@@ -2178,6 +2289,7 @@
                 renderSourcesEditor();
                 renderGatesEditor();
                 renderExitsEditor();
+                renderPlanEditor();
                 document.getElementById('strategy-name').value = lastAiRecipe.name || '';
                 updateJsonPreview();
                 document.getElementById('ai-apply-btn').style.display = 'none';
@@ -3193,13 +3305,13 @@
 
         loadIngredients();
         loadStrategies();
-        loadSwarmStatus();
+        loadDeskStatus();
         loadConsole();
         refreshDesk();
         loadTapeStatus();
 
         strategiesInterval = setInterval(loadStrategies, 10000);
-        swarmInterval = setInterval(loadSwarmStatus, 5000);
+        deskInterval = setInterval(loadDeskStatus, 5000);
         refreshModePill();
         setInterval(refreshModePill, 5000);
         consoleInterval = setInterval(loadConsole, 2000);

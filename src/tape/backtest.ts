@@ -9,6 +9,17 @@ import {
   evalGatePredicates,
   LEGACY_HANDLED,
 } from "../recipes/predicates.ts";
+// 40B (locked "no second scorer forked"): the replay arbiter IMPORTS the
+// desk's own conviction formula — same module gamma runs on (extracted to
+// src/gamma/policy.ts at 40b). PA_THRESHOLDS replaces the five env getters
+// so the tape process never pulls the desk config stack (dotenv snapshot);
+// its identity with the declared env defaults is pinned in
+// tests/plan-sweep-40b.test.ts.
+import {
+  synthesizeCommitteeSignals,
+  PA_THRESHOLDS,
+} from "../gamma/policy.ts";
+import { join } from "path";
 
 
 import { existsSync, readdirSync, writeSync } from "fs";
@@ -149,6 +160,124 @@ function progress(line: string) {
   writeSync(1, line + "\n");
 }
 
+// 40B: component facts replay needs per mint — the SAME columns gamma reads
+// from a live candidate row (score×confidence pairs + authority bits + the
+// frozen PA snapshot). Reader is readonly (operator-db discipline); the path
+// follows the 40a WATCHLIST_DB_PATH seam so fixtures bind temp dbs.
+// gamma_last_pa_json is the exact PAMetrics subset saveGammaSnapshot wrote
+// (vwapRatio / buySellRatio5m / distanceFromPeakPct / emaTrend /
+// isOverextended / source / interval / features) — parity with live input.
+export interface ReplayFacts {
+  beta_mint_disabled: number | null;
+  beta_freeze_disabled: number | null;
+  beta_security_score: number | null;
+  beta_confidence: number | null;
+  alpha_narrative_score: number | null;
+  alpha_confidence: number | null;
+  alpha_organicity_score: number | null;
+  eval_count: number;
+  pa: any | null;
+}
+
+export function loadReplayFacts(mints: string[]): Map<string, ReplayFacts> {
+  const out = new Map<string, ReplayFacts>();
+  if (mints.length === 0) return out;
+  const dbPath =
+    process.env.WATCHLIST_DB_PATH || join(process.cwd(), ".eliza", "watchlist.db");
+  if (!existsSync(dbPath)) return out;
+  let db: Database;
+  try {
+    db = new Database(dbPath, { readonly: true, fileMustExist: true });
+  } catch {
+    return out;
+  }
+  try {
+    const CHUNK = 400;
+    for (let i = 0; i < mints.length; i += CHUNK) {
+      const slice = mints.slice(i, i + CHUNK);
+      const marks = slice.map(() => "?").join(",");
+      const rows = db
+        .prepare(
+          `SELECT mint_address, beta_mint_disabled, beta_freeze_disabled,
+                  beta_security_score, beta_confidence,
+                  alpha_narrative_score, alpha_confidence, alpha_organicity_score,
+                  eval_count, gamma_last_pa_json
+           FROM watched_tokens WHERE mint_address IN (${marks})`
+        )
+        .all(...slice) as any[];
+      for (const r of rows) {
+        let pa: any = null;
+        if (r.gamma_last_pa_json) {
+          try {
+            pa = JSON.parse(r.gamma_last_pa_json);
+          } catch {
+            pa = null;
+          }
+        }
+        out.set(r.mint_address, {
+          beta_mint_disabled: r.beta_mint_disabled,
+          beta_freeze_disabled: r.beta_freeze_disabled,
+          beta_security_score: r.beta_security_score,
+          beta_confidence: r.beta_confidence,
+          alpha_narrative_score: r.alpha_narrative_score,
+          alpha_confidence: r.alpha_confidence,
+          alpha_organicity_score: r.alpha_organicity_score,
+          eval_count: r.eval_count ?? 0,
+          pa,
+        });
+      }
+    }
+  } catch {
+    // unreadable watchlist store -> empty map (every mint counts no_facts)
+  }
+  db.close();
+  return out;
+}
+
+// 40B sweep plan overrides: FLAT keys so the existing 25R/25S Cartesian
+// machinery (worker array-of-overrides + UI crossProduct) sweeps them like
+// every other param. Unknown keys untouched — a point that sets no plan key
+// replays the recipe's compiled plan unchanged (boot identity).
+export const PLAN_OVERRIDE_KEYS = [
+  "plan_alpha",
+  "plan_beta",
+  "plan_w_alpha",
+  "plan_w_beta",
+  "plan_buy_threshold",
+] as const;
+
+// Pure + exported for fixtures: returns the plan this override point runs.
+export function planWithOverrides(
+  plan: CompiledRecipe["plan"],
+  overrides?: any
+): CompiledRecipe["plan"] {
+  if (!overrides) return plan;
+  // A plan-less recipe (ai.ts probe shape) has NO authored policy to
+  // override — return it unchanged so the arbiter stays skipped rather than
+  // materializing a junk {} (which would flip `arbitrate` on).
+  if (plan == null) return plan;
+  const p = { ...plan, weights: { ...plan.weights } };
+  // Boolean-ish: JSON sweeps may carry 1/0 (the UI parseField path) or real
+  // booleans (API callers). Anything else (garbage) leaves the field alone.
+  const asBool = (v: any): boolean | undefined =>
+    v === true || v === 1 || v === "1" || v === "true"
+      ? true
+      : v === false || v === 0 || v === "0" || v === "false"
+        ? false
+        : undefined;
+  const a = asBool(overrides.plan_alpha);
+  if (a !== undefined) p.alpha = a;
+  const b = asBool(overrides.plan_beta);
+  if (b !== undefined) p.beta = b;
+  if (typeof overrides.plan_w_alpha === "number" && Number.isFinite(overrides.plan_w_alpha))
+    p.weights.alpha = overrides.plan_w_alpha;
+  if (typeof overrides.plan_w_beta === "number" && Number.isFinite(overrides.plan_w_beta))
+    p.weights.beta = overrides.plan_w_beta;
+  if (typeof overrides.plan_buy_threshold === "number" && Number.isFinite(overrides.plan_buy_threshold))
+    p.buy_threshold = overrides.plan_buy_threshold;
+  return p;
+}
+
 function scoreRecipeExit(recipe: CompiledRecipe, entryPrice: number, ticks: any[]): number {
   const { exits } = recipe;
   let peak = entryPrice;
@@ -236,6 +365,9 @@ export async function runBacktest(recipe: CompiledRecipe, windowHours?: number, 
     if (overrides.exits_stall_sec !== undefined) runRecipe.exits.stall_sec = overrides.exits_stall_sec;
     if (overrides.filter_liq_min_usd !== undefined) runRecipe.filter.liq_min_usd = overrides.filter_liq_min_usd;
     if (overrides.filter_liq_max_usd !== undefined) runRecipe.filter.liq_max_usd = overrides.filter_liq_max_usd;
+    // 40B: EvaluationPlan sweep point — the whole point of the phase: the
+    // replay arbiter consumes plan weights/threshold/toggles per run.
+    runRecipe.plan = planWithOverrides(runRecipe.plan, overrides);
   }
 
   const cutoffMs = Date.now() - (windowHours ?? 6) * 60 * 60 * 1000;
@@ -246,7 +378,7 @@ export async function runBacktest(recipe: CompiledRecipe, windowHours?: number, 
   }
   if (clocks.size === 0) {
     // 38A: attribution survives empty runs — every shape carries the strategy.
-    return { strategy_id: runRecipe.id, n: 0, median: 0, green: 0, rugs: 0, rugRate: 0 };
+    return { strategy_id: runRecipe.id, n: 0, median: 0, green: 0, rugs: 0, rugRate: 0, arbiter: { buy: 0, defer: 0, prune: 0, no_facts: 0 } };
   }
 
   const returns: number[] = [];
@@ -256,6 +388,23 @@ export async function runBacktest(recipe: CompiledRecipe, windowHours?: number, 
   let noPair = 0;
   let failGate = 0;
   let noTicks = 0;
+  // 40B arbiter counters: replay mirrors live entry — gates THEN the plan
+  // arbiter (gamma's own verdicts). DEFER/PRUNE never enter a position
+  // live, so replay must never score them; no_facts = the desk never
+  // evaluated this mint, so there are no conviction inputs to replay.
+  let arbBuy = 0;
+  let arbDefer = 0;
+  let arbPrune = 0;
+  let arbNoFacts = 0;
+  // 40B: facts for the replay arbiter, loaded once per run (readonly read,
+  // 400-mint chunks). Missing store -> all no_facts (documented, not fatal).
+  // 40B: the arbiter runs ONLY when the recipe carries a compiled plan
+  // (compileRecipe/hydrateCompiled always set one; the type guarantees it).
+  // A plan-less input — the ai.ts sample_tape probe shape — keeps pre-40b
+  // legacy scoring: there is no authored policy to replay, and requiring
+  // desk facts for an ad-hoc probe would silently zero every run.
+  const arbitrate = runRecipe.plan != null;
+  const factsMap = arbitrate ? loadReplayFacts([...clocks.keys()]) : new Map<string, ReplayFacts>();
   const totalMints = clocks.size;
   const gateSkips = new Map<string, number>();
 
@@ -353,6 +502,44 @@ export async function runBacktest(recipe: CompiledRecipe, windowHours?: number, 
       continue;
     }
 
+    // 40B replay arbiter — the SAME function the live gamma tick runs
+    // (import, not re-implementation; locked "no second scorer forked").
+    // Order mirrors live: candidate facts + frozen PA snapshot + this run's
+    // plan -> verdict. Only BUY trades; DEFER/PRUNE/no-facts never score.
+    const facts = arbitrate ? factsMap.get(mint) : undefined;
+    if (facts === undefined) {
+      arbNoFacts++;
+      if (verbose) progress(`[backtest] ${mint} arbiter=no_facts`);
+      continue;
+    }
+    const synth = facts
+      ? synthesizeCommitteeSignals(
+      {
+        beta_mint_disabled: facts.beta_mint_disabled,
+        beta_freeze_disabled: facts.beta_freeze_disabled,
+        beta_security_score: facts.beta_security_score,
+        beta_confidence: facts.beta_confidence,
+        alpha_narrative_score: facts.alpha_narrative_score,
+        alpha_confidence: facts.alpha_confidence,
+        alpha_organicity_score: facts.alpha_organicity_score,
+        eval_count: facts.eval_count,
+      },
+      facts.pa,
+      runRecipe.plan,
+      PA_THRESHOLDS
+    )
+      : { decision: "BUY", convictionScore: 0, reasons: ["legacy: no plan — arbiter skipped"] };
+    if (synth.decision === "DEFER") {
+      arbDefer++;
+      if (verbose) progress(`[backtest] ${mint} arbiter=defer`);
+      continue;
+    }
+    if (synth.decision !== "BUY") {
+      arbPrune++;
+      if (verbose) progress(`[backtest] ${mint} arbiter=prune ${synth.reasons[0] ?? ""}`);
+      continue;
+    }
+    arbBuy++;
     scored++;
     const ret = scoreRecipeExit(runRecipe, entry.price_usd, ticks);
     if (verbose) {
@@ -370,13 +557,14 @@ export async function runBacktest(recipe: CompiledRecipe, windowHours?: number, 
   }
 
   if (verbose) {
-    progress(`[backtest] done scored=${returns.length} of ${totalMints} noPair=${noPair} failGate=${failGate} noTicks=${noTicks}`);
+    progress(`[backtest] done scored=${returns.length} of ${totalMints} noPair=${noPair} failGate=${failGate} noTicks=${noTicks} arbiter buy=${arbBuy} defer=${arbDefer} prune=${arbPrune} no_facts=${arbNoFacts}`);
+    progress(`[backtest] plan ${runRecipe.plan ? `beta=${runRecipe.plan.beta} alpha=${runRecipe.plan.alpha} weights=${runRecipe.plan.weights.alpha}/${runRecipe.plan.weights.beta} buy_threshold=${runRecipe.plan.buy_threshold}` : "absent (arbiter skipped)"}`);
     for (const [f, n] of gateSkips.entries()) {
       progress(`[backtest] gate_unavailable ${f} skipped=${n}`);
     }
   }
   if (returns.length === 0) {
-    return { strategy_id: runRecipe.id, n: 0, median: 0, green: 0, rugs: 0, rugRate: 0 };
+    return { strategy_id: runRecipe.id, n: 0, median: 0, green: 0, rugs: 0, rugRate: 0, arbiter: { buy: arbBuy, defer: arbDefer, prune: arbPrune, no_facts: arbNoFacts } };
   }
 
   const med = median(returns);
@@ -393,5 +581,8 @@ export async function runBacktest(recipe: CompiledRecipe, windowHours?: number, 
     green,
     rugs,
     rugRate,
+    // 40B additive: the arbiter verdict split that produced these returns —
+    // the replay audit trail for a plan point (buy/defer/prune/no_facts).
+    arbiter: { buy: arbBuy, defer: arbDefer, prune: arbPrune, no_facts: arbNoFacts },
   };
 }

@@ -8,7 +8,44 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
 `RECORDER_SCHEMA.MD`.
 
 ## Last verified green
-- **40a close (2026-12-23), last-green CODE sha = this commit** (code +
+- **40b close (2026-12-23), last-green CODE sha = this commit** (code +
+  STATUS.md ride together; open check next session: `git log -1 -- src` ==
+  the sha this entry is pushed with).
+  `bun test` **380 pass / 0 fail** (**1,353** expects, **40** files, ~3.7s),
+  re-measured on the FINAL tree after the last src edit. Baseline (40a)
+  355/0 (1,227, 39); delta = **+25 tests / +126 expects / +1 file** ==
+  `tests/plan-sweep-40b.test.ts` standalone (25 pass / 126 expects) EXACTLY;
+  no pre-existing test files edited this phase (0 contracts touched).
+  `bun run build` **1,734,431 B = 1.73 MB — NEW BASELINE** (was 1,724,418;
+  +10,013 B = policy module extraction + PA_THRESHOLDS bundle + replay
+  arbiter/facts loader + planWithOverrides + status pending_eval + ai.ts
+  plan prompt + route handler naming; bundler strips comments).
+  **Anti-vacuity (FINAL files; throwaway worktree `/tmp/av40b` at the 40a
+  CODE sha `cc46b46`, node_modules + data/tape symlinked, own `.env` with
+  WATCHLIST_DB_PATH pinned to the operator store READONLY):** fixture
+  import-RED (0 pass / 1 error — `src/gamma/policy.ts` absent); behavioral
+  probe **0 pass / 2 fail** at pre-fix (arbiter undefined; at 40a the
+  threshold changed NOTHING — both sweep points traded identical 131) vs
+  **2 pass / 0 fail** (11 expects, 131s) on the phase tree (threshold 0.99
+  -> buy 0 / n 0; 0.2 -> buy > 0 / n == arbiter.buy on 3,653 clocks). Probe
+  stayed in /tmp, never committed; worktree pruned at close. **Deploy-proof
+  (final tree):** newest .ts = `src/web/app.ts` **2026-12-23 16:55:15.358**
+  (pending_eval status addition) <= live boot_at_ms **1798044915493 =
+  16:55:15.493** (bun --watch re-exec carried it; full-timestamp rule via
+  find -printf); the final index.html-only edit **16:55:47.922** postdates
+  that boot but html is NOT part of the boot-time module graph — served
+  fresh from disk (served-UI grep pending_eval x2 at 16:56:50). Live desk PID **48228**
+  == pidfile, `bun --watch` posture (PID changed from 7 today — see
+  Deviation in the 40b close record; restored posture verified: health +
+  /desk/status + served UI all green). **Functional proof (live, PAPER):**
+  UI-authored-plan round-trip — POST /strategies with plan {weights 0.6/
+  0.4, buy_threshold 0.3} -> GET /strategies/<id> returns the EXACT authored
+  plan object; live worker sweep discriminates through the shipped formula
+  (0.72 -> buy 0; 0.2 -> buy 16 n 16; beta:false -> prune +16 renormalized);
+  plane 4 rows before commit; HALT 0; PROBE% journal rows 1 == the
+  documented 2026-12-21 desk row; recipes 7 rows (proof row deleted); 0
+  secrets; 0 CRLF.
+- **40a close (2026-12-23), last-green CODE sha `cc46b46`** (code +
   STATUS.md ride together; open check next session: `git log -1 -- src` ==
   the sha this entry is pushed with).
   `bun test` **355 pass / 0 fail** (**1,227** expects, **39** files, ~4.2s),
@@ -4959,3 +4996,163 @@ consumes the authored weights, not defaults) is 40b's functional proof — a
 live sweep run is optional; plane restored to 4 rows before commit; secrets
 never in diffs. **Close:** STATUS.md in the same commit, plane re-measured,
 worktrees pruned, secrets grepped, commit `phase-40b: ...`, push, stop.
+## 40b opening record (census, 2026-12-23; measurements BEFORE patching)
+
+Baselines re-measured at open, ALL TRUE: bun test 355/0 (1,227 expects, 39
+files); build 1,724,418 B byte-exact; plane 4 rows; journal HALT rows 0
+(10,757 rows — +14 live-desk drift since the review count, honest); recipes
+.db 7 rows (none committee_v1, compiled blobs carry a plan key); desk PID 7
+== pidfile, tape PID 52; DRY_RUN paper. Census corrections vs the prompt:
+(a) CONFIRMED zero conviction machinery in backtest.ts/backtest-worker.ts
+(grep 0 hits — the replay scorer was greenfield); (b) distribution anchors
+re-measured: beta n=16,406 avg 0.2801, 810 rows >= 0.72 (stable), alpha_narr
+ative_score avg 0.3578 (full population now — the review's 0.1294 measured a
+different slice), gamma_last_conviction n=499 avg 0.4326 [0.203, 0.928], 91
+rows >= 0.72 -> sweep range 0.30-0.90 brackets the ACTUAL synthesis spread;
+strategy_id: tape decisions HAS the column on 15/16 files (12-09+, only
+12-08 lacks it — the prompt's 14/15 was stale), migrations/market_ticks have
+NO strategy_id anywhere (attribution comes from decisions only — PRAGMA-free
+replay never touches those columns, no ALTER); replay corpus join (last 7
+tapes): 3,774 clocks, 691 in-watchlist, 691 beta-scored -> the 82% with no
+desk facts is the documented no_facts class, not a failure; gamma module:
+only ONE src importer (index.ts evaluateGammaConsensus) — extraction blast
+radius = tests + tape writers, all covered by re-export shim; /swarm/* auth:
+NOT auth-exempt (only /ui/*, bare /ui, POST /setup/connection are) — the
+rename had to preserve the gate; 4 pinned test files (16 occurrences) speak
+/swarm/*; the UI's main panel ALREADY owns id/tab "desk" (Live Desk) — the
+retired Swarm tab became **engine**, not desk (collision measured at patch
+time).
+
+## 40b close record (2026-12-23) — measured, this commit
+
+**Shipped (all three prompt clauses + review finding (c)):** (1) ONE formula
+home — `src/gamma/policy.ts` (293 lines) holds synthesizeCommitteeSignals +
+resolvePlan + COMMITTEE_* + DEFER_FLOOR_RATIO + the NEW `PA_THRESHOLDS`
+bundle (the 40a env-getter deps become an injected threshold bundle: replay
+passes the declared env.ts defaults, the evaluator passes live getters;
+fixture pins bundle == declared defaults byte-for-byte from env.ts source);
+GammaConsensusEvaluator excised and RE-EXPORTS (same function object —
+fixture pins `===`), so every pre-40b import site resolves unchanged. Replay
+IMPORTS the home (no second fork — census-fence fixture greps definition
+counts + the `alphaScore * alphaConf` tell-tale). backtest.ts: plan-
+conditional arbiter (`arbitrate = runRecipe.plan != null`; the plan-less
+ai.ts probe keeps pre-40b legacy scoring), `loadReplayFacts` (readonly,
+WATCHLIST_DB_PATH seam, 400-mint chunks, gamma_last_pa_json snapshot parse),
+`planWithOverrides` (pure; flat plan_* keys; 1/0 or bool; garbage leaves
+fields alone; plan-less input passes through — never materializes {} which
+would flip arbitrate on), ONLY BUY trades, arbiter counters ride the result
+as `arbiter {buy,defer,prune,no_facts}` + progress line. Sweep wiring:
+PLAN_OVERRIDE_KEYS (5) through the existing 25R/25S Cartesian machinery,
+worker array-loop unchanged. (2) UI plan editor: Policy (Plan) section (beta
+select, alpha select, w-alpha, w-beta, buy_threshold; blank emits NOTHING,
+`delete currentRecipe.plan`), renderPlanEditor at all 5 editor-load sites,
+backtest panel sweep inputs (bt-plan-w-alpha/beta/threshold, comma lists),
+`renderPlanEditor` + plan build in `updateRecipeFromForm`; ai.ts system
+prompt learned the plan block (fields + renormalized-conviction semantics +
+the 2/3 floor) and validate_recipe returns `plan: compiled.plan`; size rode
+40a (the schema has no size_sol — prompt clause predates the 40a cut, see
+Deviation 40b (b)). (3) /swarm/* retired: five handlers named (one
+definition each), canonical /desk/status + /desk/dryrun + /desk/match/{start
+,stop,restart}, /swarm/* stays as compat aliases registered with THE SAME
+handler objects (fixture pins both names + single definitions); UI speaks
+engine/desk vocabulary (0 occurrences of the retired word, the word ban is
+absolute — even the explanatory comment avoids it); index.ts banners now
+say "Trading desk" (the 39a-riding vocabulary thread is CLOSED). Review
+finding (c): `pending_eval` on the status body (readonly count of the 40a
+entry door, null-on-failure) + the engine status line — the honest
+observability gap closed; fixture pins body == store count.
+
+**Proofs:** bun test 380/0 (1,353 expects, 40 files; delta +25 tests/+126
+expects/+1 file == tests/plan-sweep-40b.test.ts standalone 25/126); build
+1,734,431 B (new baseline; 40a's 1,724,418 + policy extraction + arbiter).
+Anti-vacuity at the 40a code sha `cc46b46` (/tmp/av40b worktree, node_modules
++ tape symlinked, own .env, WATCHLIST_DB_PATH -> main store readonly):
+fixture import-RED (0 pass / 1 error — module absent); behavioral probe
+0/2 RED there (arbiter undefined; P2+P3 fail — at 40a threshold changed
+NOTHING, both runs traded 131). Phase tree: fixture 25/0 (126) + probe 2/0
+(11 expects, 131s) — P2+P3: threshold 0.99 -> buy 0 / n 0, threshold 0.2 ->
+buy > 0 / n == arbiter.buy on identical 3,653-clock tape. Probe THROWAWAY
+(lives /tmp, never committed; deleted from tests/ after each run). Live
+worker sweep (paper, optional clause): 0.72 -> buy 0 defer 44 prune 42;
+0.2 -> buy 16 n 16; beta:false -> buy 0 prune 58 (renormalization visible
+in arbiter counts live); UI round-trip: POST /strategies with authored plan
+(weights 0.6/0.4, threshold 0.3) -> GET returns the EXACT plan object (row
+deleted after; 7 rows restored). Deploy-proof: newest .ts app.ts 16:55:15.358
+<= live boot_at_ms 1798044915493 = 16:55:15.493 (bun --watch re-exec
+carried the pending_eval edit; measured via /setup/summary); final
+index.html edit 16:55:47.922 is served fresh from disk (html is not in the
+boot module graph — served-UI grep pending_eval x2); the earlier
+15:31/16:29/16:31 boot markers cover the bulk edits; full-timestamp rule
+measured via find -printf.
+Plane 4 rows before commit; HALT 0; PROBE% journal rows 1 == the documented
+pre-40b desk row (id 18525, 2026-12-21, untouched); recipes 7 rows; 0
+secrets; 0 CRLF; worktree pruned. Live desk: PID 48228 (bun --watch
+src/index.ts, pidfile) — DEVIATION: PID identity changed from 7 today (the
+shipped /dev/restart quartet exercise came up bare per its own degraded:true
+self-report; restored to the documented --watch + swarm.log.1 posture by
+hand, health + desk + served UI verified after restore).
+
+**Deviations from plan — 40b:** (a) `/swarm/*` kept as COMPAT ALIASES, not
+deleted: the 4 pinned fixtures (39d-1/39d-3/39d-4, 16 occurrences) assert
+the auth contract AT that literal path; deleting the routes would have
+meant editing 4 closed-phase fixtures — the shim (same handler object,
+fixture-pinned parity) keeps those contracts honest without re-opening
+them. The UI + banners no longer speak the retired word anywhere. (b) The
+prompt's "size" plan field does not exist: `size_sol` is a TOP-LEVEL recipe
+field (compiled 40a, editor input since 39f) — the schema's plan block is
+{beta, alpha, weights, buy_threshold} only; nothing was invented. (c) The
+sweep override keys are flat (`plan_w_alpha` etc.) because the 25R/25S
+override shape is flat by precedent — nested plan objects would have forked
+the override grammar; PLAN_OVERRIDE_KEYS is pinned to exactly the five.
+(d) `arbitrate` is plan-conditional (see Shipped (1)) — the census showed
+the ai.ts probe shape has NO authored policy; requiring desk facts for it
+would silently zero every sample_tape run. A compiled recipe ALWAYS has a
+plan, so live-authored strategies always replay arbitrated. (e) PA
+thresholds arrive as an explicit `paT` bundle with env-live DEFAULTS as the
+last positional arg (evaluator call sites unchanged in behavior); replay
+passes PA_THRESHOLDS. The 40a "reads env getters" note is superseded.
+
+**Open threads carried into 40c:** (1) /swarm/* alias removal is a real
+cutover — needs a deprecation window + the 4 fixture renames in ONE commit
+(owners: those tests' phase contracts); today they are behavior-identical
+twins. (2) tape corpus: 82% of clocks have no watchlist facts (no_facts
+class) — replay conviction coverage is ~18%; a backfill pass (re-score
+tape mints offline through the SAME policy module) is the honest fix and
+the natural 40c sweep-depth item. (3) `auto_start_count` + `pending_eval`
+now both live on /desk/status — the header pill and engine panel still
+render them from two fetches; one merged status render would tidy it (UI
+cosmetic, no pin). (4) committee anchor `recipe:committee_v1` still not
+deleted (40a thread; non-mig_edge sources still plan-less in practice —
+census at 40b open: all 7 operator recipes carry compiled plans, so the
+fallback is boot-identity-only now). (5) `web/app.ts` /strategies list
+still open-codes better-sqlite3 instead of recipes/db helpers (~L271,
+pre-existing thread). (6) PROJECT_SPEC.MD L18 tense fix still pending
+(38b-era thread). (7) disk: data/tape ~32G+, prune window 14d — check df
+before any 40c backfill sweep. (8) the live sweep ran with the OPERATOR
+watchlist (691 scored mints / 7d); a fixture-grade sweep reproduction needs
+a temp-db facts corpus, not the operator store (operator-db discipline).
+
+## NEXT-PROMPT — 40c (DRAFT — architect review of 40b must PASS before this
+is operative; regenerate from review findings.)
+
+**Scope candidates (from 40b open threads, ranked):** (1) tape-facts
+backfill — replay conviction coverage is 18%; offline re-score pass through
+`src/gamma/policy.ts` (the ONE home) writing replay facts the arbiter can
+join, PRAGMA-guarded, temp-db tested; makes every sweep point meaningful on
+full-corpus tape. (2) /swarm/* cutover: remove aliases + rename the 4 pinned
+fixtures in one commit (deprecation note in /desk/status response body).
+(3) committee_v1 anchor deletion now that all operator recipes carry compiled
+plans. (4) UI: merged single status fetch (header pill + engine panel).
+**Baseline at open (re-measure ALL four):** bun test **380 pass / 0 fail
+(1,353 expects, 40 files)**; build **1,734,431 B byte-exact**; plane 4 rows
+(DRY_RUN_MODE, LLM_BASE_URL, LLM_MODEL, SLIPPAGE_BPS); HALT rows 0 (journal
+~10,757, drift +14/interval is live-desk normal); recipes.db 7 rows; PROBE%
+journal rows == 1 (the documented 2026-12-21 desk row id 18525 — NEVER
+count 0). Live identities: desk PID **48228** (`bun --watch src/index.ts`,
+pidfile /tmp/ridsolbot.pid), tape PID 52, boot posture PAPER, matcher DARK,
+/desk/status keys (ok, process, matching, recipes_enabled, auto_start_count,
+pending_eval, dry_run); `git log -1 -- src` must equal the sha this entry is
+pushed with. **Flags:** anti-vacuity worktree = 40b code sha, throwaway
+probe in /tmp NEVER committed (40b precedent: P1/P2+P3 timeouts 300_000/
+600_000 — the tape corpus runs >5s default); deploy-proof quartet with full
+timestamps; plane restored before commit; secrets never in diffs.

@@ -90,7 +90,7 @@ async function shutdown(signal: string) {
 
     try {
       const timestamp = new Date().toISOString();
-      const message = `AI Committee War Room Stopped
+      const message = `Trading desk Stopped
 Time: ${timestamp}
 Signal: ${signal}`;
       await telegramAdminBot.sendToChat(message);
@@ -159,7 +159,7 @@ const stubRuntime = {
 };
 
 async function main() {
-  logger.info("CONFIG", "Index", "Initializing AI Committee (Phase 0E: services-only boot)...");
+  logger.info("CONFIG", "Index", "Initializing trading desk (services-only boot)...");
 
   // 39d-1: persisted-override boot load. MUST precede every consumer read
   // (interlock, crash recovery, TES gate, PMS, web). Env defaults were set
@@ -274,7 +274,7 @@ async function main() {
       telegramAdminBot.start().then(async () => {
         const timestamp = new Date().toISOString();
         const modeLabel = configService.getBoolean("DRY_RUN_MODE") ? "DRY_RUN" : "LIVE";
-        const message = `AI Committee War Room Started\nTime: ${timestamp}\n\nAgents: Alpha, Beta, Gamma\nMonitoring Solana ecosystem\nConsensus room active\nMode: ${modeLabel}\n${balanceLabel}`;
+        const message = `Trading desk Started\nTime: ${timestamp}\n\nPipeline: beta -> alpha -> gamma (plan-driven, 40a)\nMonitoring Solana ecosystem\nMode: ${modeLabel}\n${balanceLabel}`;
         try {
           await telegramAdminBot.sendToChat(message);
           logger.info("TELEGRAM", "Index", "Startup notification sent to Telegram");
@@ -352,7 +352,7 @@ async function main() {
   const phantom = ingestFlag("INGEST_PHANTOM") ? "ON" : "OFF";
   logger.info("INGESTION", "Index", `ingest sources: ds_latest=${dsLatest} ds_trending=${dsTrending} period=${period} bullish=${bullish} birdeye=${birdeyeLabel} new_listing=${newListingLabel} phantom=${phantom}`);
 
-  logger.info("CONFIG", "Index", "AI Committee services initialized.");
+  logger.info("CONFIG", "Index", "Desk services initialized.");
 
   // PHASE 26A: Web API - same-process Hono server on port 3000
   // 39d-3: WEB_TOKEN is read per-request by the app's middleware via
