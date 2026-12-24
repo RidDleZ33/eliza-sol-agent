@@ -8,6 +8,78 @@ Process contract: `docs/DEV-PROCESS.md`. Design docs: `PROJECT_SPEC.MD`,
 `RECORDER_SCHEMA.MD`.
 
 ## Last verified green
+- **40d close (2026-12-24), last-green CODE sha = this commit** (code +
+  STATUS.md ride together; open check next session: `git log -1 -- src` ==
+  the sha this entry is pushed with).
+  `bun test` **410 pass / 0 fail** (**1,458** expects, **42** files, ~5.5s),
+  re-measured on the FINAL tree after the last src edit. Baseline (40c)
+  401/0 (1,426, 41); delta = **+9 tests / +32 expects / +1 file** ==
+  `tests/pa-coverage-40d.test.ts` standalone (9 pass / 28 expects measured;
+  the +32 vs +28 balance: the EDITED 40c contract gained 4 explicit-field
+  expects — 1 toEqual replaced by 5 field expects, net +4: 28 + 4 = 32
+  EXACTLY). One closed-phase fixture line EDITED (40c `toEqual` full-shape
+  pin narrowed to its own 40c fields — documented contract evolution for an
+  additive audit field; the FULL-shape pin moved to the 40d fixture).
+  `bun run build` **1,739,267 B = 1.74 MB — NEW BASELINE** (was 1,738,541;
+  +726 B = classifyPaMode + paMode counter sites + the three return-shape
+  additions + verbose coverage line; bundler strips comments).
+  **Shipped — the option (b) half of the bar-assembly decision, decided by
+  measurement not taste:** (1) `classifyPaMode` (backtest.ts, the ONE home,
+  source-pinned sole definition; reuses policy.ts's shipped `isBarsSource`
+  so the audit class can never drift from which gates the policy would
+  actually fire) + `arbiter.pa_modes {bars, snapshot, none}` additive on
+  EVERY return shape + verbose `pa_coverage` line. Classification is
+  ARBITER-owned, never producer-self-reported (fixture pins replayFacts.ts
+  carries no classifyPaMode use and no audit key in its output).
+  (2) `replayFacts.ts` carries the full 40D DECISION RECORD (option (a)
+  REJECTED with the numbers; re-open condition documented).
+  **Decision measurement (pre-patch, READONLY, 6h window, 157 post-gate
+  clocks):** tick cadence median 20.6s (ample), and 94% of post-entry
+  windows reach >= 21 distinct 1m buckets — BUT the entry gate has no past:
+  the clock IS pair creation, entry = clock + delay (5m), so the honest
+  pre-entry window holds 0/156 clocks with >= 21 bars (107 have <= 5, 49
+  <= 10) and EVERY clock fires `min-bars DEFER` before any real EMA/peak/
+  VWAP gate — option (a) converts the prune spread into one defer bucket
+  and zeroes the buys. The discriminating arm (0 BUY/33 DEFER/124 PRUNE)
+  needed post-entry bars = LOOKAHEAD, rejected. Status quo arm: 2 BUY/155
+  PRUNE. Live behavior matches: fresh pairs genuinely lack bars at
+  clock+5m; live survives via the DEFER->retry loop single-shot replay
+  cannot model.
+  **Anti-vacuity (worktree `/tmp/av40d` at the 40c CODE sha `52a09cf`,
+  node_modules + data symlinked, own `.env` + own `.eliza/` recipes via
+  `sqlite3 .backup`):** shipped fixture import-RED (0 pass / 1 fail / 1
+  error — `classifyPaMode` absent); behavioral probe (throwaway, /tmp, never
+  committed) at pre-fix **0 pass / 2 fail** — arbiter object {buy:27,defer:
+  0,prune:0,no_facts:0,derived:27} carries NO pa_modes — vs phase tree **4
+  pass / 0 fail** (P2 shape, P3 conservation bars+snapshot+none ==
+  buy+defer+prune, P4 derived-only corpus all-none). Worktree pruned at
+  close.
+  **Functional proof (live worker, operator store, verbose):**
+  `bun src/tape/backtest-worker.ts test_holders_high 6 1 {plan_buy_threshold:
+  0.2}` -> `arbiter buy=135 defer=6 prune=17 no_facts=0 derived=134` +
+  **`pa_coverage bars=13 snapshot=3 none=142 (verdicts=158)`** — conservation
+  EXACT (13+3+142 == 135+6+17); JSON result object carries `pa_modes`; the
+  split is REAL: 16 desk-facts rows classified bars/snapshot, all 134
+  derived rows `none` — the audit distinguishes input strength across
+  provenance, exactly its purpose.
+  **Deploy-proof (non-boot-graph, argument re-measured this phase):**
+  `grep -rn "^import .*backtest|replayFacts" src | grep -v src/tape/` =
+  ZERO static edges; the only in-desk edge is ai.ts:185's DYNAMIC import
+  (loads fresh at call time) + the web backtest SPAWNS the worker as its own
+  process (always current). Touched src files (backtest.ts 22:13:10,
+  replayFacts.ts 22:14:23) postdate boot_at_ms 1798070291053 (23:58:11
+  12-23) LEGITIMATELY — neither is boot-graph (the 40c precedent). Desk
+  health green after edits: PID **48228** == pidfile, fd1 -> swarm.log.1,
+  /health ok, /desk/status PAPER + matcher DARK, hot posture unchanged.
+  **Operator dbs:** plane EXACTLY 4 rows re-measured after every run; journal
+  10,865 (drift +4 from the 10,861 open count — live-desk cadence, zero
+  probe/worker leak events); HALT rows 0; PROBE-on-symbol 1; recipes 7 rows.
+  **Ledger correction:** the deskFetch pin "45" in the 40c baseline was
+  STALE — `grep -c deskFetch` measures **46** at 52a09cf, 765eba5, c5ea2ba
+  AND served==disk at 46 today (the 40b close added one fetch site the pin
+  missed; no 40d html was touched). Pin moves to **46**.
+  **0 secrets in the diff** (pattern-grepped); **0 CRLF** on all 4 touched
+  files (file(1)); 4 files (2 modified src, 1 modified test, 1 new test).
 - **40c close (2026-12-24), last-green CODE sha = this commit** (code +
   STATUS.md ride together; open check next session: `git log -1 -- src` ==
   the sha this entry is pushed with).
@@ -911,7 +983,7 @@ old constructor writes measured GONE). 2 ledger corrections applied: the
 TES:204 line cites in deviation (a) + the 39a JITO row (post-39f site is
 :207; the phase's "re-grepped" claim was remembered not grepped) and the
 "17 touched files" miscount (= 19). No scope or behavior defect found;
-deviation (b) ship-all-four ratified. The 39f prompt stays verbatim above it for the review diff. UPDATE 2026-12-23: 40a CLOSED green (355/0, 1,227, 39; build 1,724,418 B new baseline) + architect review PASS 2026-12-23 — the operative prompt for the NEXT phase is **40b** at the foot of this file (its header carries the review findings the builder must consume). Review re-measurements at `cc46b46`: suite 355/0 (1,227, 39) + standalone 23/76 + probe 10/14; build 1,724,418 B byte-exact; anti-vacuity REPRODUCED (worktree at `d1899c0`: fixture import-RED `compilePlan not found` + probe 0 pass/10 fail → 10/0 here, zero pre-fix greens); deploy-proof quartet causal 03:15:51, boot_at_ms 1797995751428 ≥ newest src 03:15:51.2937; PID 7 == pidfile; live plan_json column present (additive migration ran on the operator db); plane 4 rows + HALT 0 + recipes 7 rows before AND after the review's own suite runs; settings.db mtime 2026-10-29 = truly untouched; watcher executeBuy GONE (comment-only hits), setCandidatePlan live at :503; 0 PENDING_ALPHA log lines since 03:15; 13 touched files, 0 secrets, CR 0. 3 LEDGER CORRECTIONS: probe expects 17→14 (the +93 delta still balances via +3 edited-contract expects); the renorm-string "real arbiter passes" attribution (all 6 live hits were PROBE rows — mechanism live-verified instead by 16 post-door traversals 03:15:52–05:08; the close's 02:17:24 example predates the door deploy); the probe-residue cleaned/verified-0 claim (2 PROBE journal rows still live at review — review deleted them, journal now 10,748, verified 0). Deviations 40a (a)–(f) ALL ratified — the plan-host census correction, dual-default seams, queue widening, one-tick non-consolidation, and the honest BUY-half fixture-only proof. UPDATE 2026-12-23: 40b CLOSED green (380/0, 1,353, 40; build 1,734,431 B new baseline) + architect review PASS 2026-12-23 — the operative prompt for the NEXT phase is **40c** at the foot of this file (DRAFT header now satisfied; regenerate from the review findings below). Review re-measurements at `c5ea2ba`: suite 380/0 (1,353, 40) + standalone plan-sweep fixture 25/126 = EXACT delta, zero contracts edited; build 1,734,431 B byte-exact; anti-vacuity fixture import-RED REPRODUCED (`Cannot find module '../src/gamma/policy.ts'` at `cc46b46`); the throwaway sweep probe was NOT committed (40b precedent) but its core claim was RE-DERIVED LIVE: direct worker run, test_holders_high, 6h, plan_buy_threshold=0.2 -> arbiter {buy:8, defer:5, prune:22, no_facts:123} — discriminating through the shipped formula; ONE formula home verified structurally (policy.ts sole definition; evaluator re-exports the SAME object; replay imports it; zero weighted-formula hits outside policy.ts — one stale COMMENT at AlphaEvaluator:156, harmless); paT seam honors the operator env EXACTLY (.env overrides only PA_VWAP_DEFER_RATIO, absent from the bundle, still env-read both paths; five bundle fields == env.ts defaults; evaluator omits paT -> env fallback intact); operator store opens READONLY for replay facts (:190); boot quartet causal 16:55:15, boot_at_ms 1798044915493 ≥ newest .ts 16:55:15.358, the index.html-ONLY edit 16:55:47.922 legitimately exempt (served fresh: served==disk byte-identical, pending_eval x2, deskFetch pin 45 holds); PID 48228 == pidfile, --watch posture + fd1->swarm.log.1 verified (the PID-7 change is a recorded DEVIATION with its own restore proof, honest); /desk/* + /swarm/* same-handler parity live, pending_eval body == store count == 0, UI retired-word count 0; operator dbs plane 4 / HALT 0 / recipes 7 / journal 10,805 stable across the review's own suite runs. 2 REVIEW CORRECTIONS applied: the "all 7 operator recipes carry compiled plans" census claim (blob-level: 2/7; fallback NOT boot-identity-only) and the PROBE%-column ambiguity in the close + 40c baseline (the row lives on SYMBOL; mint-prefix query counts 0). Deviations 40b (a)–(e) ALL ratified — compat aliases over re-opening 4 closed fixtures, size not invented, flat override keys, plan-conditional arbitrate, explicit paT bundle. The 40c draft's backfill item is now MORE important, not less: 82% no_facts measured live (123/207 clocks no_facts in the review's own 6h run). UPDATE 2026-12-24: 40c CLOSED green (401/0, 1,426, 41; build 1,738,541 B new baseline) — the operative prompt for the NEXT phase is **40d** at the foot of this file (the 40c prompt stays verbatim above it for the architect review diff). The 40c close carries FOUR deviations (a)-(d) — the beta transcription (no pure seam existed in a 172-line network loop), the 8C mirror keyed on payload links (replay cannot know if Twitter was dark), the MIN_LIQUIDITY default hardcode (no config stack in the tape process), and PA-unavailable mode for derived rows (the dex snapshot 100%-PRUNEs on the strict vetoNoBars bundle — measured 119/119 at open) — plus the dynamic-import nuance: the desk process caches backtest.ts after ai.ts's first sample_tape call, so post-edit replay changes need a desk re-exec (or worker spawn) to take effect IN THE DESK PROCESS; the worker path always runs current code. UPDATE 2026-12-24: the 40c architect review **PASSED** — **40d is OPERATIVE** at the foot of this file. Review re-measurements at `52a09cf`: suite 401/0 (1,426, 41) + standalone tape-facts fixture 21/73 = EXACT delta, zero contracts edited (the re-export claims PROVEN: `alphaEvaluateNarrative` whitespace-normalized BYTE-IDENTICAL to the pre-40c evaluator function — 5,527 chars both sides — and `mapDexPairToMetrics` identical, 968 chars both sides; old tests import through the old paths and stay green); build 1,738,541 B byte-exact; beta drift-pin literals verified against the LIVE evaluator (:41-42 confidenceRatio 0.95 / rugcheckScore/2000) and BETA_LADDER constants pinned by the fixture; MIN_LIQUIDITY floor == .env == schema default 10000 (deviation (c) honest); anti-vacuity fixture import-RED REPRODUCED at `c5ea2ba` (`Cannot find module '../src/tape/replayFacts.ts'` 0 pass/1 fail) AND the behavioral claim re-derived INDEPENDENTLY both ways in a review worktree with `.backup`-made db copies (the close's WAL lesson re-confirmed the hard way: naive empty .eliza -> 'recipe not found'): pre-fix {buy:7, no_facts:127, NO derived key} vs phase tree {buy:130, no_facts:0, derived:128} — 0->100% coverage, and the review's OWN 4-point sweep on the live store (234 clocks) discriminates exactly as claimed: 0.2 -> buy 130 n 130; 0.99 -> 0; beta+alpha off -> 0; w_alpha 1/0 -> 0; desk>derived>no_facts precedence source-pinned at backtest.ts:520-537 (factsMap first, derive only on undefined); `derived` additive on all three return shapes (:387/:593/:614) + verbose done line; deploy-proof boot-graph argument ACCEPTED — quartet causal 23:58:11, boot_at_ms 1798070291053 >= newest BOOT-GRAPH .ts PriceActionService 23:58:10.927, and the later replayFacts 00:36:27 edit is genuinely NOT boot-graph (ai.ts:185 dynamic import is the only in-desk edge; worker spawn always current); PID 48228 == pidfile, fd1 -> swarm.log.1, PAPER/DARK, pending_eval 0; operator dbs plane 4 / HALT 0 / recipes 7 / PROBE-on-symbol 1 stable across ALL review runs (suite + in-tree 4-point worker sweep + worktree runs), zero leaks; served==disk, deskFetch 45. 2 LEDGER CORRECTIONS: touched-file count 7->8, and disk 25G->20G (96%) — re-measure df before ANY 40d sweep. Deviations 40c (a)-(e) ALL ratified: the beta transcription is the honest risk call (drift pin verified live) with the proper seam queued as 40d-2; the queried-zero-quiet encoding + verbatim 8C mirror are the only honest read of an unobservable bearer; PA-null is MEASURED (119/119) not assumed; recompute-on-read beats a cache-table. 40d FINDINGS: metricsFromBars has NO pure home — it lives in PriceActionService (:540) which statically imports the RW watchlistService singleton at :5 — so 40d option (a) MUST extract it (40c pattern) or import ONLY the already-pure priceAction/candleFeatures.ts helpers; the tape process cannot import PriceActionService itself (the census lesson is recorded in replayFacts and holds). Journal 10,859 at review (~10,818 baseline drift normal). The section below
+deviation (b) ship-all-four ratified. The 39f prompt stays verbatim above it for the review diff. UPDATE 2026-12-23: 40a CLOSED green (355/0, 1,227, 39; build 1,724,418 B new baseline) + architect review PASS 2026-12-23 — the operative prompt for the NEXT phase is **40b** at the foot of this file (its header carries the review findings the builder must consume). Review re-measurements at `cc46b46`: suite 355/0 (1,227, 39) + standalone 23/76 + probe 10/14; build 1,724,418 B byte-exact; anti-vacuity REPRODUCED (worktree at `d1899c0`: fixture import-RED `compilePlan not found` + probe 0 pass/10 fail → 10/0 here, zero pre-fix greens); deploy-proof quartet causal 03:15:51, boot_at_ms 1797995751428 ≥ newest src 03:15:51.2937; PID 7 == pidfile; live plan_json column present (additive migration ran on the operator db); plane 4 rows + HALT 0 + recipes 7 rows before AND after the review's own suite runs; settings.db mtime 2026-10-29 = truly untouched; watcher executeBuy GONE (comment-only hits), setCandidatePlan live at :503; 0 PENDING_ALPHA log lines since 03:15; 13 touched files, 0 secrets, CR 0. 3 LEDGER CORRECTIONS: probe expects 17→14 (the +93 delta still balances via +3 edited-contract expects); the renorm-string "real arbiter passes" attribution (all 6 live hits were PROBE rows — mechanism live-verified instead by 16 post-door traversals 03:15:52–05:08; the close's 02:17:24 example predates the door deploy); the probe-residue cleaned/verified-0 claim (2 PROBE journal rows still live at review — review deleted them, journal now 10,748, verified 0). Deviations 40a (a)–(f) ALL ratified — the plan-host census correction, dual-default seams, queue widening, one-tick non-consolidation, and the honest BUY-half fixture-only proof. UPDATE 2026-12-23: 40b CLOSED green (380/0, 1,353, 40; build 1,734,431 B new baseline) + architect review PASS 2026-12-23 — the operative prompt for the NEXT phase is **40c** at the foot of this file (DRAFT header now satisfied; regenerate from the review findings below). Review re-measurements at `c5ea2ba`: suite 380/0 (1,353, 40) + standalone plan-sweep fixture 25/126 = EXACT delta, zero contracts edited; build 1,734,431 B byte-exact; anti-vacuity fixture import-RED REPRODUCED (`Cannot find module '../src/gamma/policy.ts'` at `cc46b46`); the throwaway sweep probe was NOT committed (40b precedent) but its core claim was RE-DERIVED LIVE: direct worker run, test_holders_high, 6h, plan_buy_threshold=0.2 -> arbiter {buy:8, defer:5, prune:22, no_facts:123} — discriminating through the shipped formula; ONE formula home verified structurally (policy.ts sole definition; evaluator re-exports the SAME object; replay imports it; zero weighted-formula hits outside policy.ts — one stale COMMENT at AlphaEvaluator:156, harmless); paT seam honors the operator env EXACTLY (.env overrides only PA_VWAP_DEFER_RATIO, absent from the bundle, still env-read both paths; five bundle fields == env.ts defaults; evaluator omits paT -> env fallback intact); operator store opens READONLY for replay facts (:190); boot quartet causal 16:55:15, boot_at_ms 1798044915493 ≥ newest .ts 16:55:15.358, the index.html-ONLY edit 16:55:47.922 legitimately exempt (served fresh: served==disk byte-identical, pending_eval x2, deskFetch pin 45 holds); PID 48228 == pidfile, --watch posture + fd1->swarm.log.1 verified (the PID-7 change is a recorded DEVIATION with its own restore proof, honest); /desk/* + /swarm/* same-handler parity live, pending_eval body == store count == 0, UI retired-word count 0; operator dbs plane 4 / HALT 0 / recipes 7 / journal 10,805 stable across the review's own suite runs. 2 REVIEW CORRECTIONS applied: the "all 7 operator recipes carry compiled plans" census claim (blob-level: 2/7; fallback NOT boot-identity-only) and the PROBE%-column ambiguity in the close + 40c baseline (the row lives on SYMBOL; mint-prefix query counts 0). Deviations 40b (a)–(e) ALL ratified — compat aliases over re-opening 4 closed fixtures, size not invented, flat override keys, plan-conditional arbitrate, explicit paT bundle. The 40c draft's backfill item is now MORE important, not less: 82% no_facts measured live (123/207 clocks no_facts in the review's own 6h run). UPDATE 2026-12-24: 40c CLOSED green (401/0, 1,426, 41; build 1,738,541 B new baseline) — the operative prompt for the NEXT phase is **40d** at the foot of this file (the 40c prompt stays verbatim above it for the architect review diff). The 40c close carries FOUR deviations (a)-(d) — the beta transcription (no pure seam existed in a 172-line network loop), the 8C mirror keyed on payload links (replay cannot know if Twitter was dark), the MIN_LIQUIDITY default hardcode (no config stack in the tape process), and PA-unavailable mode for derived rows (the dex snapshot 100%-PRUNEs on the strict vetoNoBars bundle — measured 119/119 at open) — plus the dynamic-import nuance: the desk process caches backtest.ts after ai.ts's first sample_tape call, so post-edit replay changes need a desk re-exec (or worker spawn) to take effect IN THE DESK PROCESS; the worker path always runs current code. UPDATE 2026-12-24: the 40c architect review **PASSED** — **40d is OPERATIVE** at the foot of this file. Review re-measurements at `52a09cf`: suite 401/0 (1,426, 41) + standalone tape-facts fixture 21/73 = EXACT delta, zero contracts edited (the re-export claims PROVEN: `alphaEvaluateNarrative` whitespace-normalized BYTE-IDENTICAL to the pre-40c evaluator function — 5,527 chars both sides — and `mapDexPairToMetrics` identical, 968 chars both sides; old tests import through the old paths and stay green); build 1,738,541 B byte-exact; beta drift-pin literals verified against the LIVE evaluator (:41-42 confidenceRatio 0.95 / rugcheckScore/2000) and BETA_LADDER constants pinned by the fixture; MIN_LIQUIDITY floor == .env == schema default 10000 (deviation (c) honest); anti-vacuity fixture import-RED REPRODUCED at `c5ea2ba` (`Cannot find module '../src/tape/replayFacts.ts'` 0 pass/1 fail) AND the behavioral claim re-derived INDEPENDENTLY both ways in a review worktree with `.backup`-made db copies (the close's WAL lesson re-confirmed the hard way: naive empty .eliza -> 'recipe not found'): pre-fix {buy:7, no_facts:127, NO derived key} vs phase tree {buy:130, no_facts:0, derived:128} — 0->100% coverage, and the review's OWN 4-point sweep on the live store (234 clocks) discriminates exactly as claimed: 0.2 -> buy 130 n 130; 0.99 -> 0; beta+alpha off -> 0; w_alpha 1/0 -> 0; desk>derived>no_facts precedence source-pinned at backtest.ts:520-537 (factsMap first, derive only on undefined); `derived` additive on all three return shapes (:387/:593/:614) + verbose done line; deploy-proof boot-graph argument ACCEPTED — quartet causal 23:58:11, boot_at_ms 1798070291053 >= newest BOOT-GRAPH .ts PriceActionService 23:58:10.927, and the later replayFacts 00:36:27 edit is genuinely NOT boot-graph (ai.ts:185 dynamic import is the only in-desk edge; worker spawn always current); PID 48228 == pidfile, fd1 -> swarm.log.1, PAPER/DARK, pending_eval 0; operator dbs plane 4 / HALT 0 / recipes 7 / PROBE-on-symbol 1 stable across ALL review runs (suite + in-tree 4-point worker sweep + worktree runs), zero leaks; served==disk, deskFetch 45. 2 LEDGER CORRECTIONS: touched-file count 7->8, and disk 25G->20G (96%) — re-measure df before ANY 40d sweep. Deviations 40c (a)-(e) ALL ratified: the beta transcription is the honest risk call (drift pin verified live) with the proper seam queued as 40d-2; the queried-zero-quiet encoding + verbatim 8C mirror are the only honest read of an unobservable bearer; PA-null is MEASURED (119/119) not assumed; recompute-on-read beats a cache-table. 40d FINDINGS: metricsFromBars has NO pure home — it lives in PriceActionService (:540) which statically imports the RW watchlistService singleton at :5 — so 40d option (a) MUST extract it (40c pattern) or import ONLY the already-pure priceAction/candleFeatures.ts helpers; the tape process cannot import PriceActionService itself (the census lesson is recorded in replayFacts and holds). Journal 10,859 at review (~10,818 baseline drift normal). UPDATE 2026-12-24: **40d CLOSED green** (410/0, 1,458, 42; build 1,739,267 B new baseline) — the operative prompt for the NEXT phase is **40e** at the foot of this file (the 40d prompt stays verbatim above for the architect review diff). 40d shipped the DECISION, not the bar-aggregator: measurement killed option (a) — the honest pre-entry window yields >= 21 bars for 0/156 clocks (every clock dies in min-bars DEFER; only lookahead bars discriminate the candle gates) — so derived rows stay gate-light and the arbiter now AUDITS PA input strength (`arbiter.pa_modes` bars/snapshot/none, conservation-exact, live worker proof bars=13 snapshot=3 none=142). ONE ledger correction: the deskFetch pin was stale at 45 — measured 46 at 52a09cf/c5ea2ba/765eba5 AND served==disk; pin is 46 going forward. The section below
 is this phase's OPENING record, kept
 verbatim for provenance — every "re-measure at open" instruction in it is
 answered by the close entry under ## Last verified green. The opening record
@@ -1256,6 +1328,24 @@ pre-existing client gap, not a badge to fudge (thread + plan row 39d-4). **(7) R
   end-to-end counter conservation (buy+defer+prune == derived with the desk
   store absent). 401/0 (1,426, 41), build 1,738,541 B NEW BASELINE, 0
   pre-existing tests edited. Deviations (a)-(d) recorded below.
+- [x] **40d**: PA bar-assembly DECIDED by measurement — option (b) shipped
+  (gate-light + coverage audit); option (a) (tick->bars->metricsFromBars)
+  REJECTED with numbers: honest pre-entry window [clock, clock+delay=5m]
+  yields >= 21 bars for 0/156 clocks — every clock would die in min-bars
+  DEFER before one real candle gate fires (discriminating EMA/peak/VWAP
+  splits needed post-entry bars = lookahead). Shipped: `classifyPaMode`
+  (ONE home in backtest.ts, reuses the shipped isBarsSource) +
+  `arbiter.pa_modes {bars,snapshot,none}` additive on every return shape +
+  verbose pa_coverage line + the decision record in replayFacts.ts (with
+  re-open condition: entry delay > ~21 bar-periods, or multi-pass replay).
+  Audit is arbiter-owned, never producer-self-reported (pinned). Live proof:
+  worker 6h run `pa_coverage bars=13 snapshot=3 none=142 (verdicts=158)`,
+  conservation exact, derived rows all `none`, desk-facts rows classified
+  by their real PA input. Fixture tests/pa-coverage-40d.test.ts (9/28);
+  one documented contract evolution in the 40c fixture (full-shape toEqual
+  narrowed to 40c fields, full pin moved forward). 410/0 (1,458, 42),
+  build 1,739,267 B NEW BASELINE. Deviations (a)-(b) recorded in the 40d
+  close record.
 - [x] **39a**: web-only knob audit — full decision table below ("39a
   knob audit"). Three shipped one-line fixes (the prompt's "wiring exists
   + broken" class): /swarm/status `dry_run` now mirrors the executor gate
@@ -1568,6 +1658,8 @@ same delay — both measure pool age at the same clock+delay moment.
 | 39f | **(done — CLOSED green 2026-12-22 + architect review PASS 2026-12-22**: 322/0, 1,134 expects, 37 files; build 1,719,167 B = new baseline; anti-vacuity fixture 16/17 RED pre-fix at `4f5f8d7` → 17/0 phase; deploy-proof quartet 06:46:37.840 causal; plane 4 rows with ZERO leak events; live desk PID 7 PAPER/DARK throughout; deviations 39f (a)-(h)) **finish the (b)-rows + item-2 STALL_SEC + item-3 honesty** (operative prompt's census consumed verbatim): ALL 12 named knobs web-wired with zero boot drift — 6 input-only (SLIPPAGE, MAX_CONCURRENT, TRAILING_STOP, EXIT_ATR_K, STALE_POSITION_MIN, POSITION_CHECK_INTERVAL — hot plane readers pre-verified per the census, inputs ride the exported SETTINGS_REPOINT), 4 repoint-class (MAX_TRENDING across its 6 authority sites, MAX_TOP_TRADERS, MIN_LIQ Beta floor, JITO tip at TES:207 (39f review: :204 was pre-39f) — engine sites moved to `getNumberSafe(KEY, env)` FIRST, inputs second: the 39a FAKE class killed at the authority, not the card), 2 join the plane (POOL_DROP_PCT env-seeded 20==env; STALL_SEC declared in EnvSchema FIRST so the seed honors the operator's 0 — the 45s→off change shipped with the before/after measured live, item-2's own-decision rule; the prompt's "decide whether the four belong or DEFER honestly" resolved: all four shipped, no silent narrowing); item 3: bind prose tells the truth (127.0.0.1 is the BIND DEFAULT, not a middleware guarantee), the `/setup/connection` exemption is METHOD-strict + per-key-gated in-handler (rpc_host rewrite needs the bearer — the 39e review vector closed), the orphaned second bind `src/web/server.ts` + its `bun run web` script are DELETED, and the interlock refuse-live floor reads the plane with prose naming its source | Every (b)-row knob is web-manageable AND hot; every plane row moves the engine that used to read env; no comment in app.ts/interlock.ts lies about what the code does |
 | 40a | **(done — CLOSED green 2026-12-23 + architect review PASS 2026-12-23:** 355/0, 1,227 expects, 39 files; build 1,724,418 B = new baseline; anti-vacuity fixture import-RED + probe 0/10 pre-fix at `d1899c0` → 10/10 phase; deploy-proof quartet 03:15:51.428 causal; plane 4 rows zero leaks; live desk PID 7 PAPER throughout; deviations 40a (a)-(f)) (locked decision above): `EvaluationPlan` in compiler (fact gates, beta toggle default-on, alpha ingredient on/off, conviction weights, buy_threshold, size, exits); plan-driven pipeline replaces `PENDING_ALPHA`-first state machine (`PENDING_EVAL`, beta-first, alpha conditional, gamma sole arbiter with renormalized weights); `mig_edge` watcher stops buying — feeds candidates; per-recipe weights/threshold consumed | One entry door; recipe = policy, gamma = signature |
 | 40b | **(CLOSED green 2026-12-23 + architect review PASS 2026-12-23)** Follow-through: conviction-weight + threshold param sweep wired into backtest over the now-replayable path; UI editor exposes alpha/beta toggles + weights (retire `/swarm/*` vocabulary) | Tunable per-recipe policy from :3000, verified by replay |
+| 40c | **(CLOSED green 2026-12-24 + architect review PASS 2026-12-24)** tape-facts backfill: replay conviction coverage 18% -> full-corpus via offline re-score through the shipped ingredient functions | Every sweep point meaningful on full-corpus tape |
+| 40d | **(CLOSED green 2026-12-24)** PA bar-assembly decision by measurement: (a) rejected (0/156 clocks reach min-bars pre-entry; lookahead-only discrimination), (b) shipped — arbiter-owned PA coverage audit (`pa_modes` bars/snapshot/none on every replay result + decision record) | Replay verdicts carry honest input-strength provenance; the (a) re-open condition is documented |
 
 ## 39a knob audit (2026-12-10; every row measured against HEAD at close —
 greps + live-route probes; verdicts: **(a)** = UI-manageable today,
@@ -5334,12 +5426,10 @@ corpus fixture (rows that DO exist) would also pin the desk>derived
 precedence end-to-end; the precedence is source-pinned meanwhile (factsMap
 lookup first, fallback only on undefined).
 
-## NEXT-PROMPT — 40d (OPERATIVE — 40c CLOSED green 2026-12-24 + architect
-review PASS 2026-12-24 — review findings embedded: metricsFromBars has NO
-pure home and PriceActionService statically imports the RW watchlist
-singleton, so option (a) needs a 40c-pattern extraction, not an import;
-disk is 20G free / 96% — re-measure df before long-window sweeps; journal
-measured 10,859 at the 40c review.)
+## NEXT-PROMPT — 40d (CLOSED green 2026-12-24 — kept verbatim for the
+architect review diff; option (b) shipped, decision record + measurements
+in the 40d close record and in src/tape/replayFacts.ts. Original body
+below.)
 
 **Scope candidates (from 40c open threads, ranked):** (1) PA bar-assembly —
 options: (a) aggregate market_ticks into bars offline in replayFacts and run
@@ -5377,3 +5467,147 @@ constructs WatchlistService in the tape process is a finding); deploy-proof
 quartet with full timestamps for boot-graph touches, served==disk for
 html-only; plane restored before commit; secrets never in diffs.
 
+## 40d opening record (census + decision measurement, 2026-12-24;
+measurements BEFORE patching, all READONLY)
+
+Baselines re-measured at open, ALL TRUE: bun test 401/0 (1,426, 41); build
+1,738,541 B byte-exact; plane 4 rows (config_settings — the table lives in
+watchlist.db, settings.db holds only 3 legacy rows; first census step found
+the baseline's "plane 4" claim true via the right table); journal 10,861
+HALT 0 PROBE-on-symbol 1; recipes 7; desk PID 48228 == pidfile, tape PID 52,
+PAPER/DARK, boot_at_ms 1798070291053; disk 20G free / 96%. Census vs the
+prompt: (a) metricsFromBars confirmed homeless (PriceActionService:540,
+module-level RW watchlist import at :5) and carries exactly ONE env read
+(getPaVwapDeferRatio) — an extraction would need the paT-bundle treatment
+too; candleFeatures.ts is pure/zero-import (deadTrim/lastBarFeatures/ema
+importable clean). (b) Tick density: cadence median 20.6s; 147/157 post-gate
+windows carry 61+ ticks; 148/157 reach >= 21 distinct 1m buckets — BUT ONLY
+POST-ENTRY (getTicksForMint returns ticks strictly after entry; migrations
+pair_address is NULL for every 6h clock — findClosestPumpswapPair heals, 75
+clocks have no pumpswap pair at all, 10 have no entry). (c) THE DECISIVE
+MEASUREMENT — honest window only (bars must end at the entry moment): the
+pre-entry span is exactly the entry delay (5m), yielding 0/156 clocks with
+>= 21 bars (107 <= 5, 49 <= 10) and ALL 156 firing min-bars DEFER first;
+no real EMA/peak/VWAP gate ever reached. Lookahead arm (post-entry bars):
+0 BUY / 33 DEFER / 124 PRUNE; status quo (pa=null): 2 BUY / 155 PRUNE.
+(d) Desk-facts pa snapshots classify bars(birdeye/gmgn) vs snapshot(dex) vs
+none(null) — the audit dimension exists in data already. Decision per the
+prompt's measured rule: SHIP OPTION (b). deskFetch pin re-measured 46
+(the 45 in the 40d baseline was stale; pin corrected in the close entry).
+
+## 40d close record (2026-12-24) — measured, this commit
+
+**Shipped:** (1) `classifyPaMode` in src/tape/backtest.ts — the ONE home
+(source-pinned sole `export function` in src; takes pa, returns
+"bars"|"snapshot"|"none" via policy.ts's SHIPPED isBarsSource, so audit
+class can never drift from the gate predicate; unknown/null source -> "none"
+= gate-equivalent to PA-unavailable, pinned). (2) `arbiter.pa_modes
+{bars,snapshot,none}` additive on ALL THREE return shapes + verbose
+`pa_coverage ... (verdicts=N)` line; classification happens in the ARBITER
+loop after facts resolve (desk OR derived), never in the facts producer
+(fixture pins replayFacts.ts contains no classifyPaMode use, no pa_mode key
+in deriveReplayFacts output). (3) The 40D DECISION RECORD lives in
+replayFacts.ts: the a-vs-b numbers, the lookahead rejection, the live-
+behavior rationale (fresh pairs genuinely lack bars at clock+5m; live
+survives via DEFER->retry that single-shot replay cannot model), and the
+re-open condition (entry delay > ~21 bar-periods — sweepable today — or
+multi-pass replay). NO bar aggregator shipped (option (a) rejected by
+measurement; metricsFromBars stays unextracted — 726 B of bundle delta is
+the audit alone).
+
+**Proofs:** bun test 410/0 (1,458, 42; delta +9 tests/+32 expects/+1 file
+== pa-coverage-40d standalone 9/28 + the +4 net from the ONE edited 40c
+contract — 1 toEqual replaced by 5 field expects); build 1,739,267 B NEW
+BASELINE (+726 B). Anti-vacuity (/tmp/av40d at 52a09cf, symlinks + own
+.env + .eliza via .backup): fixture import-RED (0 pass/1 fail/1 error,
+classifyPaMode absent); throwaway probe pre-fix 0/2 RED (arbiter object
+carries NO pa_modes: {buy:27,defer:0,prune:0,no_facts:0,derived:27}) vs
+phase tree 4/0 GREEN (shape + conservation + derived-only all-none). Probe
+lives /tmp only; worktree pruned at close. Functional proof LIVE (operator
+tape + store, worker spawn = current code): test_holders_high 6h
+plan_buy_threshold=0.2 -> buy=135 defer=6 prune=17 no_facts=0 derived=134,
+`pa_coverage bars=13 snapshot=3 none=142 (verdicts=158)` conservation EXACT;
+the split proves the audit discriminates across provenance (16 desk rows
+classified bars/snapshot; all 134 derived rows none). Deploy-proof: touched
+src is NOT boot-graph — re-verified this phase: ZERO static imports of
+tape/backtest or tape/replayFacts outside src/tape/ (every grep hit outside
+is a comment); the only in-desk edge is ai.ts:185 dynamic import (fresh at
+call) + worker spawn (always current). Desk post-edit: PID 48228==pidfile,
+fd1->swarm.log.1, /health ok, /desk/status PAPER+DARK unchanged.
+Operator dbs: plane 4, journal 10,865 (drift +4, zero leak events from the
+readonly worker/fixture runs), HALT 0, PROBE-on-symbol 1, recipes 7. 0
+secrets; 0 CRLF; 4 files (2 src + 1 edited test + 1 new test).
+
+**Deviations from plan — 40d:** (a) option (b) shipped, NOT (a) — the
+prompt's "decide with measurements: re-score the 6h window BOTH ways"
+clause was executed literally and the measurement chose (b); the (a)
+implementer's hidden trap (pre-entry bars never reach min-bars for fresh
+pairs) was invisible until measured. (b) the coverage audit landed in the
+ARBITER as a pa_modes partition (conservation-auditable, producer-honest)
+rather than "derived verdicts marked in the audit object" as the prompt
+phrased it — strictly stronger: desk rows can be PA-blind too (pa=null
+desk rows classify none), so provenance is the wrong axis for THIS audit;
+desk>derived coverage already lives in `derived`. (c) one closed-phase
+fixture line edited (the 40c full-shape toEqual): additive audit fields
+evolve that pin; it was narrowed to its own 40c fields and the full-shape
+pin moved into the 40d fixture — precedent: 40a's edited watcher contracts.
+
+**Open threads carried into 40e:** (1) beta pure seam (from 40c thread 2,
+unclaimed): extract BetaContractEvaluator's three ladder branches into an
+importable pure module (40b pattern), replace the replayFacts transcription,
+retarget the drift pin to an equality pin — touches a desk hot-path
+evaluator: boot smoke + deploy-proof MANDATORY. (2) /swarm/* alias removal
+(one commit + 4 fixture renames + deprecation note — unchanged since 40b).
+(3) committee_v1 anchor deletion — still blocked (40b review: blob plans
+2/7 + non-mig_edge COMMITTEE fallback at runtime). (4) UI merged status
+fetch (cosmetic; served==disk proof, deskFetch pin is 46). (5) desk-process
+dynamic-import staleness (ai.ts caches backtest.ts; worker always current) —
+consider reload or restart badge. (6) disk 20G/96%, ~1.4G/day tape — prune
+window 14d; re-measure df before long sweeps. (7) entry_delay_sec sweep
+beyond ~105m would make bar-assembly (option a) worth re-opening per the
+40d decision record; nobody should ship it before such a sweep exists.
+(8) if replay ever grows a multi-pass DEFER->retry loop, the 40d rejection
+of (a) must be re-measured (the retry loop is exactly what makes live bar
+gates reachable for fresh pairs).
+
+## NEXT-PROMPT — 40e (OPERATIVE — 40d CLOSED green 2026-12-24; architect
+review of 40d must PASS before this prompt goes operative; regenerate from
+the review findings at that point. Drafted at the 40d close.)
+
+**Scope candidates (from 40d open threads, ranked):** (1) BETA PURE SEAM
+(40c thread 2, queued by the 40c review as "40d-2"): extract the three
+ladder branches out of BetaContractEvaluator.ts into an importable pure
+module (the 40b policy.ts pattern: verdict math out, network loop stays),
+replace the VERBATIM TRANSCRIPTION in src/tape/replayFacts.ts with an
+import, retarget the BETA_LADDER drift pin to an equality pin, delete the
+transcription. Touches a desk hot-path evaluator: boot smoke + deploy-proof
+MANDATORY (this is the first 40x phase whose edits ARE boot-graph — the
+quartet + full-timestamp rule applies, unlike 40c/40d). (2) /swarm/* cutover
+(one commit: remove aliases, rename the 4 pinned fixtures 39d-1/39d-3/39d-4
++ strategy-attribution, deprecation note in /desk/status body). (3) UI merged
+status fetch (cosmetic; served==disk proof; deskFetch pin is now 46).
+(4) backtest.ts dynamic-import staleness in the desk process (worker always
+current; consider explicit reload or a restart badge).
+**Baseline at open (re-measure ALL):** `bun test` **410 pass / 0 fail (1,458
+expects, 42 files)**; `bun run build` **1,739,267 B byte-exact**; plane 4
+rows (DRY_RUN_MODE, LLM_BASE_URL, LLM_MODEL, SLIPPAGE_BPS — table
+config_settings in watchlist.db); HALT rows 0; journal ~10,865 (drift
++/interval is live-desk normal); recipes.db 7 rows; PROBE check = 1 row on
+the SYMBOL column (NEVER the mint prefix); deskFetch pin **46** (corrected
+from 45 at the 40d close — 46 measures at c5ea2ba/52a09cf/765eba5/served).
+Live identities: desk PID **48228** (`bun --watch src/index.ts`, pidfile
+/tmp/ridsolbot.pid — re-verify PID == pidfile, it has changed once before),
+tape PID 52, boot posture PAPER, matcher DARK, hot_keys 13, boot_at_ms
+marker on /setup/summary; `git log -1 -- src` must equal **this entry's
+pushed sha**. **Flags:** anti-vacuity worktree = the 40d CODE sha;
+worktree-own `.eliza/` via `sqlite3 .backup` (WAL lesson); throwaway probes
+/tmp only; generous timeouts for tape-corpus runs (300_000+); operator store
+READONLY only; boot-graph deploy-proof quartet with full timestamps for the
+BetaContractEvaluator edit (boot-graph THIS time), served==disk for html;
+plane restored before commit; secrets never in diffs. **If (1) ships:** the
+beta confidence/security-score literals must stay byte-identical through
+the extraction — prove it the way 40c proved the alpha extraction
+(whitespace-normalized function compare at the review), and keep the
+end-to-end replay verdict distribution stable (same 6h window buy/defer/
+prune counts before vs after the seam — replayFacts must return the same
+triples it returns today).

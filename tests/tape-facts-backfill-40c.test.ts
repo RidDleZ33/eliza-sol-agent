@@ -368,7 +368,15 @@ describe("40c: runBacktest shape carries the derived counter (all paths)", () =>
 
   test("empty-window early return carries derived: 0", async () => {
     const r = await runBacktest(compiled, 0);
-    expect(r.arbiter).toEqual({ buy: 0, defer: 0, prune: 0, no_facts: 0, derived: 0 });
+    // 40D contract evolution (documented, additive-only): the audit object
+    // gained pa_modes on EVERY return shape. The 40c pins below assert the
+    // 40c fields explicitly; pa_modes is pinned in tests/pa-coverage-40d.
+    //test.ts — this closed-phase contract stays about ITS fields.
+    expect(r.arbiter.buy).toBe(0);
+    expect(r.arbiter.defer).toBe(0);
+    expect(r.arbiter.prune).toBe(0);
+    expect(r.arbiter.no_facts).toBe(0);
+    expect(r.arbiter.derived).toBe(0);
   });
 
   test("live 1h corpus end-to-end: desk-facts-first provenance + counter conservation", async () => {

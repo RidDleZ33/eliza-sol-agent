@@ -18,6 +18,7 @@ import {
 import {
   synthesizeCommitteeSignals,
   PA_THRESHOLDS,
+  isBarsSource,
 } from "../gamma/policy.ts";
 // 40C tape-facts backfill: mints the desk never evaluated get their facts
 // RE-SCORED offline from the tape's own migration payload + entry tick,
@@ -183,6 +184,32 @@ export interface ReplayFacts {
   alpha_organicity_score: number | null;
   eval_count: number;
   pa: any | null;
+}
+
+// 40D: PA input-strength classes for the replay audit trail (option (b) of
+// the bar-assembly decision — see src/tape/replayFacts.ts header for the
+// measurement that killed option (a)). A replayed verdict's strength depends
+// on which PA gates could fire, and that is KNOWABLE from the facts row:
+//   bars    — a real OHLCV snapshot (the desk-facts frozen gamma_last_pa_json
+//             from birdeye/gmgn): every candle gate (min-bars, EMA, peak-drop,
+//             overextension, dip-boost) was in play, same as live.
+//   snapshot — a dex-snapshot PA (source=dex): B/S veto + m5-crash veto fire;
+//             candle gates do not (no bar count on the dex shape).
+//   none    — PA unavailable: zero PA gates ran; conviction came from beta/
+//             alpha alone. Every DERIVED row is here by 40c deviation (d).
+// Classification lives in the ARBITER (this module), never in the facts
+// producer — provenance must not be self-reported by the thing it audits.
+export type PaMode = "bars" | "snapshot" | "none";
+
+// Pure; exported for fixtures. Null/unknown-source PA counts as "none": the
+// candle gates are gated on isBarsSource in policy.ts, and the dex-specific
+// gates require source === "dex" — anything else skips every PA gate exactly
+// like the PA-unavailable branch for gating purposes.
+export function classifyPaMode(pa: any): PaMode {
+  if (!pa) return "none";
+  if (isBarsSource(pa.source ?? null)) return "bars";
+  if (pa.source === "dex") return "snapshot";
+  return "none";
 }
 
 export function loadReplayFacts(mints: string[]): Map<string, ReplayFacts> {
@@ -384,7 +411,7 @@ export async function runBacktest(recipe: CompiledRecipe, windowHours?: number, 
   }
   if (clocks.size === 0) {
     // 38A: attribution survives empty runs — every shape carries the strategy.
-    return { strategy_id: runRecipe.id, n: 0, median: 0, green: 0, rugs: 0, rugRate: 0, arbiter: { buy: 0, defer: 0, prune: 0, no_facts: 0, derived: 0 } };
+    return { strategy_id: runRecipe.id, n: 0, median: 0, green: 0, rugs: 0, rugRate: 0, arbiter: { buy: 0, defer: 0, prune: 0, no_facts: 0, derived: 0, pa_modes: { bars: 0, snapshot: 0, none: 0 } } };
   }
 
   const returns: number[] = [];
@@ -398,6 +425,12 @@ export async function runBacktest(recipe: CompiledRecipe, windowHours?: number, 
   // arbiter (gamma's own verdicts). DEFER/PRUNE never enter a position
   // live, so replay must never score them; no_facts = the desk never
   // evaluated this mint, so there are no conviction inputs to replay.
+  // 40D: PA coverage audit (option (b) shipped; the bar-assembly decision
+  // record lives in replayFacts.ts). Partition of the SAME arbiter verdicts
+  // by the PA input class that was in play — coverage, not a new verdict.
+  let paBars = 0;
+  let paSnapshot = 0;
+  let paNone = 0;
   let arbBuy = 0;
   let arbDefer = 0;
   let arbPrune = 0;
@@ -538,6 +571,12 @@ export async function runBacktest(recipe: CompiledRecipe, windowHours?: number, 
       if (verbose) progress(`[backtest] ${mint} arbiter=no_facts`);
       continue;
     }
+    // 40D: audit partition rides every arbiter verdict (desk or derived —
+    // the classification is on the PA INPUT, not on the provenance).
+    const paMode = classifyPaMode(arbFacts.pa);
+    if (paMode === "bars") paBars++;
+    else if (paMode === "snapshot") paSnapshot++;
+    else paNone++;
     const synth = arbFacts
       ? synthesizeCommitteeSignals(
       {
@@ -584,13 +623,18 @@ export async function runBacktest(recipe: CompiledRecipe, windowHours?: number, 
 
   if (verbose) {
     progress(`[backtest] done scored=${returns.length} of ${totalMints} noPair=${noPair} failGate=${failGate} noTicks=${noTicks} arbiter buy=${arbBuy} defer=${arbDefer} prune=${arbPrune} no_facts=${arbNoFacts} derived=${arbDerived}`);
+    // 40D coverage line: how strong were the PA inputs behind those verdicts?
+    // Derived rows are PA-blind (recompute-on-read ships pa=null); desk rows
+    // carry the frozen bars/snapshot snapshot. Conservation: bars+snapshot+
+    // none == buy+defer+prune (every classified clock got a verdict).
+    progress(`[backtest] pa_coverage bars=${paBars} snapshot=${paSnapshot} none=${paNone} (verdicts=${arbBuy + arbDefer + arbPrune})`);
     progress(`[backtest] plan ${runRecipe.plan ? `beta=${runRecipe.plan.beta} alpha=${runRecipe.plan.alpha} weights=${runRecipe.plan.weights.alpha}/${runRecipe.plan.weights.beta} buy_threshold=${runRecipe.plan.buy_threshold}` : "absent (arbiter skipped)"}`);
     for (const [f, n] of gateSkips.entries()) {
       progress(`[backtest] gate_unavailable ${f} skipped=${n}`);
     }
   }
   if (returns.length === 0) {
-    return { strategy_id: runRecipe.id, n: 0, median: 0, green: 0, rugs: 0, rugRate: 0, arbiter: { buy: arbBuy, defer: arbDefer, prune: arbPrune, no_facts: arbNoFacts, derived: arbDerived } };
+    return { strategy_id: runRecipe.id, n: 0, median: 0, green: 0, rugs: 0, rugRate: 0, arbiter: { buy: arbBuy, defer: arbDefer, prune: arbPrune, no_facts: arbNoFacts, derived: arbDerived, pa_modes: { bars: paBars, snapshot: paSnapshot, none: paNone } } };
   }
 
   const med = median(returns);
@@ -611,6 +655,11 @@ export async function runBacktest(recipe: CompiledRecipe, windowHours?: number, 
     // the replay audit trail for a plan point (buy/defer/prune/no_facts).
     // 40C additive: derived = how many scored clocks ran on re-scored
     // payload facts instead of desk facts (coverage audit, not a verdict).
-    arbiter: { buy: arbBuy, defer: arbDefer, prune: arbPrune, no_facts: arbNoFacts, derived: arbDerived },
+    // 40D additive: pa_modes partitions the SAME buy+defer+prune verdicts by
+    // the PA input class in play (bars = full candle gates, snapshot = dex
+    // vetoes only, none = PA-blind conviction). Derived rows are always
+    // `none` (40c deviation (d)); a sweep point run over a thin desk store
+    // reports its PA coverage honestly instead of hiding it.
+    arbiter: { buy: arbBuy, defer: arbDefer, prune: arbPrune, no_facts: arbNoFacts, derived: arbDerived, pa_modes: { bars: paBars, snapshot: paSnapshot, none: paNone } },
   };
 }

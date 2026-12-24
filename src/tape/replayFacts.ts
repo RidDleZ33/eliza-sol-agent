@@ -51,6 +51,37 @@
 //     discriminate plans instead of collapsing into one prune bucket.
 //     deriveReplayPA stays exported: it pins the measured dex-snapshot
 //     shape the bar-assembly follow-up will generalize.
+//
+// 40D BAR-ASSEMBLY DECISION RECORD — option (b) shipped (gate-light +
+// coverage audit); option (a) (aggregate market_ticks into bars -> the
+// shipped metricsFromBars -> real candle gates) REJECTED by measurement.
+// 6h window, 157 post-gate clocks, READONLY, pre-patch, 2026-12-24:
+//   - Tick cadence is ample (median 20.6s; 94% of post-entry windows reach
+//     >= 21 distinct 1m buckets), BUT the entry gate has no past: the clock
+//     IS the pumpswap pair creation and entry = clock + delay (default 5m),
+//     so the only pre-entry data is those 5 minutes. 0/156 clocks reach 21
+//     bars (107 have <= 5, 49 have <= 10). EVERY honest-window clock
+//     terminates in `min-bars DEFER` before a single real EMA/peak/VWAP gate
+//     fires — option (a) adds no candle signal at the gate moment; it
+//     converts the 40c verdict spread into one uniform defer bucket and
+//     zeroes the buys. (The arm where candle gates DO discriminate used
+//     POST-entry bars = future data at the decision moment: 0 BUY / 33 DEFER
+//     / 124 PRUNE vs the status quo's 2 BUY / 155 PRUNE. Lookahead is not
+//     evidence.)
+//   - This is honest against live behavior: fresh pairs genuinely lack 21
+//     bars at clock+5m, and the live desk survives that via its DEFER->retry
+//     loop (eval_count < 2, gmgn klines) that single-shot replay cannot
+//     model. Replay audits the entry decision at the gate moment; it is not
+//     a re-trade with hindsight.
+//   - Therefore derived rows stay PA-unavailable (pa = null) and the WEAKER
+//     INPUT SET IS AUDITED, not hidden: backtest.ts partitions every
+//     arbiter verdict by PA input class — arbiter.pa_modes {bars, snapshot,
+//     none}; derived rows are always `none`. A sweep point whose verdicts
+//     ran PA-blind says so in its own audit object (coverage conservation:
+//     bars + snapshot + none == buy + defer + prune).
+//   - Re-open condition: bar-assembly earns its keep if the entry delay
+//     grows past ~21 bar-periods (5m x 21 = ~105m; entry_delay_sec is
+//     already sweepable), or replay grows a multi-pass retry loop.
 //   - alpha: the tape has no Twitter evidence, so twitterQueried=true +
 //     tweetVolume1h=0 — a QUERIED zero is the shipped scorer's evidence of
 //     quiet (FAIL path), the honest encoding for "no chatter signal", never
