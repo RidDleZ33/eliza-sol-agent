@@ -1344,7 +1344,7 @@ pre-existing client gap, not a badge to fudge (thread + plan row 39d-4). **(7) R
   by their real PA input. Fixture tests/pa-coverage-40d.test.ts (9/28);
   one documented contract evolution in the 40c fixture (full-shape toEqual
   narrowed to 40c fields, full pin moved forward). 410/0 (1,458, 42),
-  build 1,739,267 B NEW BASELINE. Deviations (a)-(b) recorded in the 40d
+  build 1,739,267 B NEW BASELINE. Deviations (a)-(c) recorded in the 40d
   close record.
 - [x] **39a**: web-only knob audit — full decision table below ("39a
   knob audit"). Three shipped one-line fixes (the prompt's "wiring exists
