@@ -7,34 +7,17 @@ import { getPaBirdeyeOhlcv, getPaGmgnOhlcv, getGmgnApiKey, getBirdeyeApiKey, get
 import { lastBarFeatures, deadTrim, ema, OhlcvBar } from "./priceAction/candleFeatures.ts";
 import { fetchBirdeyeOhlcv } from "./priceAction/birdeyeOhlcv.ts";
 import { fetchGmgnOhlcv } from "./priceAction/gmgnOhlcv.ts";
+import { mapDexPairToMetrics, type DexPair } from "./priceAction/dexPairMetrics.ts";
 
-// DexScreener pair shape (subset used by PA)
-interface DexPair {
-  chainId: string;
-  pairAddress?: string;
-  dexId?: string;
-  baseToken: { address: string; symbol?: string };
-  quoteToken: { address: string };
-  priceUsd?: string;
-  priceChange?: {
-    m5?: number;
-    h1?: number;
-    h6?: number;
-    h24?: number;
-  };
-  txns?: {
-    m5?: { buys?: number; sells?: number };
-    h1?: { buys?: number; sells?: number };
-    h24?: { buys?: number; sells?: number };
-  };
-  volume?: {
-    m5?: number;
-    h1?: number;
-    h24?: number;
-  };
-  liquidity?: { usd?: number };
-  pairCreatedAt?: number;
-}
+// 40C: DexPair + mapDexPairToMetrics moved VERBATIM to
+// ./priceAction/dexPairMetrics.ts (pure home; same extraction precedent as
+// 40b policy.ts and 40c alpha/heuristic.ts) so the tape replay can call the
+// shipped mapper WITHOUT loading this module's WatchlistService singleton
+// (which opens the operator db READ-WRITE at import). Re-exported here so
+// every pre-40c import site (src/services/dex-pa-fallback.test.ts included)
+// resolves unchanged.
+export { mapDexPairToMetrics };
+export type { DexPair };
 
 type BarsCacheEntry = {
   bars: OhlcvBar[] | null;
@@ -629,43 +612,9 @@ export function metricsFromBars(
   };
 }
 
-/**
- * Map a DexScreener pair object to PAMetrics (fallback when Birdeye is off).
- * Pure function — no network, no DB.
- */
-export function mapDexPairToMetrics(pair: DexPair): PAMetrics | null {
-  const priceUsd = parseFloat(pair.priceUsd ?? "0");
-  if (!priceUsd || priceUsd <= 0) {
-    return null;
-  }
-
-  // Buy/sell ratio from txns.m5 (field is txns, not txs)
-  const buys = pair.txns?.m5?.buys ?? 0;
-  const sells = pair.txns?.m5?.sells ?? 0;
-  const buySellRatio5m = sells > 0 ? buys / sells : 999;
-
-  // Distance from peak: use priceChange.m5 as proxy
-  const priceChangeM5 = pair.priceChange?.m5 ?? 0;
-
-  // EMA trend: unknown on dex fallback
-  const emaTrend: "NEUTRAL" = "NEUTRAL";
-
-  // Overextended: only if priceChange.m5 > 25%
-  const isOverextended = typeof priceChangeM5 === "number" && priceChangeM5 > 25;
-
-  return {
-    currentPriceUsd: priceUsd,
-    vwapUsd: priceUsd, // synthetic
-    vwapRatio: 1, // synthetic
-    buySellRatio5m,
-    distanceFromPeakPct: priceChangeM5,
-    emaTrend,
-    isOverextended,
-    source: "dex",
-    features: null,
-    interval: null,
-  };
-}
+// 40C: mapDexPairToMetrics lives in ./priceAction/dexPairMetrics.ts (pure
+// home, verbatim extraction; re-exported at the top of this module so the
+// pre-11a3 import contract holds).
 
 export const priceActionService = new PriceActionService();
 export default priceActionService;

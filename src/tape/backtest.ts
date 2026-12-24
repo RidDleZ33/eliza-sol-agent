@@ -19,6 +19,12 @@ import {
   synthesizeCommitteeSignals,
   PA_THRESHOLDS,
 } from "../gamma/policy.ts";
+// 40C tape-facts backfill: mints the desk never evaluated get their facts
+// RE-SCORED offline from the tape's own migration payload + entry tick,
+// through the shipped ingredient functions (see src/tape/replayFacts.ts).
+// Desk facts remain authoritative when present — provenance order: desk >
+// derived > no_facts.
+import { deriveReplayFacts } from "./replayFacts.ts";
 import { join } from "path";
 
 
@@ -378,7 +384,7 @@ export async function runBacktest(recipe: CompiledRecipe, windowHours?: number, 
   }
   if (clocks.size === 0) {
     // 38A: attribution survives empty runs — every shape carries the strategy.
-    return { strategy_id: runRecipe.id, n: 0, median: 0, green: 0, rugs: 0, rugRate: 0, arbiter: { buy: 0, defer: 0, prune: 0, no_facts: 0 } };
+    return { strategy_id: runRecipe.id, n: 0, median: 0, green: 0, rugs: 0, rugRate: 0, arbiter: { buy: 0, defer: 0, prune: 0, no_facts: 0, derived: 0 } };
   }
 
   const returns: number[] = [];
@@ -396,6 +402,11 @@ export async function runBacktest(recipe: CompiledRecipe, windowHours?: number, 
   let arbDefer = 0;
   let arbPrune = 0;
   let arbNoFacts = 0;
+  // 40C: clocks whose verdict ran on DERIVED facts (desk never evaluated
+  // the mint; the payload re-score filled in). Additive audit counter —
+  // buy/defer/prune stay split from the SAME arbiter either way; derived
+  // says how much of the coverage the backfill produced.
+  let arbDerived = 0;
   // 40B: facts for the replay arbiter, loaded once per run (readonly read,
   // 400-mint chunks). Missing store -> all no_facts (documented, not fatal).
   // 40B: the arbiter runs ONLY when the recipe carries a compiled plan
@@ -507,24 +518,39 @@ export async function runBacktest(recipe: CompiledRecipe, windowHours?: number, 
     // Order mirrors live: candidate facts + frozen PA snapshot + this run's
     // plan -> verdict. Only BUY trades; DEFER/PRUNE/no-facts never score.
     const facts = arbitrate ? factsMap.get(mint) : undefined;
-    if (facts === undefined) {
+    // 40C: no desk facts for this mint -> re-score from the migration
+    // payload + the entry tick (already in hand; zero extra IO). Unparsable
+    // payload or missing price -> stays no_facts (honest, not fatal).
+    let arbFacts = facts;
+    if (arbFacts === undefined && arbitrate && clockInfo.rawJson) {
+      try {
+        const payload = JSON.parse(clockInfo.rawJson);
+        if (payload && typeof payload === "object") {
+          arbFacts = deriveReplayFacts(payload, entry);
+          arbDerived++;
+        }
+      } catch {
+        // unparsable payload -> no_facts below
+      }
+    }
+    if (arbFacts === undefined) {
       arbNoFacts++;
       if (verbose) progress(`[backtest] ${mint} arbiter=no_facts`);
       continue;
     }
-    const synth = facts
+    const synth = arbFacts
       ? synthesizeCommitteeSignals(
       {
-        beta_mint_disabled: facts.beta_mint_disabled,
-        beta_freeze_disabled: facts.beta_freeze_disabled,
-        beta_security_score: facts.beta_security_score,
-        beta_confidence: facts.beta_confidence,
-        alpha_narrative_score: facts.alpha_narrative_score,
-        alpha_confidence: facts.alpha_confidence,
-        alpha_organicity_score: facts.alpha_organicity_score,
-        eval_count: facts.eval_count,
+        beta_mint_disabled: arbFacts.beta_mint_disabled,
+        beta_freeze_disabled: arbFacts.beta_freeze_disabled,
+        beta_security_score: arbFacts.beta_security_score,
+        beta_confidence: arbFacts.beta_confidence,
+        alpha_narrative_score: arbFacts.alpha_narrative_score,
+        alpha_confidence: arbFacts.alpha_confidence,
+        alpha_organicity_score: arbFacts.alpha_organicity_score,
+        eval_count: arbFacts.eval_count,
       },
-      facts.pa,
+      arbFacts.pa,
       runRecipe.plan,
       PA_THRESHOLDS
     )
@@ -557,14 +583,14 @@ export async function runBacktest(recipe: CompiledRecipe, windowHours?: number, 
   }
 
   if (verbose) {
-    progress(`[backtest] done scored=${returns.length} of ${totalMints} noPair=${noPair} failGate=${failGate} noTicks=${noTicks} arbiter buy=${arbBuy} defer=${arbDefer} prune=${arbPrune} no_facts=${arbNoFacts}`);
+    progress(`[backtest] done scored=${returns.length} of ${totalMints} noPair=${noPair} failGate=${failGate} noTicks=${noTicks} arbiter buy=${arbBuy} defer=${arbDefer} prune=${arbPrune} no_facts=${arbNoFacts} derived=${arbDerived}`);
     progress(`[backtest] plan ${runRecipe.plan ? `beta=${runRecipe.plan.beta} alpha=${runRecipe.plan.alpha} weights=${runRecipe.plan.weights.alpha}/${runRecipe.plan.weights.beta} buy_threshold=${runRecipe.plan.buy_threshold}` : "absent (arbiter skipped)"}`);
     for (const [f, n] of gateSkips.entries()) {
       progress(`[backtest] gate_unavailable ${f} skipped=${n}`);
     }
   }
   if (returns.length === 0) {
-    return { strategy_id: runRecipe.id, n: 0, median: 0, green: 0, rugs: 0, rugRate: 0, arbiter: { buy: arbBuy, defer: arbDefer, prune: arbPrune, no_facts: arbNoFacts } };
+    return { strategy_id: runRecipe.id, n: 0, median: 0, green: 0, rugs: 0, rugRate: 0, arbiter: { buy: arbBuy, defer: arbDefer, prune: arbPrune, no_facts: arbNoFacts, derived: arbDerived } };
   }
 
   const med = median(returns);
@@ -583,6 +609,8 @@ export async function runBacktest(recipe: CompiledRecipe, windowHours?: number, 
     rugRate,
     // 40B additive: the arbiter verdict split that produced these returns —
     // the replay audit trail for a plan point (buy/defer/prune/no_facts).
-    arbiter: { buy: arbBuy, defer: arbDefer, prune: arbPrune, no_facts: arbNoFacts },
+    // 40C additive: derived = how many scored clocks ran on re-scored
+    // payload facts instead of desk facts (coverage audit, not a verdict).
+    arbiter: { buy: arbBuy, defer: arbDefer, prune: arbPrune, no_facts: arbNoFacts, derived: arbDerived },
   };
 }
