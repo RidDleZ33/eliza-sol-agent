@@ -5604,8 +5604,16 @@ status fetch (cosmetic; served==disk proof; deskFetch pin is the await-prefixed
 proof; the merge will REDUCE the count, re-derive it).
 (4) backtest.ts dynamic-import staleness in the desk process (worker always
 current; consider explicit reload or a restart badge).
-**Baseline at open (re-measure ALL):** `bun test` **410 pass / 0 fail (1,458
-expects, 42 files)**; `bun run build` **1,739,267 B byte-exact**; plane 4
+**Baseline at open (re-measure ALL):** `bun test` **413 pass / 0 fail (1,464
+expects, 43 files)** — the 40d-review FIX session added `tests/ui-script-parse.test.ts`
+(3 tests / 6 expects; suite delta 410/1,458/42 -> 413/1,464/43 EXACT); `bun run
+build` **1,739,267 B byte-exact** (UNCHANGED — tests are not boot-graph);
+**new required proof: the UI parse-guard must be green in the suite** (see
+tests/ui-script-parse.test.ts, added at the 40d-review FIX session 2026-12-26
+on operator request: the 12-day dead-UI incident had NO test coverage — this
+fixture makes a syntax-broken index.html RED at test time: it node-checks
+every inline <script> block, pins the desk's escaped-apostrophe fix, and
+forbids absolute localhost URLs in the page); plane 4
 rows (DRY_RUN_MODE, LLM_BASE_URL, LLM_MODEL, SLIPPAGE_BPS — table
 config_settings in watchlist.db); HALT rows 0; journal ~10,865 (drift
 +/interval is live-desk normal; 10,874 measured at the 40d review); recipes.db 7 rows; PROBE check = 1 row on
